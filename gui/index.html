@@ -447,6 +447,68 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
 .sym-badge { font: 10.5px var(--mono); padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line);
   background: var(--panel2); color: var(--muted); }
 .sym-badge.loaded { color: var(--green); border-color: rgba(57,217,138,.4); }
+.prof-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.prof-search { flex: 1; min-width: 130px; max-width: 240px; padding: 3px 7px; font: 11px var(--mono);
+  background: #0c0e14; color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.prof-search:focus { outline: none; border-color: var(--blue); }
+.prof-sub-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; font-size: 11px; }
+.prof-pill-mini { font: 600 10px var(--mono); padding: 1px 5px; border-radius: 999px; margin-left: 3px;
+  background: rgba(57,217,138,.16); color: var(--green); border: 1px solid rgba(57,217,138,.35); }
+.prof-crumb { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; font: 10.5px var(--mono);
+  color: var(--muted); flex: 1; min-width: 120px; }
+.prof-crumb button { padding: 1px 5px; font: 10.5px var(--mono); background: var(--panel2); color: #93c5fd;
+  border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.prof-crumb button:hover { border-color: var(--blue); color: #dbeafe; }
+.prof-crumb button.cur { color: #fde68a; border-color: rgba(252,211,77,.45); }
+.prof-flame-wrap { position: relative; width: 100%; background: #0b0d12; border: 1px solid var(--line);
+  border-radius: 7px; overflow: hidden; }
+.prof-flame-canvas { display: block; width: 100%; cursor: pointer; }
+.prof-flame-info { font: 10.5px/1.4 var(--mono); color: var(--text); background: #0c0e14;
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; margin-top: 5px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 24px; }
+.prof-tbl-wrap { overflow: auto; max-height: 360px; border: 1px solid var(--line); border-radius: 7px; background: #0b0d12; }
+.prof-tbl { width: 100%; border-collapse: collapse; font: 10.5px/1.4 var(--mono); }
+.prof-tbl th { position: sticky; top: 0; background: #131722; z-index: 1; text-align: left;
+  color: var(--dim); padding: 4px 6px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.prof-tbl th.num, .prof-tbl td.num { text-align: right; white-space: nowrap; }
+.prof-tbl td { padding: 2.5px 6px; border-bottom: 1px solid rgba(39,44,55,.45); vertical-align: middle; }
+.prof-tbl tr:hover { background: rgba(90,168,255,.10); }
+.prof-tbl tr.is-match { background: rgba(250,204,21,.10); }
+.prof-fn-cell { display: flex; align-items: center; gap: 4px; min-width: 140px; }
+.prof-tw { width: 13px; flex: none; text-align: center; cursor: pointer; color: #93c5fd; user-select: none; }
+.prof-tw.leaf { color: transparent; cursor: default; }
+.prof-fn-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.prof-addr-lk { color: var(--dim); font-size: 9.5px; cursor: pointer; flex: none; }
+.prof-addr-lk:hover { color: #93c5fd; text-decoration: underline; }
+.prof-reg { font: 600 9px var(--mono); padding: 0 3.5px; border-radius: 3px; flex: none;
+  border: 1px solid var(--line); color: var(--muted); background: rgba(148,163,184,.08); }
+.prof-reg.rom { color: #38bdf8; border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.09); }
+.prof-reg.iram { color: #fcd34d; border-color: rgba(252,211,77,.35); background: rgba(252,211,77,.09); }
+.prof-reg.flash { color: #86efac; border-color: rgba(52,211,153,.3); background: rgba(52,211,153,.07); }
+.prof-reg.dram { color: #f9a8d4; border-color: rgba(249,168,212,.3); background: rgba(249,168,212,.07); }
+.prof-inline-bar { width: 52px; height: 5px; background: rgba(148,163,184,.14); border-radius: 2px;
+  overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 4px; }
+.prof-inline-bar > i { display: block; height: 100%; background: #60a5fa; }
+.prof-diff-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+@media (max-width: 680px) { .prof-diff-slots { grid-template-columns: 1fr; } }
+.prof-diff-slot { background: #0c0e14; border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px;
+  font: 10.5px/1.35 var(--mono); display: flex; flex-direction: column; gap: 4px; }
+.prof-diff-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.prof-diff-slot-meta { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-diff-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
+@media (max-width: 680px) { .prof-diff-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.prof-diff-card { background: #0c0e14; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: 10.5px/1.3 var(--mono); }
+.prof-diff-card small { display: block; color: var(--dim); font-size: 9.5px; text-transform: uppercase; }
+.prof-good { color: var(--green); }
+.prof-bad { color: var(--red); }
+.prof-badge { font: 700 9px var(--mono); padding: 0 4px; border-radius: 3px; flex: none; }
+.prof-badge.new { color: #fca5a5; background: rgba(248,113,113,.16); border: 1px solid rgba(248,113,113,.4); }
+.prof-badge.gone { color: #86efac; background: rgba(52,211,153,.14); border: 1px solid rgba(52,211,153,.35); }
+.prof-div-bar { position: relative; width: 64px; height: 8px; background: rgba(148,163,184,.12);
+  border-radius: 2px; display: inline-block; vertical-align: middle; overflow: hidden; }
+.prof-div-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(148,163,184,.45); }
+.prof-div-bar > i { position: absolute; top: 1px; bottom: 1px; border-radius: 1px; }
+.prof-btn-xs { padding: 2px 6px; font-size: 10.5px; border-radius: 5px; }
 </style>
 </head>
 <body>
@@ -533,7 +595,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         <div class="mod-row" style="gap:8px;flex-wrap:wrap">
           <label><input type="checkbox" id="profCpuEn"> <b>CPU Hotspots</b></label>
           <label><input type="checkbox" id="profIcEn"> <b>iCache Call-Stack</b></label>
-          <select id="profViewMode" title="Choose which profiler view to show" style="font-size:11px">
+          <select id="profViewMode" title="Choose which profiler view to show in Hotspots" style="font-size:11px">
             <option value="both">View: Both</option>
             <option value="icache">View: iCache</option>
             <option value="cpu">View: CPU</option>
@@ -541,8 +603,36 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
           <label title="Experimental dynamic WebAssembly JIT (Safe respects iCache; Fast Flash ignores iCache &amp; assumes immutable ROM)"><b>JIT</b> <select id="wasmJitMode" style="font-size:11px"><option value="0">Off</option><option value="1">Safe (iCache)</option><option value="2">Fast Flash (Basic Block)</option><option value="3">Superblock (In-WASM)</option></select></label>
           <span id="profSummary" style="font-size:11px;opacity:.75;margin-left:auto">Off (zero overhead)</span>
         </div>
-        <div id="profBody" style="font-family:ui-monospace,monospace;font-size:11px;display:flex;flex-direction:column;gap:5px;margin-top:6px">
-          <span style="opacity:.6">Enable CPU or iCache above to record hotspots and peak→root flash cache hit/miss histograms. Import a <code>.map</code> or <code>.elf</code> to demystify addresses.</span>
+        <div class="dbg-tabs" id="profTabs" style="margin-top:6px;margin-bottom:4px">
+          <button type="button" class="dbg-tab active" data-proftab="hotspots">Hotspots</button>
+          <button type="button" class="dbg-tab" data-proftab="flame">Flamegraph</button>
+          <button type="button" class="dbg-tab" data-proftab="tree">Call Tree</button>
+          <button type="button" class="dbg-tab" data-proftab="diff">Compare (A/B)<span id="profDiffTabPill"></span></button>
+        </div>
+        <div class="prof-toolbar">
+          <select id="profMetric" title="Metric for Flamegraph, Call Tree, and Compare (A/B)" style="font-size:11px">
+            <option value="auto">Metric: Auto</option>
+            <option value="cpu_incl">CPU Samples</option>
+            <option value="ic_incl_misses">iCache Misses</option>
+            <option value="ic_incl_total">iCache Accesses (H+M)</option>
+            <option value="ic_incl_hits">iCache Hits</option>
+            <option value="calls">Calls</option>
+          </select>
+          <input type="search" id="profSearch" class="prof-search" placeholder="Filter / highlight symbol…">
+          <button type="button" id="btnProfSnapA" class="small prof-btn-xs" title="Capture current profile as Snapshot A (Before)">Snap A (Before)</button>
+          <button type="button" id="btnProfSnapB" class="small prof-btn-xs" title="Capture current profile as Snapshot B (After)">Snap B (After)</button>
+          <button type="button" id="btnProfExpJson" class="small prof-btn-xs" title="Export current snapshot or A/B diff as JSON">Export JSON</button>
+          <button type="button" id="btnProfExpCsv" class="small prof-btn-xs" title="Export current snapshot or A/B diff as CSV">Export CSV</button>
+          <button type="button" id="btnProfImpJson" class="small prof-btn-xs" title="Import a profiler snapshot or diff JSON file">Import JSON…</button>
+          <input type="file" id="profImportFile" accept=".json,application/json" hidden>
+        </div>
+        <div id="profBody" style="font-family:ui-monospace,monospace;font-size:11px;display:flex;flex-direction:column;gap:5px;margin-top:4px">
+          <div id="profPaneHotspots" style="display:flex;flex-direction:column;gap:5px">
+            <span style="opacity:.6">Enable CPU or iCache above to record hotspots and peak→root flash cache hit/miss histograms. Import a <code>.map</code> or <code>.elf</code> to demystify addresses.</span>
+          </div>
+          <div id="profPaneFlame" style="display:none"></div>
+          <div id="profPaneTree" style="display:none"></div>
+          <div id="profPaneDiff" style="display:none"></div>
         </div>
       </div>
     </section>
@@ -2460,6 +2550,13 @@ function parseElfSymbols(ab) {
   return syms;
 }
 
+function symRegion(a) {
+  a = a >>> 0;
+  if (a < 0x40000000) return 0;
+  if (a < 0x40100000) return 1;
+  if (a < 0x40200000) return 2;
+  return 3;
+}
 function symLookup(addr) {
   addr = addr >>> 0;
   if (!symTable.length) return null;
@@ -2468,7 +2565,8 @@ function symLookup(addr) {
     const mid = (lo + hi) >> 1;
     if (symTable[mid].addr <= addr) { best = mid; lo = mid + 1; } else hi = mid - 1;
   }
-  if (best >= 0 && (addr - symTable[best].addr) < 0x10000) {
+  if (best >= 0 && (addr - symTable[best].addr) < 0x10000 &&
+      symRegion(addr) === symRegion(symTable[best].addr)) {
     return { addr: symTable[best].addr, name: symTable[best].name, off: addr - symTable[best].addr };
   }
   return null;
@@ -2589,7 +2687,1352 @@ if ($('btnClearMap')) $('btnClearMap').onclick = () => {
   toast('Cleared symbol table');
 };
 
-// ---------------------------------------------------------------- Enhanced Profilers (CPU & iCache)
+// ---------------------------------------------------------------- Enhanced Profilers (Hotspots, Flamegraph, Call Tree, Compare A/B)
+let profActiveTab = 'hotspots'; // 'hotspots' | 'flame' | 'tree' | 'diff'
+let profFlameOrient = 'icicle'; // 'icicle' | 'flame'
+let profFlameZoomPath = '';
+let profFlameRects = [];
+let profFlameHover = null;
+let profFlameSelected = null;
+let profFlameResizeObs = null;
+let profTreeMode = 'topdown';   // 'topdown' | 'bottomup'
+let profTreeExpanded = new Set();
+let profTreeAutoExpandedFor = '';
+let profDiffSort = 'abs_delta';
+let profDiffHideZero = true;
+let profSnapA = null;
+let profSnapB = null;
+let importedViewSnap = null;
+let profImportTarget = 'auto';  // 'auto' | 'A' | 'B'
+
+function symRegionTag(addr) {
+  addr = addr >>> 0;
+  if (!addr) return '';
+  if (addr < 0x40000000) return 'DRAM';
+  if (addr < 0x40100000) return 'ROM';
+  if (addr < 0x40200000) return 'IRAM';
+  return 'FLASH';
+}
+function isRawHexName(name) {
+  return /^(0x)?[0-9a-fA-F]{6,8}$/i.test(String(name || '').trim());
+}
+function stripHexOffset(name) {
+  const s = String(name || '').trim();
+  if (!s || s === '<root>') return s;
+  const m = /^(.+?)\+0x[0-9a-fA-F]+$/.exec(s);
+  return m ? m[1] : s;
+}
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function fmtProfPct(num, den) {
+  if (!den || den <= 0) return '0.0%';
+  return ((num * 100) / den).toFixed(1) + '%';
+}
+function fmtSignedNum(n) {
+  n = Number(n) || 0;
+  if (n > 0) return '+' + fmtProfNum(n);
+  if (n < 0) return '-' + fmtProfNum(-n);
+  return '0';
+}
+function fmtSignedPct(p) {
+  if (!Number.isFinite(p)) return p > 0 ? 'NEW' : p < 0 ? 'GONE' : '0.0%';
+  const s = p > 0 ? '+' : '';
+  return `${s}${p.toFixed(1)}%`;
+}
+function fmtSignedPp(p) {
+  if (!Number.isFinite(p)) return '0.0 pp';
+  const s = p > 0 ? '+' : '';
+  return `${s}${p.toFixed(1)} pp`;
+}
+function fmtVirtTime(us) {
+  us = Number(us) || 0;
+  if (us >= 1e6) return (us / 1e6).toFixed(2) + 's';
+  if (us >= 1e3) return (us / 1e3).toFixed(1) + 'ms';
+  return us + 'µs';
+}
+function profMetricLabel(mKey) {
+  switch (mKey) {
+    case 'cpu_incl': return 'CPU Samples';
+    case 'ic_incl_misses': return 'iCache Misses';
+    case 'ic_incl_total': return 'iCache Accesses';
+    case 'ic_incl_hits': return 'iCache Hits';
+    case 'calls': return 'Calls';
+    default: return 'CPU Samples';
+  }
+}
+function resolveProfMetric(metricKey, snap) {
+  if (metricKey && metricKey !== 'auto') return metricKey;
+  if (!snap) return 'cpu_incl';
+  if ((snap.cpuTotal || 0) > 0) return 'cpu_incl';
+  if ((snap.icMisses || 0) > 0 || (snap.icHits || 0) > 0) return 'ic_incl_misses';
+  return 'calls';
+}
+function getTreeNodeMetric(node, mKey) {
+  if (!node) return { incl: 0, self: 0 };
+  switch (mKey) {
+    case 'cpu_incl': return { incl: node.cpu_incl || 0, self: node.cpu_self || 0 };
+    case 'ic_incl_misses': return { incl: node.ic_incl_misses || 0, self: node.ic_self_misses || 0 };
+    case 'ic_incl_total': return {
+      incl: (node.ic_incl_hits || 0) + (node.ic_incl_misses || 0),
+      self: (node.ic_self_hits || 0) + (node.ic_self_misses || 0)
+    };
+    case 'ic_incl_hits': return { incl: node.ic_incl_hits || 0, self: node.ic_self_hits || 0 };
+    case 'calls': return { incl: node.calls || 0, self: node.calls || 0 };
+    default: return { incl: node.cpu_incl || 0, self: node.cpu_self || 0 };
+  }
+}
+function getFuncMetric(fn, mKey) {
+  if (!fn) return { incl: 0, self: 0 };
+  switch (mKey) {
+    case 'cpu_incl': return { incl: fn.cpu_incl || 0, self: fn.cpu_self || 0 };
+    case 'ic_incl_misses': return { incl: fn.ic_incl_misses || 0, self: fn.ic_self_misses || 0 };
+    case 'ic_incl_total': return {
+      incl: (fn.ic_incl_hits || 0) + (fn.ic_incl_misses || 0),
+      self: (fn.ic_self_hits || 0) + (fn.ic_self_misses || 0)
+    };
+    case 'ic_incl_hits': return { incl: fn.ic_incl_hits || 0, self: fn.ic_self_hits || 0 };
+    case 'calls': return { incl: fn.calls || 0, self: fn.calls || 0 };
+    default: return { incl: fn.cpu_incl || 0, self: fn.cpu_self || 0 };
+  }
+}
+function getSnapTotal(snap, mKey) {
+  if (!snap) return 0;
+  const root = snap._root;
+  if (mKey === 'cpu_incl') return Math.max(snap.cpuTotal || 0, root ? root.cpu_incl : 0);
+  if (mKey === 'ic_incl_misses') return Math.max(snap.icMisses || 0, root ? root.ic_incl_misses : 0);
+  if (mKey === 'ic_incl_hits') return Math.max(snap.icHits || 0, root ? root.ic_incl_hits : 0);
+  if (mKey === 'ic_incl_total') return Math.max((snap.icHits || 0) + (snap.icMisses || 0), root ? (root.ic_incl_hits + root.ic_incl_misses) : 0);
+  if (mKey === 'calls') {
+    if (root && root.children && root.children.length) {
+      let s = 0;
+      for (const ch of root.children) s += ch.calls || 0;
+      return s;
+    }
+    return 0;
+  }
+  return 0;
+}
+function profHashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function flameNodeColor(node, mKey, isMatch, dim) {
+  if (dim && !isMatch) return '#272c38';
+  if (isMatch) return '#eab308';
+  if (mKey === 'ic_incl_misses' || mKey === 'ic_incl_total' || mKey === 'ic_incl_hits') {
+    const ih = node.ic_incl_hits || 0;
+    const im = node.ic_incl_misses || 0;
+    const tot = ih + im;
+    if (tot > 0) {
+      const mr = im / tot;
+      // emerald (0%) -> amber (25%) -> red (>=60%)
+      const t = Math.min(1, mr / 0.6);
+      const hue = Math.round(145 - t * 145);
+      const sat = Math.round(62 + t * 20);
+      const lit = Math.round(32 + (1 - Math.abs(t - 0.5) * 2) * 10);
+      return `hsl(${hue}, ${sat}%, ${lit}%)`;
+    }
+  }
+  const h = profHashStr(node.canonicalFn || node.displayName || String(node.addr));
+  if (node.region === 'ROM') return `hsl(${194 + (h % 24)}, ${52 + (h % 18)}%, ${34 + (h % 12)}%)`;
+  if (node.region === 'IRAM') return `hsl(${42 + (h % 18)}, ${68 + (h % 16)}%, ${36 + (h % 11)}%)`;
+  // Classic warm flame palette
+  return `hsl(${12 + (h % 36)}, ${68 + (h % 18)}%, ${38 + (h % 14)}%)`;
+}
+
+function hydrateTreeNodes(rawTree, resolveLive) {
+  const byId = new Map();
+  const list = [];
+  if (Array.isArray(rawTree)) {
+    for (const row of rawTree) {
+      let id, parent, addr, rawName, calls, cpuSelf, icSh, icSm;
+      if (Array.isArray(row)) {
+        id = row[0] | 0;
+        parent = row[1] | 0;
+        addr = (row[2] >>> 0);
+        rawName = String(row[3] || '');
+        calls = Number(row[4]) || 0;
+        cpuSelf = Number(row[5]) || 0;
+        icSh = Number(row[6]) || 0;
+        icSm = Number(row[7]) || 0;
+      } else if (row && typeof row === 'object') {
+        id = row.id | 0;
+        parent = row.parent | 0;
+        addr = (row.addr >>> 0);
+        rawName = String(row.name || row.displayName || '');
+        calls = Number(row.calls) || 0;
+        cpuSelf = Number(row.cpu_self) || 0;
+        icSh = Number(row.ic_self_hits) || 0;
+        icSm = Number(row.ic_self_misses) || 0;
+      } else {
+        continue;
+      }
+      const displayName = (id === 0 || addr === 0)
+        ? '<root>'
+        : (resolveLive ? fmtSymName(addr, rawName) : (rawName || ('0x' + hex8(addr))));
+      const canonicalFn = (id === 0 || addr === 0) ? '<root>' : stripHexOffset(displayName);
+      const fnKey = (id === 0 || addr === 0) ? '<root>' : (isRawHexName(canonicalFn) ? ('0x' + hex8(addr)) : canonicalFn);
+      const n = {
+        id, parent, addr,
+        name: displayName,
+        displayName,
+        canonicalFn,
+        fnKey,
+        region: addr ? symRegionTag(addr) : '',
+        calls,
+        cpu_self: cpuSelf,
+        cpu_incl: cpuSelf,
+        ic_self_hits: icSh,
+        ic_self_misses: icSm,
+        ic_incl_hits: icSh,
+        ic_incl_misses: icSm,
+        depth: 0,
+        pathKey: '0',
+        children: []
+      };
+      byId.set(id, n);
+      list.push(n);
+    }
+  }
+  let root = byId.get(0);
+  if (!root) {
+    root = {
+      id: 0, parent: 0, addr: 0, name: '<root>', displayName: '<root>',
+      canonicalFn: '<root>', fnKey: '<root>', region: '', calls: 0,
+      cpu_self: 0, cpu_incl: 0, ic_self_hits: 0, ic_self_misses: 0,
+      ic_incl_hits: 0, ic_incl_misses: 0, depth: 0, pathKey: '0', children: []
+    };
+    byId.set(0, root);
+    list.unshift(root);
+  }
+  for (const n of list) {
+    if (n.id === 0) continue;
+    const p = byId.get(n.parent) || root;
+    if (p !== n) p.children.push(n);
+  }
+  // Post-order DFS to assign depth, pathKey, and bottom-up inclusive sums safely
+  const visited = new Set();
+  function walk(n, depth, path) {
+    if (visited.has(n.id)) return;
+    visited.add(n.id);
+    n.depth = depth;
+    n.pathKey = path;
+    let ci = n.cpu_self, ih = n.ic_self_hits, im = n.ic_self_misses;
+    for (const ch of n.children) {
+      walk(ch, depth + 1, `${path}>0x${hex8(ch.addr)}`);
+      ci += ch.cpu_incl;
+      ih += ch.ic_incl_hits;
+      im += ch.ic_incl_misses;
+    }
+    n.cpu_incl = ci;
+    n.ic_incl_hits = ih;
+    n.ic_incl_misses = im;
+  }
+  walk(root, 0, '0');
+  return { root, list, byId };
+}
+
+function buildProfSnapshot(evt, label, opts) {
+  if (!evt || typeof evt !== 'object') return null;
+  const resolveLive = !(opts && opts.preserveBakedNames);
+  const { root, list, byId } = hydrateTreeNodes(evt.tree || [], resolveLive);
+
+  const fnMap = new Map();
+  function ensureFn(key, name, addr) {
+    let f = fnMap.get(key);
+    if (!f) {
+      f = {
+        key,
+        name: name || (addr ? ('0x' + hex8(addr)) : '<root>'),
+        addr: addr >>> 0,
+        region: addr ? symRegionTag(addr) : '',
+        calls: 0,
+        cpu_self: 0, cpu_incl: 0,
+        ic_self_misses: 0, ic_incl_misses: 0,
+        ic_self_hits: 0, ic_incl_hits: 0,
+        _tree_cpu_self: 0, _tree_cpu_incl: 0,
+        _tree_ic_sh: 0, _tree_ic_sm: 0,
+        _tree_ic_ih: 0, _tree_ic_im: 0,
+        _flat_cpu: 0,
+        _flat_ic_sh: 0, _flat_ic_sm: 0,
+        _flat_ic_ih: 0, _flat_ic_im: 0,
+        _seen_flat_ic: new Set()
+      };
+      fnMap.set(key, f);
+    } else if (!f.addr && addr) {
+      f.addr = addr >>> 0;
+      f.region = symRegionTag(addr);
+    }
+    return f;
+  }
+
+  // Gather recursion-free inclusive metrics from call tree
+  function hasSameKeyAncestor(n) {
+    let cur = byId.get(n.parent);
+    const guard = new Set([n.id]);
+    while (cur && cur.id !== 0 && !guard.has(cur.id)) {
+      guard.add(cur.id);
+      if (cur.fnKey === n.fnKey) return true;
+      cur = byId.get(cur.parent);
+    }
+    return false;
+  }
+  for (const n of list) {
+    if (n.id === 0) continue;
+    const f = ensureFn(n.fnKey, n.canonicalFn, n.addr);
+    f.calls += n.calls;
+    f._tree_cpu_self += n.cpu_self;
+    f._tree_ic_sh += n.ic_self_hits;
+    f._tree_ic_sm += n.ic_self_misses;
+    if (!hasSameKeyAncestor(n)) {
+      f._tree_cpu_incl += n.cpu_incl;
+      f._tree_ic_ih += n.ic_incl_hits;
+      f._tree_ic_im += n.ic_incl_misses;
+    }
+  }
+
+  // Merge flat CPU rows (covers up to 256 aggregated symbols)
+  if (evt.cpu && Array.isArray(evt.cpu.rows)) {
+    for (const r of evt.cpu.rows) {
+      const addr = r.addr >>> 0;
+      const disp = resolveLive ? fmtSymName(addr, r.name) : (r.name || ('0x' + hex8(addr)));
+      const canon = stripHexOffset(disp);
+      const key = isRawHexName(canon) ? ('0x' + hex8(addr)) : canon;
+      const f = ensureFn(key, canon, addr);
+      f._flat_cpu += Number(r.hits) || 0;
+    }
+  }
+  // Merge flat iCache rows (covers up to 256 entries)
+  if (evt.ic && Array.isArray(evt.ic.rows)) {
+    for (const r of evt.ic.rows) {
+      const addr = r.addr >>> 0;
+      const disp = resolveLive ? fmtSymName(addr, r.name) : (r.name || ('0x' + hex8(addr)));
+      const canon = stripHexOffset(disp);
+      const key = isRawHexName(canon) ? ('0x' + hex8(addr)) : canon;
+      const f = ensureFn(key, canon, addr);
+      if (!f._seen_flat_ic.has(addr)) {
+        f._seen_flat_ic.add(addr);
+        f._flat_ic_sh += Number(r.sh) || 0;
+        f._flat_ic_sm += Number(r.sm) || 0;
+      }
+      f._flat_ic_ih = Math.max(f._flat_ic_ih, Number(r.ih) || 0);
+      f._flat_ic_im = Math.max(f._flat_ic_im, Number(r.im) || 0);
+    }
+  }
+
+  // If this is an already-built snapshot with precomputed functions (e.g. legacy/synthetic import without tree)
+  if (Array.isArray(evt.functions) && (!evt.tree || evt.tree.length <= 1)) {
+    for (const r of evt.functions) {
+      const addr = (r.addr || 0) >>> 0;
+      const canon = stripHexOffset(r.name || r.key || ('0x' + hex8(addr)));
+      const key = r.key || (isRawHexName(canon) ? ('0x' + hex8(addr)) : canon);
+      const f = ensureFn(key, canon, addr);
+      f.calls = Math.max(f.calls, Number(r.calls) || 0);
+      f._flat_cpu = Math.max(f._flat_cpu, Number(r.cpu_self) || 0);
+      f._tree_cpu_incl = Math.max(f._tree_cpu_incl, Number(r.cpu_incl) || 0);
+      f._flat_ic_sh = Math.max(f._flat_ic_sh, Number(r.ic_self_hits) || 0);
+      f._flat_ic_sm = Math.max(f._flat_ic_sm, Number(r.ic_self_misses) || 0);
+      f._flat_ic_ih = Math.max(f._flat_ic_ih, Number(r.ic_incl_hits) || 0);
+      f._flat_ic_im = Math.max(f._flat_ic_im, Number(r.ic_incl_misses) || 0);
+    }
+  }
+
+  const functions = [];
+  for (const f of fnMap.values()) {
+    const cpu_self = Math.max(f._tree_cpu_self, f._flat_cpu);
+    const cpu_incl = Math.max(f._tree_cpu_incl, cpu_self);
+    const ic_self_hits = Math.max(f._tree_ic_sh, f._flat_ic_sh);
+    const ic_self_misses = Math.max(f._tree_ic_sm, f._flat_ic_sm);
+    const ic_incl_hits = Math.max(f._tree_ic_ih, f._flat_ic_ih, ic_self_hits);
+    const ic_incl_misses = Math.max(f._tree_ic_im, f._flat_ic_im, ic_self_misses);
+    functions.push({
+      key: f.key, name: f.name, addr: f.addr, region: f.region,
+      calls: f.calls,
+      cpu_self, cpu_incl,
+      ic_self_misses, ic_incl_misses,
+      ic_self_hits, ic_incl_hits
+    });
+  }
+  functions.sort((a, b) => (b.cpu_incl - a.cpu_incl) || (b.ic_incl_misses - a.ic_incl_misses) || (b.calls - a.calls));
+
+  const fwName = (evt.firmware != null)
+    ? String(evt.firmware)
+    : ((typeof S !== 'undefined' && S && S.image && S.image.name) ? S.image.name : '');
+  const cpuTotal = (evt.cpuTotal != null)
+    ? Number(evt.cpuTotal) || 0
+    : ((evt.cpu && evt.cpu.total) ? Number(evt.cpu.total) : root.cpu_incl);
+  const icHits = (evt.icHits != null)
+    ? Number(evt.icHits) || 0
+    : ((evt.ic && evt.ic.hits != null) ? Number(evt.ic.hits) : root.ic_incl_hits);
+  const icMisses = (evt.icMisses != null)
+    ? Number(evt.icMisses) || 0
+    : ((evt.ic && evt.ic.misses != null) ? Number(evt.ic.misses) : root.ic_incl_misses);
+  const icDataMisses = (evt.icDataMisses != null)
+    ? Number(evt.icDataMisses) || 0
+    : ((evt.ic && evt.ic.dmiss != null) ? Number(evt.ic.dmiss) : 0);
+
+  const treeOut = list.map(n => ({
+    id: n.id, parent: n.parent, addr: n.addr, name: n.displayName,
+    calls: n.calls, cpu_self: n.cpu_self, cpu_incl: n.cpu_incl,
+    ic_self_hits: n.ic_self_hits, ic_self_misses: n.ic_self_misses,
+    ic_incl_hits: n.ic_incl_hits, ic_incl_misses: n.ic_incl_misses
+  }));
+
+  const snap = {
+    schema: 'esp8266emu.profiler.snapshot.v1',
+    label: label || evt.label || 'Snapshot',
+    capturedAt: evt.capturedAt || new Date().toISOString(),
+    firmware: fwName,
+    vt_us: Number(evt.vt_us) || 0,
+    cycles: Number(evt.cycles) || 0,
+    symCount: Number(evt.symCount != null ? evt.symCount : (evt.sym_cnt != null ? evt.sym_cnt : symTable.length)) || 0,
+    cpuTotal, icHits, icMisses, icDataMisses,
+    functions,
+    tree: treeOut
+  };
+  Object.defineProperty(snap, '_root', { value: root, enumerable: false });
+  Object.defineProperty(snap, '_byId', { value: byId, enumerable: false });
+  return snap;
+}
+
+function buildBottomUpTree(snap, mKey, query) {
+  const byId = snap && snap._byId;
+  if (!byId) return [];
+  const q = (query || '').trim().toLowerCase();
+  const topMap = new Map();
+
+  function addChain(selfNode, selfVal, callsVal, ihSelf, imSelf) {
+    let entry = topMap.get(selfNode.fnKey);
+    if (!entry) {
+      entry = {
+        key: selfNode.fnKey,
+        pathKey: 'bu:' + selfNode.fnKey,
+        name: selfNode.canonicalFn,
+        addr: selfNode.addr,
+        region: selfNode.region,
+        incl: 0, self: 0, calls: 0, ih: 0, im: 0,
+        childrenMap: new Map(), children: []
+      };
+      topMap.set(selfNode.fnKey, entry);
+    }
+    entry.incl += selfVal;
+    entry.self += selfVal;
+    entry.calls += callsVal;
+    entry.ih += ihSelf;
+    entry.im += imSelf;
+
+    let curMap = entry.childrenMap;
+    let curPath = entry.pathKey;
+    let par = byId.get(selfNode.parent);
+    const guard = new Set([selfNode.id]);
+    while (par && par.id !== 0 && !guard.has(par.id)) {
+      guard.add(par.id);
+      let ce = curMap.get(par.fnKey);
+      const nextPath = `${curPath}<${par.fnKey}`;
+      if (!ce) {
+        ce = {
+          key: par.fnKey,
+          pathKey: nextPath,
+          name: par.canonicalFn,
+          addr: par.addr,
+          region: par.region,
+          incl: 0, self: 0, calls: 0, ih: 0, im: 0,
+          childrenMap: new Map(), children: []
+        };
+        curMap.set(par.fnKey, ce);
+      }
+      ce.incl += selfVal;
+      ce.calls += par.calls || 0;
+      ce.ih += ihSelf;
+      ce.im += imSelf;
+      curMap = ce.childrenMap;
+      curPath = nextPath;
+      par = byId.get(par.parent);
+    }
+  }
+
+  for (const n of byId.values()) {
+    if (n.id === 0) continue;
+    const mv = getTreeNodeMetric(n, mKey);
+    const val = (mKey === 'calls') ? (n.calls || 0) : mv.self;
+    if (val <= 0) continue;
+    addChain(n, val, n.calls || 0, n.ic_self_hits || 0, n.ic_self_misses || 0);
+  }
+
+  function finalizeNode(e) {
+    e.children = Array.from(e.childrenMap.values());
+    e.children.sort((a, b) => (b.incl - a.incl) || (b.calls - a.calls));
+    for (const ch of e.children) finalizeNode(ch);
+    delete e.childrenMap;
+    return e;
+  }
+
+  let rows = Array.from(topMap.values()).map(finalizeNode);
+  if (q) {
+    function matchesBranch(node) {
+      if ((node.name || '').toLowerCase().includes(q) || ('0x' + hex8(node.addr)).toLowerCase().includes(q)) return true;
+      return node.children.some(matchesBranch);
+    }
+    rows = rows.filter(matchesBranch);
+  }
+  rows.sort((a, b) => (b.self - a.self) || (b.calls - a.calls));
+  return rows;
+}
+
+function computeProfDiff(snapA, snapB, metricKey) {
+  const mKey = resolveProfMetric(metricKey, snapB || snapA);
+  const totA = getSnapTotal(snapA, mKey);
+  const totB = getSnapTotal(snapB, mKey);
+  const hrA = (snapA.icHits + snapA.icMisses) > 0 ? (snapA.icHits * 100) / (snapA.icHits + snapA.icMisses) : 0;
+  const hrB = (snapB.icHits + snapB.icMisses) > 0 ? (snapB.icHits * 100) / (snapB.icHits + snapB.icMisses) : 0;
+
+  const summary = {
+    metric: mKey,
+    totalBefore: totA,
+    totalAfter: totB,
+    totalDelta: totB - totA,
+    totalRelPct: totA > 0 ? ((totB - totA) * 100) / totA : (totB > 0 ? Infinity : 0),
+    cpuBefore: snapA.cpuTotal || 0,
+    cpuAfter: snapB.cpuTotal || 0,
+    cpuDelta: (snapB.cpuTotal || 0) - (snapA.cpuTotal || 0),
+    cpuRelPct: snapA.cpuTotal > 0 ? (((snapB.cpuTotal || 0) - snapA.cpuTotal) * 100) / snapA.cpuTotal : (snapB.cpuTotal > 0 ? Infinity : 0),
+    icMissBefore: snapA.icMisses || 0,
+    icMissAfter: snapB.icMisses || 0,
+    icMissDelta: (snapB.icMisses || 0) - (snapA.icMisses || 0),
+    icMissRelPct: snapA.icMisses > 0 ? (((snapB.icMisses || 0) - snapA.icMisses) * 100) / snapA.icMisses : (snapB.icMisses > 0 ? Infinity : 0),
+    icHitsBefore: snapA.icHits || 0,
+    icHitsAfter: snapB.icHits || 0,
+    icHitsDelta: (snapB.icHits || 0) - (snapA.icHits || 0),
+    icHitRateBefore: hrA,
+    icHitRateAfter: hrB,
+    icHitRateDeltaPp: hrB - hrA,
+    cyclesBefore: snapA.cycles || 0,
+    cyclesAfter: snapB.cycles || 0,
+    cyclesDelta: (snapB.cycles || 0) - (snapA.cycles || 0),
+    vtUsBefore: snapA.vt_us || 0,
+    vtUsAfter: snapB.vt_us || 0,
+    vtUsDelta: (snapB.vt_us || 0) - (snapA.vt_us || 0)
+  };
+
+  const mapA = new Map();
+  for (const f of (snapA.functions || [])) mapA.set(f.key, f);
+  const mapB = new Map();
+  for (const f of (snapB.functions || [])) mapB.set(f.key, f);
+  const keys = new Set([...mapA.keys(), ...mapB.keys()]);
+
+  const deltas = [];
+  for (const key of keys) {
+    const a = mapA.get(key) || {
+      key, name: key, addr: 0, region: '', calls: 0,
+      cpu_self: 0, cpu_incl: 0, ic_self_misses: 0, ic_incl_misses: 0, ic_self_hits: 0, ic_incl_hits: 0
+    };
+    const b = mapB.get(key) || {
+      key, name: a.name || key, addr: 0, region: a.region || '', calls: 0,
+      cpu_self: 0, cpu_incl: 0, ic_self_misses: 0, ic_incl_misses: 0, ic_self_hits: 0, ic_incl_hits: 0
+    };
+    const ma = getFuncMetric(a, mKey);
+    const mb = getFuncMetric(b, mKey);
+    const beforeVal = ma.incl;
+    const afterVal = mb.incl;
+    const delta = afterVal - beforeVal;
+    const deltaRelPct = beforeVal > 0 ? (delta * 100) / beforeVal : (afterVal > 0 ? Infinity : 0);
+    const beforeSharePct = totA > 0 ? (beforeVal * 100) / totA : 0;
+    const afterSharePct = totB > 0 ? (afterVal * 100) / totB : 0;
+    const shareDeltaPp = afterSharePct - beforeSharePct;
+
+    let status = 'unchanged';
+    if (beforeVal === 0 && afterVal > 0) status = 'new';
+    else if (beforeVal > 0 && afterVal === 0) status = 'eliminated';
+    else if (delta < 0) status = 'improved';
+    else if (delta > 0) status = 'regressed';
+
+    deltas.push({
+      key,
+      name: b.name || a.name || key,
+      region: b.region || a.region || '',
+      addrBefore: a.addr || 0,
+      addrAfter: b.addr || 0,
+      status,
+      beforeVal, afterVal, delta, deltaRelPct,
+      beforeSharePct, afterSharePct, shareDeltaPp,
+      beforeSelf: ma.self, afterSelf: mb.self, selfDelta: mb.self - ma.self,
+      callsBefore: a.calls || 0, callsAfter: b.calls || 0, callsDelta: (b.calls || 0) - (a.calls || 0),
+      cpuSelfBefore: a.cpu_self || 0, cpuSelfAfter: b.cpu_self || 0, cpuSelfDelta: (b.cpu_self || 0) - (a.cpu_self || 0),
+      cpuInclBefore: a.cpu_incl || 0, cpuInclAfter: b.cpu_incl || 0, cpuInclDelta: (b.cpu_incl || 0) - (a.cpu_incl || 0),
+      icInclMissBefore: a.ic_incl_misses || 0, icInclMissAfter: b.ic_incl_misses || 0, icInclMissDelta: (b.ic_incl_misses || 0) - (a.ic_incl_misses || 0),
+      icSelfMissBefore: a.ic_self_misses || 0, icSelfMissAfter: b.ic_self_misses || 0, icSelfMissDelta: (b.ic_self_misses || 0) - (a.ic_self_misses || 0),
+      icInclHitBefore: a.ic_incl_hits || 0, icInclHitAfter: b.ic_incl_hits || 0, icInclHitDelta: (b.ic_incl_hits || 0) - (a.ic_incl_hits || 0)
+    });
+  }
+  return { metric: mKey, summary, deltas };
+}
+
+function profSnapshotToCsv(snap, metricKey) {
+  const mKey = resolveProfMetric(metricKey, snap);
+  const tot = getSnapTotal(snap, mKey);
+  const header = [
+    'key', 'name', 'addr', 'region', 'metric',
+    'incl', 'incl_pct', 'self', 'self_pct',
+    'calls', 'cpu_self', 'cpu_incl',
+    'ic_self_hits', 'ic_self_misses', 'ic_incl_hits', 'ic_incl_misses'
+  ];
+  const lines = [header.join(',')];
+  for (const f of (snap.functions || [])) {
+    const mv = getFuncMetric(f, mKey);
+    lines.push([
+      csvCell(f.key),
+      csvCell(f.name),
+      csvCell(f.addr ? '0x' + hex8(f.addr) : ''),
+      csvCell(f.region),
+      csvCell(mKey),
+      mv.incl,
+      tot > 0 ? ((mv.incl * 100) / tot).toFixed(2) : '0.00',
+      mv.self,
+      tot > 0 ? ((mv.self * 100) / tot).toFixed(2) : '0.00',
+      f.calls || 0,
+      f.cpu_self || 0,
+      f.cpu_incl || 0,
+      f.ic_self_hits || 0,
+      f.ic_self_misses || 0,
+      f.ic_incl_hits || 0,
+      f.ic_incl_misses || 0
+    ].join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+
+function profDiffToCsv(diff) {
+  const header = [
+    'key', 'name', 'region', 'addr_before', 'addr_after', 'status', 'metric',
+    'before', 'after', 'delta', 'delta_pct',
+    'share_before_pct', 'share_after_pct', 'share_delta_pp',
+    'calls_before', 'calls_after', 'calls_delta',
+    'cpu_self_before', 'cpu_self_after', 'cpu_self_delta',
+    'cpu_incl_before', 'cpu_incl_after', 'cpu_incl_delta',
+    'ic_incl_miss_before', 'ic_incl_miss_after', 'ic_incl_miss_delta',
+    'ic_self_miss_before', 'ic_self_miss_after', 'ic_self_miss_delta',
+    'ic_incl_hit_before', 'ic_incl_hit_after', 'ic_incl_hit_delta'
+  ];
+  const lines = [header.join(',')];
+  for (const d of (diff.deltas || [])) {
+    lines.push([
+      csvCell(d.key),
+      csvCell(d.name),
+      csvCell(d.region),
+      csvCell(d.addrBefore ? '0x' + hex8(d.addrBefore) : ''),
+      csvCell(d.addrAfter ? '0x' + hex8(d.addrAfter) : ''),
+      csvCell(d.status),
+      csvCell(diff.metric),
+      d.beforeVal, d.afterVal, d.delta,
+      Number.isFinite(d.deltaRelPct) ? d.deltaRelPct.toFixed(2) : (d.status === 'new' ? 'NEW' : ''),
+      d.beforeSharePct.toFixed(2), d.afterSharePct.toFixed(2), d.shareDeltaPp.toFixed(2),
+      d.callsBefore, d.callsAfter, d.callsDelta,
+      d.cpuSelfBefore, d.cpuSelfAfter, d.cpuSelfDelta,
+      d.cpuInclBefore, d.cpuInclAfter, d.cpuInclDelta,
+      d.icInclMissBefore, d.icInclMissAfter, d.icInclMissDelta,
+      d.icSelfMissBefore, d.icSelfMissAfter, d.icSelfMissDelta,
+      d.icInclHitBefore, d.icInclHitAfter, d.icInclHitDelta
+    ].join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+
+function profDiffToExportObj(diff, snapA, snapB) {
+  return {
+    schema: 'esp8266emu.profiler.diff.v1',
+    exportedAt: new Date().toISOString(),
+    metric: diff.metric,
+    summary: diff.summary,
+    before: snapA,
+    after: snapB,
+    deltas: diff.deltas
+  };
+}
+
+function parseProfImportJson(text) {
+  const obj = JSON.parse(text);
+  if (!obj || typeof obj !== 'object') throw new Error('Invalid profiler JSON');
+  if (obj.schema === 'esp8266emu.profiler.diff.v1' && obj.before && obj.after) {
+    return {
+      kind: 'diff',
+      metric: obj.metric || 'auto',
+      snapA: buildProfSnapshot(obj.before, obj.before.label || 'Before (imported)', { preserveBakedNames: true }),
+      snapB: buildProfSnapshot(obj.after, obj.after.label || 'After (imported)', { preserveBakedNames: true })
+    };
+  }
+  if (obj.schema === 'esp8266emu.profiler.snapshot.v1') {
+    return {
+      kind: 'snapshot',
+      snap: buildProfSnapshot(obj, obj.label || 'Imported snapshot', { preserveBakedNames: true })
+    };
+  }
+  if (obj.t === 'prof' || obj.cpu || obj.ic || Array.isArray(obj.tree)) {
+    return {
+      kind: 'snapshot',
+      snap: buildProfSnapshot(obj, obj.label || 'Imported event', { preserveBakedNames: false })
+    };
+  }
+  throw new Error('Unrecognized profiler JSON schema');
+}
+
+function getActiveProfViewSnap() {
+  if (lastProfEvt) return buildProfSnapshot(lastProfEvt, 'Live');
+  return importedViewSnap;
+}
+function updateProfDiffTabPill() {
+  const pill = $('profDiffTabPill');
+  if (!pill) return;
+  if (profSnapA && profSnapB) {
+    pill.innerHTML = '<span class="prof-pill-mini">A vs B</span>';
+  } else if (profSnapA) {
+    pill.innerHTML = '<span class="prof-pill-mini">A vs Live</span>';
+  } else {
+    pill.innerHTML = '';
+  }
+}
+function setProfTab(tab) {
+  profActiveTab = tab;
+  document.querySelectorAll('#profTabs .dbg-tab').forEach(b => b.classList.toggle('active', b.dataset.proftab === tab));
+  for (const [k, id] of [['hotspots', 'profPaneHotspots'], ['flame', 'profPaneFlame'], ['tree', 'profPaneTree'], ['diff', 'profPaneDiff']]) {
+    const el = $(id);
+    if (el) el.style.display = (k === tab) ? (k === 'hotspots' ? 'flex' : 'block') : 'none';
+  }
+  if ($('profViewMode')) $('profViewMode').style.display = (tab === 'hotspots') ? '' : 'none';
+  renderProfUI();
+}
+document.querySelectorAll('#profTabs .dbg-tab').forEach(b => b.onclick = () => setProfTab(b.dataset.proftab));
+
+function findNodeByPath(root, pathKey) {
+  if (!root || !pathKey || pathKey === '0') return root;
+  const parts = pathKey.split('>').slice(1);
+  let cur = root;
+  for (const part of parts) {
+    const targetAddr = parseInt(part, 16) >>> 0;
+    const next = (cur.children || []).find(ch => (ch.addr >>> 0) === targetAddr);
+    if (!next) return null;
+    cur = next;
+  }
+  return cur;
+}
+function findAncestorChain(root, pathKey) {
+  const chain = [root];
+  if (!root || !pathKey || pathKey === '0') return chain;
+  const parts = pathKey.split('>').slice(1);
+  let cur = root;
+  for (const part of parts) {
+    const targetAddr = parseInt(part, 16) >>> 0;
+    const next = (cur.children || []).find(ch => (ch.addr >>> 0) === targetAddr);
+    if (!next) break;
+    chain.push(next);
+    cur = next;
+  }
+  return chain;
+}
+
+function renderProfFlamePane(snap, mKey, query) {
+  const pane = $('profPaneFlame');
+  if (!pane) return;
+  if (!snap || !snap._root || !snap._root.children.length) {
+    pane.innerHTML = '<span style="opacity:.6">No call-stack tree samples yet. Enable CPU or iCache profiling while firmware runs (or import a snapshot JSON).</span>';
+    return;
+  }
+  const root = snap._root;
+  const rootTotal = getTreeNodeMetric(root, mKey).incl || getSnapTotal(snap, mKey);
+  if (rootTotal <= 0) {
+    pane.innerHTML = `<span style="opacity:.6">No samples recorded for ${esc(profMetricLabel(mKey))} yet. Switch Metric or enable recording.</span>`;
+    return;
+  }
+
+  let zoomNode = findNodeByPath(root, profFlameZoomPath);
+  if (!zoomNode) { profFlameZoomPath = '0'; zoomNode = root; }
+  const chain = findAncestorChain(root, profFlameZoomPath);
+  const zoomTotal = (zoomNode === root && mKey === 'calls')
+    ? root.children.reduce((s, c) => s + (c.calls || 0), 0)
+    : (getTreeNodeMetric(zoomNode, mKey).incl || rootTotal);
+
+  const q = (query || '').trim().toLowerCase();
+  let matchedTotal = 0;
+  function nodeMatches(n) {
+    if (!q) return false;
+    return (n.displayName || '').toLowerCase().includes(q) || (n.addr ? ('0x' + hex8(n.addr)).toLowerCase().includes(q) : false);
+  }
+  if (q) {
+    function sumMatched(n, ancestorMatched) {
+      const m = nodeMatches(n);
+      if (m && !ancestorMatched) {
+        matchedTotal += (n === root) ? zoomTotal : getTreeNodeMetric(n, mKey).incl;
+      }
+      for (const ch of n.children) sumMatched(ch, ancestorMatched || m);
+    }
+    sumMatched(zoomNode, false);
+  }
+
+  // Build persistent DOM structure once
+  let canvas = pane.querySelector('canvas.prof-flame-canvas');
+  let crumbBar = pane.querySelector('.prof-crumb');
+  let matchEl = pane.querySelector('[data-role="match"]');
+  let infoEl = pane.querySelector('.prof-flame-info');
+  let orientBtn = pane.querySelector('[data-role="orient"]');
+  let resetBtn = pane.querySelector('[data-role="zreset"]');
+  if (!canvas) {
+    pane.innerHTML = '';
+    const subBar = document.createElement('div');
+    subBar.className = 'prof-sub-bar';
+    subBar.innerHTML = `
+      <button type="button" class="small prof-btn-xs" data-role="orient" title="Switch between Icicle (root at top) and Flame (leaf at top)"></button>
+      <button type="button" class="small prof-btn-xs" data-role="zreset" title="Reset zoom to <root>">Reset zoom</button>
+      <div class="prof-crumb"></div>
+      <span data-role="match" style="font:10.5px var(--mono);color:#fde047"></span>`;
+    pane.appendChild(subBar);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'prof-flame-wrap';
+    canvas = document.createElement('canvas');
+    canvas.className = 'prof-flame-canvas';
+    wrap.appendChild(canvas);
+    pane.appendChild(wrap);
+
+    infoEl = document.createElement('div');
+    infoEl.className = 'prof-flame-info';
+    infoEl.innerHTML = '<span style="opacity:.65">Hover a bar to inspect · Click to zoom · Double-click to disassemble</span>';
+    pane.appendChild(infoEl);
+
+    orientBtn = subBar.querySelector('[data-role="orient"]');
+    resetBtn = subBar.querySelector('[data-role="zreset"]');
+    crumbBar = subBar.querySelector('.prof-crumb');
+    matchEl = subBar.querySelector('[data-role="match"]');
+
+    orientBtn.onclick = () => {
+      profFlameOrient = (profFlameOrient === 'icicle') ? 'flame' : 'icicle';
+      renderProfUI();
+    };
+    resetBtn.onclick = () => {
+      profFlameZoomPath = '0';
+      profFlameSelected = null;
+      renderProfUI();
+    };
+    const hitRect = ev => {
+      const br = canvas.getBoundingClientRect();
+      const x = ev.clientX - br.left;
+      const y = ev.clientY - br.top;
+      for (const r of profFlameRects) {
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+      }
+      return null;
+    };
+    canvas.onmousemove = ev => {
+      const hit = hitRect(ev);
+      profFlameHover = hit ? hit.node : null;
+      const st = canvas._profState;
+      if (st) updateFlameInfo(hit ? hit.node : profFlameSelected, st.infoEl, st.mKey, st.rootTotal, st.zoomTotal);
+    };
+    canvas.onmouseleave = () => {
+      profFlameHover = null;
+      const st = canvas._profState;
+      if (st) updateFlameInfo(profFlameSelected, st.infoEl, st.mKey, st.rootTotal, st.zoomTotal);
+    };
+    canvas.onclick = ev => {
+      const hit = hitRect(ev);
+      if (!hit) return;
+      profFlameSelected = hit.node;
+      profFlameZoomPath = hit.node.pathKey || '0';
+      renderProfUI();
+    };
+    canvas.ondblclick = ev => {
+      const hit = hitRect(ev);
+      if (hit && hit.node && hit.node.addr) openDisasmAt(hit.node.addr);
+    };
+    if (typeof ResizeObserver === 'function') {
+      if (profFlameResizeObs) profFlameResizeObs.disconnect();
+      profFlameResizeObs = new ResizeObserver(() => {
+        if (profActiveTab === 'flame') renderProfUI();
+      });
+      profFlameResizeObs.observe(wrap);
+    }
+  }
+  canvas._profState = { infoEl, mKey, rootTotal, zoomTotal };
+
+  orientBtn.textContent = (profFlameOrient === 'icicle') ? 'Icicle (Root ↓)' : 'Flame (Leaf ↑)';
+  resetBtn.disabled = (profFlameZoomPath === '0' || !profFlameZoomPath);
+  matchEl.textContent = q ? `Matched: ${fmtProfPct(matchedTotal, zoomTotal)}` : '';
+
+  crumbBar.innerHTML = '';
+  chain.forEach((cn, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement('span');
+      sep.textContent = '›';
+      crumbBar.appendChild(sep);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = cn.displayName;
+    if (idx === chain.length - 1) btn.classList.add('cur');
+    btn.onclick = () => {
+      profFlameZoomPath = cn.pathKey || '0';
+      profFlameSelected = cn;
+      renderProfUI();
+    };
+    crumbBar.appendChild(btn);
+  });
+
+  // Compute layout rectangles relative to zoomNode
+  const rowH = 19, gap = 1;
+  const maxWidth = Math.max(240, pane.clientWidth - 2);
+  const rects = [];
+  let maxRow = 0;
+
+  function placeNode(node, x, w, row) {
+    if (w < 1.0) return;
+    if (row > maxRow) maxRow = row;
+    rects.push({ node, x, w, row, matched: nodeMatches(node) });
+    const nodeVal = (node === root && mKey === 'calls')
+      ? node.children.reduce((s, c) => s + (c.calls || 0), 0)
+      : getTreeNodeMetric(node, mKey).incl;
+    if (nodeVal <= 0 || !node.children.length) return;
+    const kids = node.children.slice().sort((a, b) => getTreeNodeMetric(b, mKey).incl - getTreeNodeMetric(a, mKey).incl);
+    let cx = x;
+    for (const ch of kids) {
+      const cv = getTreeNodeMetric(ch, mKey).incl;
+      if (cv <= 0) continue;
+      const cw = (cv / nodeVal) * w;
+      if (cw >= 1.0) placeNode(ch, cx, cw, row + 1);
+      cx += cw;
+    }
+  }
+  placeNode(zoomNode, 0, maxWidth, 0);
+
+  const nRows = maxRow + 1;
+  const height = Math.max(120, Math.min(480, nRows * rowH + 6));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = maxWidth + 'px';
+  canvas.style.height = height + 'px';
+  if (canvas.width !== Math.round(maxWidth * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(maxWidth * dpr);
+    canvas.height = Math.round(height * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b0d12';
+  ctx.fillRect(0, 0, maxWidth, height);
+  ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textBaseline = 'middle';
+
+  profFlameRects = [];
+  for (const r of rects) {
+    const drawW = Math.max(1, r.w - gap);
+    const drawY = (profFlameOrient === 'icicle')
+      ? (3 + r.row * rowH)
+      : (height - 3 - (r.row + 1) * rowH);
+    const fill = flameNodeColor(r.node, mKey, r.matched, !!q);
+    ctx.fillStyle = fill;
+    ctx.fillRect(r.x, drawY, drawW, rowH - gap);
+    if (r.matched) {
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(r.x + 0.5, drawY + 0.5, Math.max(0, drawW - 1), rowH - gap - 1);
+    }
+    if (drawW >= 32) {
+      const nv = (r.node === root && mKey === 'calls')
+        ? r.node.children.reduce((s, c) => s + (c.calls || 0), 0)
+        : getTreeNodeMetric(r.node, mKey).incl;
+      const lbl = `${r.node.displayName} (${fmtProfPct(nv, rootTotal)})`;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.x + 3, drawY, drawW - 6, rowH - gap);
+      ctx.clip();
+      ctx.fillStyle = (q && !r.matched) ? '#6b7280' : (r.matched ? '#09090b' : '#f8fafc');
+      ctx.fillText(lbl, r.x + 4, drawY + (rowH - gap) / 2);
+      ctx.restore();
+    }
+    profFlameRects.push({ node: r.node, x: r.x, y: drawY, w: drawW, h: rowH - gap });
+  }
+  updateFlameInfo(profFlameHover || profFlameSelected || zoomNode, infoEl, mKey, rootTotal, zoomTotal);
+}
+
+function updateFlameInfo(node, infoEl, mKey, rootTotal, zoomTotal) {
+  if (!infoEl) return;
+  if (!node) {
+    infoEl.innerHTML = '<span style="opacity:.65">Hover a bar to inspect · Click to zoom · Double-click to disassemble</span>';
+    return;
+  }
+  const mv = getTreeNodeMetric(node, mKey);
+  const icTot = (node.ic_incl_hits || 0) + (node.ic_incl_misses || 0);
+  const hr = icTot > 0 ? ((node.ic_incl_hits * 100) / icTot).toFixed(1) + '%' : '—';
+  const reg = node.region ? `<span class="prof-reg ${node.region.toLowerCase()}">${node.region}</span>` : '';
+  const addrHtml = node.addr ? `<span class="prof-addr-lk" data-dis="1">0x${hex8(node.addr)}</span>` : '';
+  const disBtn = node.addr ? `<button type="button" class="small prof-btn-xs" data-dis="1">Disasm</button>` : '';
+  infoEl.innerHTML = `<span style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${reg}<b>${esc(node.displayName)}</b>${addrHtml} · Incl <b>${fmtProfNum(mv.incl)}</b> (${fmtProfPct(mv.incl, rootTotal)} total, ${fmtProfPct(mv.incl, zoomTotal)} zoom) · Self <b>${fmtProfNum(mv.self)}</b> (${fmtProfPct(mv.self, rootTotal)}) · Calls ${fmtProfNum(node.calls || 0)} · iC Hit ${hr} (${fmtProfNum(node.ic_incl_hits || 0)}/${fmtProfNum(node.ic_incl_misses || 0)})</span>${disBtn}`;
+  infoEl.querySelectorAll('[data-dis]').forEach(el => {
+    el.onclick = () => openDisasmAt(node.addr);
+  });
+}
+
+function renderProfTreePane(snap, mKey, query) {
+  const pane = $('profPaneTree');
+  if (!pane) return;
+  if (!snap || !snap._root || !snap._root.children.length) {
+    pane.innerHTML = '<span style="opacity:.6">No call-stack tree samples yet. Enable CPU or iCache profiling while firmware runs (or import a snapshot JSON).</span>';
+    return;
+  }
+  const root = snap._root;
+  const total = getSnapTotal(snap, mKey) || getTreeNodeMetric(root, mKey).incl;
+  const q = (query || '').trim().toLowerCase();
+  const hasIc = (snap.icHits || 0) + (snap.icMisses || 0) > 0;
+
+  // Auto-expand hot (>= 5%) nodes once when first viewing a snapshot
+  const sig = `${snap.label}:${snap.firmware}:${profTreeMode}:${mKey}`;
+  if (profTreeAutoExpandedFor !== sig && profTreeExpanded.size === 0 && total > 0 && profTreeMode === 'topdown') {
+    profTreeAutoExpandedFor = sig;
+    const stack = root.children.slice();
+    while (stack.length) {
+      const n = stack.pop();
+      if (n.children.length && (getTreeNodeMetric(n, mKey).incl * 100) / total >= 5) {
+        profTreeExpanded.add(n.pathKey);
+        for (const ch of n.children) stack.push(ch);
+      }
+    }
+  }
+
+  pane.innerHTML = '';
+  const subBar = document.createElement('div');
+  subBar.className = 'prof-sub-bar';
+  subBar.innerHTML = `
+    <button type="button" class="small prof-btn-xs ${profTreeMode === 'topdown' ? 'active' : ''}" data-tm="topdown" style="${profTreeMode === 'topdown' ? 'background:#1d3050;border-color:var(--blue);color:#dbeafe' : ''}">Top-Down (Callees)</button>
+    <button type="button" class="small prof-btn-xs ${profTreeMode === 'bottomup' ? 'active' : ''}" data-tm="bottomup" style="${profTreeMode === 'bottomup' ? 'background:#1d3050;border-color:var(--blue);color:#dbeafe' : ''}">Bottom-Up (Callers)</button>
+    <button type="button" class="small prof-btn-xs" data-act="exphot">Expand Hot (≥5%)</button>
+    <button type="button" class="small prof-btn-xs" data-act="colall">Collapse All</button>
+    <span style="margin-left:auto;color:var(--dim);font-size:10.5px">${esc(profMetricLabel(mKey))} · Total ${fmtProfNum(total)}</span>`;
+  subBar.querySelectorAll('[data-tm]').forEach(b => {
+    b.onclick = () => {
+      profTreeMode = b.dataset.tm;
+      profTreeExpanded.clear();
+      profTreeAutoExpandedFor = '';
+      renderProfUI();
+    };
+  });
+  subBar.querySelector('[data-act="exphot"]').onclick = () => {
+    profTreeExpanded.clear();
+    if (profTreeMode === 'topdown') {
+      const st = root.children.slice();
+      while (st.length) {
+        const n = st.pop();
+        if (n.children.length && total > 0 && (getTreeNodeMetric(n, mKey).incl * 100) / total >= 5) {
+          profTreeExpanded.add(n.pathKey);
+          for (const ch of n.children) st.push(ch);
+        }
+      }
+    } else {
+      const bu = buildBottomUpTree(snap, mKey, q);
+      for (const n of bu) {
+        if (n.children.length && total > 0 && (n.incl * 100) / total >= 5) profTreeExpanded.add(n.pathKey);
+      }
+    }
+    renderProfUI();
+  };
+  subBar.querySelector('[data-act="colall"]').onclick = () => {
+    profTreeExpanded.clear();
+    profTreeAutoExpandedFor = sig;
+    renderProfUI();
+  };
+  pane.appendChild(subBar);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'prof-tbl-wrap';
+  const tbl = document.createElement('table');
+  tbl.className = 'prof-tbl';
+  tbl.innerHTML = `<thead><tr>
+    <th class="num">Inclusive</th>
+    <th class="num">Self</th>
+    <th class="num">Calls</th>
+    ${hasIc ? '<th class="num">Hit%</th>' : ''}
+    <th>Function</th>
+  </tr></thead><tbody></tbody>`;
+  const tbody = tbl.querySelector('tbody');
+
+  let rowLimit = 400;
+  function appendRow(node, depth, incl, self, calls, ih, im, hasKids, isExpanded, matchHit) {
+    if (rowLimit-- <= 0) return;
+    const tr = document.createElement('tr');
+    if (matchHit) tr.className = 'is-match';
+    const pct = total > 0 ? (incl * 100) / total : 0;
+    const spct = total > 0 ? (self * 100) / total : 0;
+    const barW = Math.max(0, Math.min(100, pct));
+    const icTot = (ih || 0) + (im || 0);
+    const hitCell = hasIc ? `<td class="num">${icTot > 0 ? ((ih * 100) / icTot).toFixed(1) + '%' : '—'}</td>` : '';
+    const regHtml = node.region ? `<span class="prof-reg ${node.region.toLowerCase()}">${node.region}</span>` : '';
+    const nm = node.displayName || node.name || '';
+    const addrHtml = node.addr ? `<span class="prof-addr-lk" title="Disassemble 0x${hex8(node.addr)}">0x${hex8(node.addr)}</span>` : '';
+    tr.innerHTML = `
+      <td class="num">${fmtProfNum(incl)} <span style="color:var(--dim)">${pct.toFixed(1)}%</span><span class="prof-inline-bar"><i style="width:${barW.toFixed(1)}%"></i></span></td>
+      <td class="num">${fmtProfNum(self)} <span style="color:var(--dim)">${spct.toFixed(1)}%</span></td>
+      <td class="num">${fmtProfNum(calls)}</td>
+      ${hitCell}
+      <td><div class="prof-fn-cell" style="padding-left:${Math.min(12, depth) * 14}px">
+        <span class="prof-tw ${hasKids ? '' : 'leaf'}">${hasKids ? (isExpanded ? '▾' : '▸') : '·'}</span>
+        ${regHtml}
+        <span class="prof-fn-nm" title="${esc(nm)}">${esc(nm)}</span>
+        ${addrHtml}
+      </div></td>`;
+    if (hasKids) {
+      const tw = tr.querySelector('.prof-tw');
+      tw.onclick = ev => {
+        ev.stopPropagation();
+        if (profTreeExpanded.has(node.pathKey)) profTreeExpanded.delete(node.pathKey);
+        else profTreeExpanded.add(node.pathKey);
+        renderProfUI();
+      };
+      tr.querySelector('.prof-fn-nm').style.cursor = 'pointer';
+      tr.querySelector('.prof-fn-nm').onclick = tw.onclick;
+    }
+    const lk = tr.querySelector('.prof-addr-lk');
+    if (lk) lk.onclick = ev => { ev.stopPropagation(); openDisasmAt(node.addr); };
+    tbody.appendChild(tr);
+  }
+
+  if (profTreeMode === 'topdown') {
+    const matchMemo = new Map();
+    function branchMatch(n) {
+      if (!q) return { self: false, any: true };
+      if (matchMemo.has(n.id)) return matchMemo.get(n.id);
+      const self = (n.displayName || '').toLowerCase().includes(q) || (n.addr ? ('0x' + hex8(n.addr)).toLowerCase().includes(q) : false);
+      let any = self;
+      for (const ch of n.children) if (branchMatch(ch).any) any = true;
+      const res = { self, any };
+      matchMemo.set(n.id, res);
+      return res;
+    }
+    function walkTD(n, depth) {
+      const bm = branchMatch(n);
+      if (q && !bm.any) return;
+      const mv = getTreeNodeMetric(n, mKey);
+      const kids = n.children.slice().sort((a, b) => getTreeNodeMetric(b, mKey).incl - getTreeNodeMetric(a, mKey).incl)
+        .filter(c => getTreeNodeMetric(c, mKey).incl > 0 || (mKey === 'calls' && c.calls > 0));
+      const hasKids = kids.length > 0;
+      const exp = q ? kids.some(c => branchMatch(c).any) : profTreeExpanded.has(n.pathKey);
+      appendRow(n, depth, mv.incl, mv.self, n.calls || 0, n.ic_incl_hits, n.ic_incl_misses, hasKids, exp, q && bm.self);
+      if (hasKids && exp) for (const ch of kids) walkTD(ch, depth + 1);
+    }
+    const topKids = root.children.slice().sort((a, b) => getTreeNodeMetric(b, mKey).incl - getTreeNodeMetric(a, mKey).incl)
+      .filter(c => getTreeNodeMetric(c, mKey).incl > 0 || (mKey === 'calls' && c.calls > 0));
+    for (const ch of topKids) walkTD(ch, 0);
+  } else {
+    const buRows = buildBottomUpTree(snap, mKey, q);
+    function walkBU(n, depth) {
+      const hasKids = n.children && n.children.length > 0;
+      const exp = q ? (depth < 2 && hasKids) : profTreeExpanded.has(n.pathKey);
+      const selfMatch = q && ((n.name || '').toLowerCase().includes(q) || (n.addr ? ('0x' + hex8(n.addr)).toLowerCase().includes(q) : false));
+      appendRow(n, depth, n.incl, n.self, n.calls, n.ih, n.im, hasKids, exp, selfMatch);
+      if (hasKids && exp) for (const ch of n.children) walkBU(ch, depth + 1);
+    }
+    for (const r of buRows) walkBU(r, 0);
+  }
+
+  wrap.appendChild(tbl);
+  pane.appendChild(wrap);
+  if (tbody.children.length === 0) {
+    wrap.innerHTML = '<div style="padding:8px;opacity:.65">No matching functions.</div>';
+  }
+}
+
+function slotMetaText(snap, fallback) {
+  if (!snap) return fallback;
+  const bits = [];
+  if (snap.firmware) bits.push(snap.firmware);
+  bits.push(`CPU ${fmtProfNum(snap.cpuTotal)}`);
+  const totIc = (snap.icHits || 0) + (snap.icMisses || 0);
+  if (totIc > 0) bits.push(`iC Miss ${fmtProfNum(snap.icMisses)} (${((snap.icHits * 100) / totIc).toFixed(1)}% hit)`);
+  if (snap.vt_us) bits.push(fmtVirtTime(snap.vt_us));
+  return `${snap.label}: ${bits.join(' · ')}`;
+}
+
+function renderProfDiffPane(liveSnap, rawMetricKey, query) {
+  const pane = $('profPaneDiff');
+  if (!pane) return;
+  const targetB = profSnapB || liveSnap;
+  pane.innerHTML = '';
+
+  const slots = document.createElement('div');
+  slots.className = 'prof-diff-slots';
+  slots.innerHTML = `
+    <div class="prof-diff-slot">
+      <div class="prof-diff-slot-top">
+        <b>A (Before)</b>
+        <span style="display:flex;gap:4px">
+          <button type="button" class="small prof-btn-xs" data-act="snapA">Snap A</button>
+          <button type="button" class="small prof-btn-xs" data-act="impA">Import A…</button>
+          <button type="button" class="small prof-btn-xs" data-act="clrA" ${profSnapA ? '' : 'disabled'}>&times;</button>
+        </span>
+      </div>
+      <div class="prof-diff-slot-meta">${esc(slotMetaText(profSnapA, 'Empty — capture a baseline before optimizing'))}</div>
+    </div>
+    <div class="prof-diff-slot">
+      <div class="prof-diff-slot-top">
+        <b>B (After)${profSnapB ? '' : (liveSnap ? ' <span style="color:var(--green)">[Live]</span>' : '')}</b>
+        <span style="display:flex;gap:4px">
+          <button type="button" class="small prof-btn-xs" data-act="snapB">Snap B</button>
+          <button type="button" class="small prof-btn-xs" data-act="liveB" ${profSnapB ? '' : 'disabled'}>Use Live</button>
+          <button type="button" class="small prof-btn-xs" data-act="impB">Import B…</button>
+          <button type="button" class="small prof-btn-xs" data-act="swap">Swap A↔B</button>
+          <button type="button" class="small prof-btn-xs" data-act="clrAll" ${(profSnapA || profSnapB) ? '' : 'disabled'}>Clear</button>
+        </span>
+      </div>
+      <div class="prof-diff-slot-meta">${esc(profSnapB ? slotMetaText(profSnapB, '') : (liveSnap ? slotMetaText(liveSnap, 'Live') : 'Empty — run firmware or import JSON'))}</div>
+    </div>`;
+  slots.querySelector('[data-act="snapA"]').onclick = () => captureProfSnap('A');
+  slots.querySelector('[data-act="snapB"]').onclick = () => captureProfSnap('B');
+  slots.querySelector('[data-act="liveB"]').onclick = () => { profSnapB = null; updateProfDiffTabPill(); renderProfUI(); };
+  slots.querySelector('[data-act="impA"]').onclick = () => { profImportTarget = 'A'; $('profImportFile') && $('profImportFile').click(); };
+  slots.querySelector('[data-act="impB"]').onclick = () => { profImportTarget = 'B'; $('profImportFile') && $('profImportFile').click(); };
+  slots.querySelector('[data-act="clrA"]').onclick = () => { profSnapA = null; updateProfDiffTabPill(); renderProfUI(); };
+  slots.querySelector('[data-act="clrAll"]').onclick = () => { profSnapA = null; profSnapB = null; updateProfDiffTabPill(); renderProfUI(); };
+  slots.querySelector('[data-act="swap"]').onclick = () => {
+    const a = profSnapA, b = profSnapB || liveSnap;
+    if (!a && !b) return;
+    profSnapA = b ? buildProfSnapshot(b, b.label === 'Live' ? 'A (from Live)' : b.label, { preserveBakedNames: true }) : null;
+    profSnapB = a ? buildProfSnapshot(a, a.label, { preserveBakedNames: true }) : null;
+    updateProfDiffTabPill();
+    renderProfUI();
+  };
+  pane.appendChild(slots);
+
+  if (!profSnapA || !targetB) {
+    const msg = document.createElement('div');
+    msg.style.opacity = '.65';
+    msg.innerHTML = 'Capture <b>Snap A (Before)</b> on your baseline run, optimize or rebuild, then compare automatically against <b>Live</b> or a frozen <b>Snap B (After)</b>. Works across shifted addresses by matching symbol names.';
+    pane.appendChild(msg);
+    return;
+  }
+
+  const diff = computeProfDiff(profSnapA, targetB, rawMetricKey);
+  const s = diff.summary;
+  const clsForCost = d => (d < 0 ? 'prof-good' : d > 0 ? 'prof-bad' : '');
+  const clsForHit = d => (d > 0 ? 'prof-good' : d < 0 ? 'prof-bad' : '');
+
+  const cards = document.createElement('div');
+  cards.className = 'prof-diff-cards';
+  cards.innerHTML = `
+    <div class="prof-diff-card"><small>CPU Samples Δ</small><b class="${clsForCost(s.cpuDelta)}">${fmtSignedNum(s.cpuDelta)} (${fmtSignedPct(s.cpuRelPct)})</b></div>
+    <div class="prof-diff-card"><small>iCache Misses Δ</small><b class="${clsForCost(s.icMissDelta)}">${fmtSignedNum(s.icMissDelta)} (${fmtSignedPct(s.icMissRelPct)})</b></div>
+    <div class="prof-diff-card"><small>iCache Hit% Δ</small><b class="${clsForHit(s.icHitRateDeltaPp)}">${fmtSignedPp(s.icHitRateDeltaPp)}</b></div>
+    <div class="prof-diff-card"><small>Cycles / Time Δ</small><b class="${clsForCost(s.cyclesDelta)}">${fmtSignedNum(s.cyclesDelta)} / ${s.vtUsDelta >= 0 ? '+' : '-'}${fmtVirtTime(Math.abs(s.vtUsDelta))}</b></div>`;
+  pane.appendChild(cards);
+
+  const subBar = document.createElement('div');
+  subBar.className = 'prof-sub-bar';
+  subBar.innerHTML = `
+    <label>Sort <select data-role="sort" style="font-size:10.5px">
+      <option value="abs_delta">|Δ| Largest Change</option>
+      <option value="wins">Biggest Wins (Δ asc)</option>
+      <option value="regs">Regressions (Δ desc)</option>
+      <option value="abs_share">|Δ Share| (pp)</option>
+      <option value="after">After (desc)</option>
+      <option value="before">Before (desc)</option>
+    </select></label>
+    <label><input type="checkbox" data-role="hide0" ${profDiffHideZero ? 'checked' : ''}> Hide 0 → 0</label>
+    <span style="margin-left:auto;color:var(--dim);font-size:10.5px">Comparing ${esc(profMetricLabel(diff.metric))}</span>`;
+  const sortSel = subBar.querySelector('[data-role="sort"]');
+  sortSel.value = profDiffSort;
+  sortSel.onchange = () => { profDiffSort = sortSel.value; renderProfUI(); };
+  subBar.querySelector('[data-role="hide0"]').onchange = ev => { profDiffHideZero = ev.target.checked; renderProfUI(); };
+  pane.appendChild(subBar);
+
+  const q = (query || '').trim().toLowerCase();
+  let rows = diff.deltas.filter(d => {
+    if (profDiffHideZero && d.beforeVal === 0 && d.afterVal === 0) return false;
+    if (q) {
+      const mName = (d.name || '').toLowerCase().includes(q);
+      const mAddr = (d.addrBefore && ('0x' + hex8(d.addrBefore)).toLowerCase().includes(q)) ||
+                    (d.addrAfter && ('0x' + hex8(d.addrAfter)).toLowerCase().includes(q));
+      if (!mName && !mAddr) return false;
+    }
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    switch (profDiffSort) {
+      case 'wins': return (a.delta - b.delta) || (Math.abs(b.shareDeltaPp) - Math.abs(a.shareDeltaPp));
+      case 'regs': return (b.delta - a.delta) || (Math.abs(b.shareDeltaPp) - Math.abs(a.shareDeltaPp));
+      case 'abs_share': return Math.abs(b.shareDeltaPp) - Math.abs(a.shareDeltaPp);
+      case 'after': return b.afterVal - a.afterVal;
+      case 'before': return b.beforeVal - a.beforeVal;
+      default: return Math.abs(b.delta) - Math.abs(a.delta);
+    }
+  });
+
+  const maxAbs = rows.reduce((m, d) => Math.max(m, Math.abs(d.delta)), 1);
+  const wrap = document.createElement('div');
+  wrap.className = 'prof-tbl-wrap';
+  const tbl = document.createElement('table');
+  tbl.className = 'prof-tbl';
+  tbl.innerHTML = `<thead><tr>
+    <th>Function</th>
+    <th class="num">Before</th>
+    <th class="num">After</th>
+    <th class="num">Delta (Δ)</th>
+    <th class="num">Δ %</th>
+    <th class="num">Δ Share</th>
+    <th class="num">Calls Δ</th>
+  </tr></thead><tbody></tbody>`;
+  const tbody = tbl.querySelector('tbody');
+
+  for (const d of rows.slice(0, 256)) {
+    const tr = document.createElement('tr');
+    const addrTip = (d.addrBefore && d.addrAfter && d.addrBefore !== d.addrAfter)
+      ? `Address shifted: 0x${hex8(d.addrBefore)} → 0x${hex8(d.addrAfter)}`
+      : (d.addrAfter ? `0x${hex8(d.addrAfter)}` : (d.addrBefore ? `0x${hex8(d.addrBefore)}` : ''));
+    const statusBadge = d.status === 'new'
+      ? '<span class="prof-badge new">NEW</span>'
+      : (d.status === 'eliminated' ? '<span class="prof-badge gone">GONE</span>' : '');
+    const regBadge = d.region ? `<span class="prof-reg ${d.region.toLowerCase()}">${d.region}</span>` : '';
+    const dCls = d.delta < 0 ? 'prof-good' : d.delta > 0 ? 'prof-bad' : '';
+    const barHalf = Math.min(50, Math.round((Math.abs(d.delta) / maxAbs) * 50));
+    const barStyle = d.delta < 0
+      ? `left:${50 - barHalf}%;width:${barHalf}%;background:#34d399`
+      : (d.delta > 0 ? `left:50%;width:${barHalf}%;background:#f87171` : 'width:0');
+    const targetAddr = d.addrAfter || d.addrBefore;
+    tr.title = `${d.name}${addrTip ? '\n' + addrTip : ''}\nCPU Self: ${d.cpuSelfBefore} → ${d.cpuSelfAfter} (${fmtSignedNum(d.cpuSelfDelta)})\niCache Incl Miss: ${d.icInclMissBefore} → ${d.icInclMissAfter} (${fmtSignedNum(d.icInclMissDelta)})`;
+    tr.style.cursor = targetAddr ? 'pointer' : '';
+    tr.innerHTML = `
+      <td><div class="prof-fn-cell">${regBadge}${statusBadge}<span class="prof-fn-nm">${esc(d.name)}</span></div></td>
+      <td class="num">${fmtProfNum(d.beforeVal)} <span style="color:var(--dim)">${d.beforeSharePct.toFixed(1)}%</span></td>
+      <td class="num">${fmtProfNum(d.afterVal)} <span style="color:var(--dim)">${d.afterSharePct.toFixed(1)}%</span></td>
+      <td class="num ${dCls}">${fmtSignedNum(d.delta)} <span class="prof-div-bar"><i style="${barStyle}"></i></span></td>
+      <td class="num ${dCls}">${fmtSignedPct(d.deltaRelPct)}</td>
+      <td class="num ${d.shareDeltaPp < 0 ? 'prof-good' : d.shareDeltaPp > 0 ? 'prof-bad' : ''}">${fmtSignedPp(d.shareDeltaPp)}</td>
+      <td class="num">${fmtSignedNum(d.callsDelta)}</td>`;
+    if (targetAddr) tr.onclick = () => openDisasmAt(targetAddr);
+    tbody.appendChild(tr);
+  }
+  wrap.appendChild(tbl);
+  pane.appendChild(wrap);
+  if (!tbody.children.length) {
+    wrap.innerHTML = '<div style="padding:8px;opacity:.65">No differences matching current filter.</div>';
+  }
+}
+
+function captureProfSnap(slot) {
+  const src = getActiveProfViewSnap();
+  if (!src) { toast('No profiler data to snapshot yet'); return; }
+  const label = slot === 'A' ? 'Before (A)' : 'After (B)';
+  const snap = buildProfSnapshot(src, label, { preserveBakedNames: true });
+  if (slot === 'A') {
+    profSnapA = snap;
+    toast(`Captured Snapshot A (${fmtProfNum(snap.cpuTotal)} CPU, ${fmtProfNum(snap.icMisses)} iC miss)`);
+  } else {
+    profSnapB = snap;
+    toast(`Captured Snapshot B (${fmtProfNum(snap.cpuTotal)} CPU, ${fmtProfNum(snap.icMisses)} iC miss)`);
+  }
+  updateProfDiffTabPill();
+  renderProfUI();
+}
+
 function onProfEvent(e) {
   lastProfEvt = e;
   if ($('profCpuEn') && typeof e.cpu_on === 'boolean') $('profCpuEn').checked = e.cpu_on;
@@ -2597,31 +4040,61 @@ function onProfEvent(e) {
   updateSymBadge();
   renderProfUI();
 }
+
 function renderProfUI() {
-  const body = $('profBody'), sumEl = $('profSummary');
-  if (!body || !sumEl) return;
+  const body = $('profBody'), sumEl = $('profSummary'), hotPane = $('profPaneHotspots');
+  if (!body || !sumEl || !hotPane) return;
   const cpuOn = !!($('profCpuEn') && $('profCpuEn').checked);
   const icOn = !!($('profIcEn') && $('profIcEn').checked);
   const viewMode = $('profViewMode') ? $('profViewMode').value : 'both';
-  if (!cpuOn && !icOn) {
+  const rawMetric = $('profMetric') ? $('profMetric').value : 'auto';
+  const query = $('profSearch') ? $('profSearch').value : '';
+  const e = lastProfEvt;
+  const activeSnap = getActiveProfViewSnap();
+  const mKey = resolveProfMetric(rawMetric, activeSnap || profSnapB || profSnapA);
+  updateProfDiffTabPill();
+
+  if (!cpuOn && !icOn && !e && !importedViewSnap && profActiveTab !== 'diff') {
     sumEl.textContent = 'Off (zero overhead)';
-    body.innerHTML = '<span style="opacity:.6">Enable CPU or iCache above to record hotspots and peak→root flash cache hit/miss histograms. Import a <code>.map</code> or <code>.elf</code> to demystify addresses.</span>';
+    hotPane.innerHTML = '<span style="opacity:.6">Enable CPU or iCache above to record hotspots and peak→root flash cache hit/miss histograms. Import a <code>.map</code> or <code>.elf</code> to demystify addresses.</span>';
+    if (profActiveTab === 'flame') renderProfFlamePane(null, mKey, query);
+    if (profActiveTab === 'tree') renderProfTreePane(null, mKey, query);
     return;
   }
-  const e = lastProfEvt;
-  if (!e) { sumEl.textContent = 'Waiting for samples…'; return; }
+
   const parts = [];
-  if (icOn && e.ic) {
+  if (!cpuOn && !icOn) parts.push(e ? 'Paused (frozen)' : (importedViewSnap ? `Imported: ${importedViewSnap.label}` : 'Off'));
+  if (e && e.ic) {
     const gt = (e.ic.hits || 0) + (e.ic.misses || 0);
     const hr = gt ? ((e.ic.hits * 100) / gt).toFixed(1) : '0.0';
-    parts.push(`iCache Hit:${hr}% M:${fmtProfNum(e.ic.misses)} D:${fmtProfNum(e.ic.dmiss || 0)} SP:${e.ic.depth || 0}`);
+    if (icOn || gt > 0) parts.push(`iCache Hit:${hr}% M:${fmtProfNum(e.ic.misses)} D:${fmtProfNum(e.ic.dmiss || 0)} SP:${e.ic.depth || 0}`);
   }
-  if (cpuOn && e.cpu) parts.push(`CPU:${fmtProfNum(e.cpu.total)} samples`);
-  sumEl.textContent = parts.join(' · ') || 'Recording…';
+  if (e && e.cpu && (cpuOn || (e.cpu.total || 0) > 0)) parts.push(`CPU:${fmtProfNum(e.cpu.total)} samples`);
+  sumEl.textContent = parts.join(' · ') || 'Waiting for samples…';
 
-  body.innerHTML = '';
-  const wantIc = icOn && (viewMode === 'both' || viewMode === 'icache') && e.ic;
-  const wantCpu = cpuOn && (viewMode === 'both' || viewMode === 'cpu') && e.cpu;
+  if (profActiveTab === 'flame') {
+    renderProfFlamePane(activeSnap, mKey, query);
+    return;
+  }
+  if (profActiveTab === 'tree') {
+    renderProfTreePane(activeSnap, mKey, query);
+    return;
+  }
+  if (profActiveTab === 'diff') {
+    renderProfDiffPane(activeSnap, rawMetric, query);
+    return;
+  }
+
+  // Hotspots tab (existing timeline & top-12 rows)
+  hotPane.innerHTML = '';
+  if (!e) {
+    hotPane.innerHTML = importedViewSnap
+      ? `<span style="opacity:.65">Showing imported snapshot <b>${esc(importedViewSnap.label)}</b> — switch to Flamegraph, Call Tree, or Compare (A/B).</span>`
+      : '<span style="opacity:.6">Waiting for samples…</span>';
+    return;
+  }
+  const wantIc = (icOn || ((e.ic && ((e.ic.hits || 0) + (e.ic.misses || 0)) > 0))) && (viewMode === 'both' || viewMode === 'icache') && e.ic;
+  const wantCpu = (cpuOn || ((e.cpu && (e.cpu.total || 0) > 0))) && (viewMode === 'both' || viewMode === 'cpu') && e.cpu;
   let rendered = 0;
 
   if (wantIc) {
@@ -2630,12 +4103,12 @@ function renderProfUI() {
     const hd = document.createElement('div');
     hd.className = 'prof-sec-hd';
     hd.innerHTML = `<span>iCache Flash Miss Hotspots (peak&rarr;root)</span><span style="color:#34d399;text-transform:none">Hit ${hr}% · Miss ${fmtProfNum(e.ic.misses)} · DataM ${fmtProfNum(e.ic.dmiss || 0)}</span>`;
-    body.appendChild(hd);
+    hotPane.appendChild(hd);
     if (Array.isArray(e.ic.gh) && Array.isArray(e.ic.gm)) {
       const gbar = renderProfHistBar(e.ic.gh, e.ic.gm, 0);
       gbar.style.height = '14px';
       gbar.title = 'Global iCache hit (green) / miss (red) timeline';
-      body.appendChild(gbar);
+      hotPane.appendChild(gbar);
     }
     const rows = (e.ic.rows || []).slice(0, 12);
     if (rows.length) {
@@ -2652,13 +4125,13 @@ function renderProfUI() {
         row.innerHTML = `<div class="prof-row-top"><span class="prof-row-val">${label}</span><span class="prof-row-sym">${esc(symName)}<span class="prof-row-addr">0x${hex8(r.addr)}</span></span></div>`;
         row.appendChild(renderProfHistBar(r.hh, r.hm, 0));
         row.onclick = () => openDisasmAt(r.addr);
-        body.appendChild(row);
+        hotPane.appendChild(row);
       }
     } else {
       const sp = document.createElement('span');
       sp.style.opacity = '.6';
       sp.textContent = 'Recording iCache events… waiting for flash cache hits/misses.';
-      body.appendChild(sp);
+      hotPane.appendChild(sp);
     }
   }
 
@@ -2667,7 +4140,7 @@ function renderProfUI() {
     const hd = document.createElement('div');
     hd.className = 'prof-sec-hd';
     hd.innerHTML = `<span>CPU Hotspots</span><span style="color:#93c5fd;text-transform:none">${fmtProfNum(total)} samples (click row = Disasm)</span>`;
-    body.appendChild(hd);
+    hotPane.appendChild(hd);
     const rows = (e.cpu.rows || []).slice(0, 12);
     if (rows.length && total > 0) {
       rendered += rows.length;
@@ -2681,26 +4154,120 @@ function renderProfUI() {
         row.innerHTML = `<div class="prof-row-top"><span class="prof-row-val">${label}</span><span class="prof-row-sym">${esc(symName)}<span class="prof-row-addr">0x${hex8(r.addr)}</span></span></div>`;
         row.appendChild(renderProfHistBar(null, null, pct));
         row.onclick = () => openDisasmAt(r.addr);
-        body.appendChild(row);
+        hotPane.appendChild(row);
       }
     } else {
       const sp = document.createElement('span');
       sp.style.opacity = '.6';
       sp.textContent = 'Recording CPU samples…';
-      body.appendChild(sp);
+      hotPane.appendChild(sp);
     }
   }
 
   if (!wantIc && !wantCpu && !rendered) {
-    body.innerHTML = '<span style="opacity:.6">Recording… waiting for samples.</span>';
+    hotPane.innerHTML = '<span style="opacity:.6">Recording… waiting for samples.</span>';
   }
 }
+
+function profExportFilename(prefix, ext) {
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  return `${prefix}-${ts}.${ext}`;
+}
+if ($('btnProfSnapA')) $('btnProfSnapA').onclick = () => captureProfSnap('A');
+if ($('btnProfSnapB')) $('btnProfSnapB').onclick = () => captureProfSnap('B');
+if ($('btnProfExpJson')) $('btnProfExpJson').onclick = () => {
+  const live = getActiveProfViewSnap();
+  const rawM = $('profMetric') ? $('profMetric').value : 'auto';
+  const targetB = profSnapB || live;
+  if (profSnapA && targetB && (profActiveTab === 'diff' || profSnapB)) {
+    const diff = computeProfDiff(profSnapA, targetB, rawM);
+    const obj = profDiffToExportObj(diff, profSnapA, targetB);
+    dlBlob(profExportFilename('profiler-diff', 'json'), new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
+    toast('Exported profiler diff JSON');
+  } else if (live) {
+    dlBlob(profExportFilename('profiler-snapshot', 'json'), new Blob([JSON.stringify(live, null, 2)], { type: 'application/json' }));
+    toast('Exported profiler snapshot JSON');
+  } else {
+    toast('Nothing to export yet');
+  }
+};
+if ($('btnProfExpCsv')) $('btnProfExpCsv').onclick = () => {
+  const live = getActiveProfViewSnap();
+  const rawM = $('profMetric') ? $('profMetric').value : 'auto';
+  const targetB = profSnapB || live;
+  if (profSnapA && targetB && (profActiveTab === 'diff' || profSnapB)) {
+    const diff = computeProfDiff(profSnapA, targetB, rawM);
+    dlBlob(profExportFilename('profiler-diff', 'csv'), new Blob([profDiffToCsv(diff)], { type: 'text/csv;charset=utf-8' }));
+    toast('Exported profiler diff CSV');
+  } else if (live) {
+    dlBlob(profExportFilename('profiler-snapshot', 'csv'), new Blob([profSnapshotToCsv(live, rawM)], { type: 'text/csv;charset=utf-8' }));
+    toast('Exported profiler snapshot CSV');
+  } else {
+    toast('Nothing to export yet');
+  }
+};
+if ($('btnProfImpJson')) $('btnProfImpJson').onclick = () => {
+  profImportTarget = 'auto';
+  $('profImportFile') && $('profImportFile').click();
+};
+if ($('profImportFile')) $('profImportFile').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  try {
+    const parsed = parseProfImportJson(await f.text());
+    if (parsed.kind === 'diff') {
+      profSnapA = parsed.snapA;
+      profSnapB = parsed.snapB;
+      if ($('profMetric') && parsed.metric) $('profMetric').value = parsed.metric;
+      setProfTab('diff');
+      toast(`Imported profiler diff from ${f.name}`);
+    } else {
+      const snap = parsed.snap;
+      snap.label = snap.label || f.name.replace(/\.json$/i, '');
+      if (profImportTarget === 'A') {
+        profSnapA = snap;
+        setProfTab('diff');
+        toast(`Imported Snapshot A from ${f.name}`);
+      } else if (profImportTarget === 'B') {
+        profSnapB = snap;
+        setProfTab('diff');
+        toast(`Imported Snapshot B from ${f.name}`);
+      } else {
+        if (!lastProfEvt) importedViewSnap = snap;
+        if (!profSnapA) {
+          profSnapA = snap;
+          toast(`Imported Snapshot A from ${f.name}`);
+        } else {
+          profSnapB = snap;
+          setProfTab('diff');
+          toast(`Imported Snapshot B from ${f.name}`);
+        }
+        renderProfUI();
+      }
+    }
+  } catch (err) {
+    toast('Profiler import failed: ' + (err.message || err));
+  }
+  profImportTarget = 'auto';
+};
+
 if ($('profCpuEn')) $('profCpuEn').onchange = () => { cmd({ cmd: 'prof', sub: 'cpu', arg: $('profCpuEn').checked ? '1' : '0' }); renderProfUI(); };
 if ($('profIcEn')) $('profIcEn').onchange = () => { cmd({ cmd: 'prof', sub: 'icache', arg: $('profIcEn').checked ? '1' : '0' }); renderProfUI(); };
 if ($('profViewMode')) $('profViewMode').onchange = () => renderProfUI();
+if ($('profMetric')) $('profMetric').onchange = () => { profTreeAutoExpandedFor = ''; renderProfUI(); };
+if ($('profSearch')) $('profSearch').oninput = () => renderProfUI();
 if ($('wasmJitMode')) $('wasmJitMode').onchange = () => { cmd({ cmd: 'jit', mode: +$('wasmJitMode').value }); };
 if ($('btnProfUnit')) $('btnProfUnit').onclick = () => { profUnit = (profUnit === 'pct') ? 'unit' : 'pct'; $('btnProfUnit').textContent = (profUnit === 'pct') ? '%' : '#'; renderProfUI(); };
-if ($('btnProfReset')) $('btnProfReset').onclick = () => { cmd({ cmd: 'prof', sub: 'reset', arg: 'all' }); lastProfEvt = null; renderProfUI(); };
+if ($('btnProfReset')) $('btnProfReset').onclick = () => {
+  cmd({ cmd: 'prof', sub: 'reset', arg: 'all' });
+  lastProfEvt = null;
+  importedViewSnap = null;
+  profFlameZoomPath = '0';
+  profFlameSelected = null;
+  profTreeExpanded.clear();
+  profTreeAutoExpandedFor = '';
+  renderProfUI();
+};
 
 // ---------------------------------------------------------------- Interactive Debugger (Disasm / Regs / Stack / Memory / Breakpoints)
 let lastDbgEvt = null;

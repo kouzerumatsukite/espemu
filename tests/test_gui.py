@@ -797,6 +797,9 @@ class GuiTests(unittest.TestCase):
                 ({'cmd': 'prof', 'sub': 'cpu', 'on': True}, 'prof cpu 1'),
                 ({'cmd': 'prof', 'sub': 'icache', 'on': False}, 'prof icache 0'),
                 ({'cmd': 'prof', 'sub': 'reset'}, 'prof reset all'),
+                ({'cmd': 'prof', 'sub': 'reset', 'arg': 'cpu'}, 'prof reset cpu'),
+                ({'cmd': 'prof', 'sub': 'reset', 'arg': 'icache'}, 'prof reset icache'),
+                ({'cmd': 'prof', 'sub': 'reset', 'arg': 'all'}, 'prof reset all'),
                 ({'cmd': 'watch', 'sub': 'dbg', 'on': True}, 'watch dbg 1'),
                 ({'cmd': 'dbg', 'sub': 'pause', 'on': True}, 'dbg pause 1'),
                 ({'cmd': 'dbg', 'sub': 'step', 'count': 5}, 'dbg step 5'),
@@ -816,9 +819,9 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(code, 200, payload)
                 self.assertEqual(sent[-1], expected)
 
-        # Verify _reader forwards both prof and dbg events into hub.snap
+        # Verify _reader forwards both prof (including tree/vt_us/cycles) and dbg events into hub.snap
         lines = [
-            b'{"t":"prof","cpu_en":1,"icache_en":1,"sym_cnt":2,"cpu_top":[],"ic_top":[]}\n',
+            b'{"t":"prof","cpu_on":true,"ic_on":true,"sym_cnt":2,"vt_us":12345,"cycles":987654,"cpu":{"total":10,"rows":[]},"ic":{"hits":5,"misses":2,"dmiss":0,"depth":1,"gh":[],"gm":[],"rows":[]},"tree":[[0,0,0,"<root>",0,0,0,0],[1,0,1075843088,"setup",1,10,5,2]]}\n',
             b'{"t":"dbg","pc":1075843088,"paused":1,"a":[0],"bps":[]}\n',
             b'',
         ]
@@ -833,7 +836,63 @@ class GuiTests(unittest.TestCase):
         self.emu.gen = 7
         self.emu._reader(FakeProc(), 7)
         self.assertEqual(self.hub.snap['prof']['sym_cnt'], 2)
+        self.assertEqual(self.hub.snap['prof']['vt_us'], 12345)
+        self.assertEqual(self.hub.snap['prof']['cycles'], 987654)
+        self.assertEqual(self.hub.snap['prof']['tree'][0][:4], [0, 0, 0, '<root>'])
         self.assertEqual(self.hub.snap['dbg']['pc'], 1075843088)
+
+    def test_profiler_cli_call_tree_output(self):
+        import zipfile
+        emu_bin = CHIP / 'build' / 'esp8266emu'
+        fw_bin = CHIP / 'examples' / 'minespclone' / 'minespclone_nosdk.bin'
+        fw_zip = CHIP / 'examples' / 'minespclone' / 'minespclone_nosdk.zip'
+        if not emu_bin.is_file() or not fw_bin.is_file() or not fw_zip.is_file():
+            self.skipTest('esp8266emu binary or minespclone_nosdk example missing')
+        with zipfile.ZipFile(fw_zip) as zf:
+            map_name = next(n for n in zf.namelist() if n.endswith('.map'))
+            map_path = self.work / 'minespclone.map'
+            map_path.write_bytes(zf.read(map_name))
+        script_path = self.work / 'prof.script'
+        script_path.write_text(f'0 symmap {map_path}\n0 prof cpu 1\n0 prof icache 1\n')
+        res = subprocess.run(
+            [
+                str(emu_bin),
+                '--flash', str(fw_bin),
+                '--chip', 'esp12e',
+                '--flash-size', '4194304',
+                '--speed', '0',
+                '--max-seconds', '0.5',
+                '--no-stdin',
+                '--script', str(script_path),
+            ],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        prof_events = []
+        for line in res.stdout.splitlines():
+            line = line.strip()
+            if not line.startswith('{'):
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get('t') == 'prof':
+                prof_events.append(ev)
+        self.assertTrue(prof_events, 'Expected at least one prof JSON event')
+        last = prof_events[-1]
+        self.assertIn('vt_us', last)
+        self.assertIn('cycles', last)
+        tree = last.get('tree')
+        self.assertIsInstance(tree, list)
+        self.assertGreaterEqual(len(tree), 2, tree)
+        self.assertEqual(tree[0][0], 0)
+        self.assertEqual(tree[0][3], '<root>')
+        for node in tree[1:]:
+            self.assertEqual(len(node), 8)
+            self.assertLess(node[1], node[0])
+        self.assertGreater(last.get('cpu', {}).get('total', 0), 0)
+        ic_tot = last.get('ic', {}).get('hits', 0) + last.get('ic', {}).get('misses', 0)
+        self.assertGreater(ic_tot, 0)
 
     def test_examples_with_zipped_map_and_elf(self):
         code, body = self.request(method='GET', path='/api/examples')

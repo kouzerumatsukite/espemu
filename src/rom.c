@@ -80,7 +80,10 @@ uint32_t guest_call(uint32_t fn, int nargs, const uint32_t *args)
     for (int i = 0; i < nargs && i < 6; i++) C.a[2 + i] = args[i];
     C.a[0] = ret;
     C.pc = fn;
+    int saved_prof_sp = ic_prof_get_sp();
+    ic_prof_call(fn, ret);
     cpu_run(ret);
+    ic_prof_trim_sp(saved_prof_sp);
     uint32_t rv = C.a[2];
     E.call_depth--;
     if (stack_size) hle_write(stack, stack_saved, stack_size);
@@ -808,9 +811,11 @@ static const rom_entry_t rom_table[] = {
 };
 #define ROM_N (sizeof rom_table / sizeof rom_table[0])
 static int16_t rom_index[ROM_SIZE];
+static bool rom_ready;
 
 const char *rom_name(uint32_t pc)
 {
+    if (!rom_ready) rom_init();
     if (pc - ROM_BASE >= ROM_SIZE) return NULL;
     int i = rom_index[pc - ROM_BASE];
     return i >= 0 ? rom_table[i].name : NULL;
@@ -894,6 +899,7 @@ void rom_init(void)
 {
     for (uint32_t i = 0; i < ROM_SIZE; i++) rom_index[i] = -1;
     for (unsigned i = 0; i < ROM_N; i++) rom_index[rom_table[i].addr - ROM_BASE] = (int16_t)i;
+    rom_ready = true;
 }
 
 void rom_boot(void)
