@@ -97,7 +97,7 @@ const uint8_t *icache_fetch(uint32_t pc)
     memcpy(span, p + o, ICACHE_LINE - o);
     const uint8_t *q = icache_line(pc + ICACHE_LINE - o, 0);
     if (!q) return NULL;
-    memcpy(span + ICACHE_LINE - o, q, 4 - (ICACHE_LINE - o));
+    memcpy(span + (ICACHE_LINE - o), q, 4 - (ICACHE_LINE - o));
     return span;
 }
 
