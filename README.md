@@ -69,7 +69,7 @@ Minespclone still boots to the same menu after each peripheral model landed:
 ### What's Added on Top of Upstream
 
 - **More displays**
-  - TFT controllers `ST7735`, `ST7789`, `ILI9341`, `ILI9488`, `GC9A01` and `ST7796` (pick with `--tft-controller`, up to 480×480), honouring `MADCTL` MV/MX/MY; OLED controllers `SSD1306`, `SH1106` and `SSD1309` (`--ssd1306-controller`).
+  - TFT controllers `ST7735`, `ST7789`, `ILI9341`, `ILI9488`, `GC9A01` and `ST7796` (pick with `--tft-controller`, up to 480×480) with each controller's full frame memory: `MADCTL` MV/MX/MY across the whole GRAM, `--tft-offset X,Y` for the glass position, vertical scroll, RAMWRC, 12-bit colour, sleep / idle / partial modes, `--tft-flip` for mirrored glass, `--tft-bl` for a backlight pin and per-unit power-on noise (`--tft-gram-init`, `--tft-gram-seed`); OLED controllers `SSD1306`, `SH1106` and `SSD1309` (`--ssd1306-controller`).
 - **Optional SPI-accurate cache refills**
   - `--icache-spi` routes 32-byte iCache and PROGMEM refills through the SPI0 flash chip model (live mode, lanes and dummy clocks, so strict QE and deep power-down apply). With GPIO6-11 monitored, SPI0 CLK/IO0-3/CS# waveforms appear in `--vcd` / `--gpio-csv` / `--gpio-raw` (large files). On by default; `--no-icache-spi` falls back to the fixed miss stall.
 - **Hardware-measured accuracy**

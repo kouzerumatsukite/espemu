@@ -10,10 +10,16 @@ Prebuilt image of [tft_multi_layer_scroller](https://github.com/Kouzerumatsukite
 ./build/esp8266emu-gui --flash examples/tft_scroller/tft_scroller_nosdk.bin --flash-size 4194304 \
   --tft-controller ili9341 --st7735-size 320x240 --st7735-dc 5 --st7735-cs 15 --gui --gui-mode tft --speed 1 --quiet
 ```
+For the whole 320x240 picture as on a real ILI9341 module, describe the panel as it is built: a 240x320 glass at frame-memory 0,0, mirrored in X (TFT_eSPI uses `MX` for upright portrait), turned for landscape:
+```bash
+./build/esp8266emu-gui --flash examples/tft_scroller/tft_scroller_nosdk.bin --flash-size 4194304 \
+  --tft-controller ili9341 --st7735-size 240x320 --tft-offset 0,0 --tft-flip x --st7735-rot 3 \
+  --st7735-dc 5 --st7735-cs 15 --gui --gui-mode tft --speed 1 --quiet
+```
 Headless screenshot: replace `--gui ...` with `--speed 0 --max-seconds 10 --quiet --st7735-out out.ppm` (keep stdin open, e.g. `(sleep 60) | ...`). Serial debug commands (see the sketch README, e.g. `0001\n`) go through the UART console.
 
 ## Known emulator limitations
-- The TFT model ignores MADCTL MV/MX/MY, so a real 240x320 panel with rotation 1 does not rotate. Configure `--st7735-size 320x240` as above instead.
+- Without `--tft-offset` the window follows MADCTL (the earlier model), so with `--st7735-size 320x240` the `MV` landscape picture shows as a 240x320 view with part of it cut off. Use the second command for the full picture.
 - Boot logs one harmless unimplemented ROM entry (`0x400072d8`).
 
 ## Rebuild

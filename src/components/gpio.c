@@ -6,6 +6,7 @@
 #include "components/buzzer.h"
 #include "components/logic_analyzer.h"
 #include "components/gpio_expander.h"
+#include "components/i2s_slc.h"
 
 // ---------------------------------------------------------------- GPIO
 uint32_t gpio_out, gpio_en, gpio_status, gpio_pin[16];
@@ -13,6 +14,7 @@ static uint32_t gp16_out, gp16_en, gp16_conf, gp16_func;
 int ext_level[17];          // -1 = not driven (pull-up), 0/1 = driven by the outside world
 uint32_t level_now;         // current pin levels 0..16
 int pins_dirty;
+uint64_t gpio_last_eval_tick;
 
 static const uint8_t iomux_off[16] = { 0x34, 0x18, 0x38, 0x14, 0x3C, 0x40, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x04, 0x08, 0x0C, 0x10 };
 
@@ -82,6 +84,10 @@ int pin_level(int pin)
         if (out && (gpio_pin[pin] & (1u << 2))) return ext_level[pin] >= 0 ? ext_level[pin] : 1;
         return out;
     }
+    if (!is_gpio) {
+        int lv = i2s_pin_level(pin, pin_func(pin));
+        if (lv >= 0) return lv;
+    }
     if (pin == 1 && !is_gpio) return 1;                         // U0TXD idles high
     if (ext_level[pin] >= 0) return ext_level[pin];
     if (pin == 15) return 0;                                    // boot strap pull-down on modules
@@ -98,6 +104,7 @@ void pin_edge(int pin, int level, char mode);   // main.c: timestamped transitio
 
 void gpio_eval(void)
 {
+    gpio_last_eval_tick = E.tick;
     uint32_t nl = 0;
     for (int p = 0; p <= 16; p++) nl |= (uint32_t)pin_level(p) << p;
     uint32_t changed = nl ^ level_now;
@@ -187,6 +194,7 @@ void gpio_reset(void)
     // IO_MUX reset: GPIO1/GPIO3 are U0TXD/U0RXD (function 0), pull-ups on
     for (int p = 0; p < 16; p++) peri[(0x800 + iomux_off[p]) / 4] = (p == 1 || p == 3) ? 0x80 : (gpio_func_of(p) == 0 ? 0x80 : 0x80);
     level_now = 0;
+    gpio_last_eval_tick = 0;
     memset(mode_now, 0, sizeof mode_now);
     gpio_eval();
     gpio_status = 0;
@@ -221,5 +229,5 @@ int gpio16_write(uint32_t off, uint32_t v)
 
 void iomux_write(uint32_t off)
 {
-    if (off >= 0x800 && off < 0x844) { pins_dirty = 1; gpio_eval(); }   // IO_MUX: function/pull-up change
+    if (off >= 0x800 && off < 0x844) { pins_dirty = 1; gpio_eval(); i2s_iomux_changed(); }   // IO_MUX: function/pull-up change
 }

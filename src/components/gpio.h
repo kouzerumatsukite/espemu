@@ -6,6 +6,7 @@ extern uint32_t gpio_out, gpio_en, gpio_status, gpio_pin[16];
 extern int      ext_level[17];               // -1 = not driven (pull-up), 0/1 = driven by the outside world
 extern uint32_t level_now;                   // current pin levels 0..16
 extern int      pins_dirty;
+extern uint64_t gpio_last_eval_tick;         // tick of the most recent gpio_eval()
 
 void     gpio_reset(void);                   // after the peri[] backing store was cleared
 void     gpio_eval(void);

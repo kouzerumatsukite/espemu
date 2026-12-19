@@ -53,6 +53,10 @@ function bytesToBase64(u8) {
   return btoa(bin);
 }
 
+function rgb444To565(r, g, b) {
+  return (((r << 1) | (r >> 3)) << 11) | (((g << 2) | (g >> 2)) << 5) | ((b << 1) | (b >> 3));
+}
+
 function rgb888To565(r, g, b) {
   return ((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3);
 }
@@ -278,12 +282,16 @@ const ssd = {
 };
 
 // ============================================================================
-// Full MIPI DBI SPI TFT Emulator: ST7735 / ST7789 / ILI9341
+// MIPI DBI SPI TFT, full frame memory: ST7735 / ST7789 / ILI9341 / ILI9488 / GC9A01 / ST7796
+// Same model as src/components/tft_spi.c: MADCTL MV/MX/MY across the whole GRAM, a glass window
+// (fixed = hardware position, follow = earlier panel-sized picture), RAMWRC, 12-bit COLMOD, vertical
+// scroll, partial / idle / sleep, glass flip, rotation and an optional backlight pin.
 // (SPI + cycle-accurate DC pin from SpiTransfer.pinLevels)
 // ============================================================================
+const TFT_GRAM = { st7735: [132, 162], st7789: [240, 320], ili9341: [240, 320], ili9488: [320, 480], gc9a01: [240, 240], st7796: [320, 480] };
 const st = {
   enabled: false,
-  controller: 'st7735', // 'st7735' | 'st7789' | 'ili9341'
+  controller: 'st7735',
   cs: 5,
   dc: 2,
   sck: 18,
@@ -293,10 +301,23 @@ const st = {
   rot: 0,
   xOff: 0,
   yOff: 0,
+  winFixed: false,  // true: xOff/yOff place the glass in frame memory (hardware); false: follow MADCTL
+  gramW: 0, gramH: 0, // frame-memory override (0 = controller native)
+  gramRandom: false, // power-on frame memory: per-unit noise (same at every power-up) or black
+  gramSeed: 0x7F7135,
+  flip: 0,          // 1 = x, 2 = y, 3 = both (glass glued mirrored)
+  bl: -1,           // backlight GPIO, -1 = always lit
+  blLow: false,
+  blOnAt: -1e9,
   panelBgr: false, // native panel BGR order (true on ST7735 Green/Mini & ILI9341)
   panelInv: false, // native IPS inversion (true on ST7789 IPS where INVON 0x21 = normal)
+  gw: 132, gh: 162,
+  gram: new Uint16Array(480 * 480),
   dispOn: true,
-  fb: new Uint16Array(480 * 480),
+  sleep: false,
+  idle: false,
+  partial: false, psl: 0, pel: 161,
+  scroll: false, tfa: 0, vsa: 162, bfa: 0, vsp: 0,
   curCmd: 0,
   args: [],
   x0: 0, x1: 127,
@@ -305,13 +326,23 @@ const st = {
   ramwr: false,
   pixBuf: [0, 0, 0],
   pixIdx: 0,
-  colmod: 0x05, // 0x05=16-bit RGB565 (0x05/0x55), 0x06=18-bit RGB666 (0x06/0x66)
+  colmod: 0x05, // low 3 bits: 3 = 12-bit, 5 = RGB565, 6 = RGB666, 7 = 24-bit (ST7789)
   madctl: 0,
   inverted: false,
   dirty: false,
 
-  reset() {
-    this.fb.fill(0);
+  updateGram() {
+    const n = TFT_GRAM[this.controller] || TFT_GRAM.st7735;
+    let gw = this.gramW > 0 ? this.gramW : n[0], gh = this.gramH > 0 ? this.gramH : n[1];
+    gw = Math.min(480, Math.max(gw, this.xOff + this.w));
+    gh = Math.min(480, Math.max(gh, this.yOff + this.h));
+    if (gw !== this.gw || gh !== this.gh) { this.gw = gw; this.gh = gh; this.fillPowerOn(); }
+    if (!this.scroll) { this.tfa = 0; this.vsa = this.gh; this.bfa = 0; }
+    if (this.pel >= this.gh) this.pel = this.gh - 1;
+    this.dirty = true;
+  },
+
+  resetRegs() {
     this.curCmd = 0;
     this.args.length = 0;
     this.x0 = 0; this.x1 = this.w - 1;
@@ -321,28 +352,54 @@ const st = {
     this.pixIdx = 0;
     this.inverted = false;
     this.dispOn = true;
+    this.sleep = false; this.idle = false; this.partial = false;
+    this.psl = 0; this.pel = this.gh - 1;
+    this.scroll = false; this.tfa = 0; this.vsa = this.gh; this.bfa = 0; this.vsp = 0;
     this.dirty = true;
   },
 
+  // Same noise as tft_spi_power_on_pixel(): depends only on the seed and the cell
+  powerOnPixel(col, row) {
+    let h = (this.gramSeed ^ Math.imul(row, 0x9E3779B1) ^ Math.imul(col, 0x85EBCA77)) >>> 0;
+    h ^= h >>> 16; h = Math.imul(h, 0x7FEB352D);
+    h ^= h >>> 15; h = Math.imul(h, 0x846CA68B);
+    h ^= h >>> 16;
+    return h & 0xffff;
+  },
+  fillPowerOn() {
+    if (!this.gramRandom) { this.gram.fill(0); return; }
+    for (let r = 0; r < this.gh; r++)
+      for (let c = 0; c < this.gw; c++) this.gram[r * this.gw + c] = this.powerOnPixel(c, r);
+  },
+
+  reset() {
+    this.fillPowerOn();
+    this.madctl = 0;
+    this.colmod = (this.controller === 'ili9488') ? 0x06 : 0x05;
+    this.resetRegs();
+  },
+
+  has12bit() { return this.controller === 'st7735' || this.controller === 'st7789' || this.controller === 'gc9a01' || this.controller === 'st7796'; },
+  groupBytes() {
+    const f = this.colmod & 7;
+    if (f === 3 && this.has12bit()) return 3;
+    if (f === 6) return 3;
+    if (f === 7 && this.controller === 'st7789') return 3;
+    return 2;
+  },
+
+  mapAddr(x, y) {
+    let a = x, b = y;
+    if (this.madctl & 0x20) { a = y; b = x; }
+    if (this.madctl & 0x40) a = this.gw - 1 - a;
+    if (this.madctl & 0x80) b = this.gh - 1 - b;
+    return [a, b];
+  },
+
   writePixel(c565) {
-    // Apply MADCTL BGR bit (0x08) XOR panel native BGR order
-    const swapRB = (((this.madctl & 0x08) !== 0) !== !!this.panelBgr);
-    if (swapRB) {
-      c565 = ((c565 & 0x001f) << 11) | (c565 & 0x07e0) | ((c565 >> 11) & 0x001f);
-    }
-    // Apply INVON/INVOFF XOR native IPS panel inversion (ST7789 IPS uses 0x21 for normal colors)
-    if (this.inverted !== !!this.panelInv) c565 ^= 0xffff;
-    // Subtract variant RAM offsets and apply MADCTL MV bit (0x20)
-    const mv = (this.madctl & 0x20) !== 0;
-    const logW = mv ? this.h : this.w;
-    const logH = mv ? this.w : this.h;
-    const ox = mv ? this.yOff : this.xOff;
-    const oy = mv ? this.xOff : this.yOff;
-    const dx = this.px - ox;
-    const dy = this.py - oy;
-    if (dx >= 0 && dx < logW && dy >= 0 && dy < logH) {
-      this.fb[dy * logW + dx] = c565;
-    }
+    if (this.madctl & 0x08) c565 = ((c565 & 0x001f) << 11) | (c565 & 0x07e0) | ((c565 >> 11) & 0x001f);
+    const [pc, pr] = this.mapAddr(this.px, this.py);
+    if (pc >= 0 && pc < this.gw && pr >= 0 && pr < this.gh) this.gram[pr * this.gw + pc] = c565;
     this.px++;
     if (this.px > this.x1) {
       this.px = this.x0;
@@ -351,30 +408,47 @@ const st = {
     }
   },
 
+  execCmd(cmd) {
+    this.curCmd = cmd;
+    this.args.length = 0;
+    this.pixIdx = 0;
+    this.ramwr = false;
+    switch (cmd) {
+      case 0x01: this.madctl = 0; this.resetRegs(); break;          // SWRESET: memory kept
+      case 0x10: this.sleep = true; break;
+      case 0x11: this.sleep = false; break;
+      case 0x12: this.partial = true; this.scroll = false; break;
+      case 0x13: this.partial = false; this.scroll = false; break;
+      case 0x20: this.inverted = false; break;
+      case 0x21: this.inverted = true; break;
+      case 0x28: this.dispOn = false; break;
+      case 0x29: this.dispOn = true; break;
+      case 0x2c: this.ramwr = true; this.px = this.x0; this.py = this.y0; break;
+      case 0x3c: this.ramwr = this.controller !== 'st7735'; break;   // RAMWRC (no 3Ch on ST7735)
+      case 0x38: this.idle = false; break;
+      case 0x39: this.idle = true; break;
+      default: break;
+    }
+    this.dirty = true;
+  },
+
   onSpiTransfer(tx, dcHigh) {
     if (!tx || !tx.length) return;
     if (!dcHigh) {
-      const cmd = tx[0];
-      this.curCmd = cmd;
-      this.args.length = 0;
-      this.pixIdx = 0;
-      this.ramwr = (cmd === 0x2c);
-      if (cmd === 0x01) this.reset();
-      else if (cmd === 0x20) { this.inverted = false; this.dirty = true; }
-      else if (cmd === 0x21) { this.inverted = true; this.dirty = true; }
-      else if (cmd === 0x28) { this.dispOn = false; this.dirty = true; }
-      else if (cmd === 0x29) { this.dispOn = true; this.dirty = true; }
-      else if (cmd === 0x2c) { this.px = this.x0; this.py = this.y0; }
+      for (let i = 0; i < tx.length; i++) this.execCmd(tx[i]);
       return;
     }
     if (this.ramwr) {
-      const bpp = (this.colmod === 0x06) ? 3 : 2;
+      const n = this.groupBytes();
+      const b12 = n === 3 && (this.colmod & 7) === 3;
+      const pb = this.pixBuf;
       for (let i = 0; i < tx.length; i++) {
-        this.pixBuf[this.pixIdx++] = tx[i];
-        if (this.pixIdx >= bpp) {
-          const c565 = (bpp === 3)
-            ? rgb888To565(this.pixBuf[0], this.pixBuf[1], this.pixBuf[2])
-            : ((this.pixBuf[0] << 8) | this.pixBuf[1]);
+        pb[this.pixIdx++] = tx[i];
+        if (b12) {
+          if (this.pixIdx === 2) this.writePixel(rgb444To565(pb[0] >> 4, pb[0] & 15, pb[1] >> 4));
+          else if (this.pixIdx === 3) { this.writePixel(rgb444To565(pb[1] & 15, pb[2] >> 4, pb[2] & 15)); this.pixIdx = 0; }
+        } else if (this.pixIdx >= n) {
+          const c565 = (n === 3) ? rgb888To565(pb[0], pb[1], pb[2]) : ((pb[0] << 8) | pb[1]);
           this.pixIdx = 0;
           this.writePixel(c565);
         }
@@ -382,35 +456,91 @@ const st = {
       this.dirty = true;
       return;
     }
-    for (let i = 0; i < tx.length; i++) this.args.push(tx[i]);
-    if (this.curCmd === 0x2a && this.args.length >= 4) {
-      this.x0 = (this.args[0] << 8) | this.args[1];
-      this.x1 = (this.args[2] << 8) | this.args[3];
-      this.px = this.x0;
-    } else if (this.curCmd === 0x2b && this.args.length >= 4) {
-      this.y0 = (this.args[0] << 8) | this.args[1];
-      this.y1 = (this.args[2] << 8) | this.args[3];
-      this.py = this.y0;
-    } else if (this.curCmd === 0x36 && this.args.length >= 1) {
-      this.madctl = this.args[0];
-    } else if (this.curCmd === 0x3a && this.args.length >= 1) {
-      this.colmod = this.args[0] & 0x07;
+    for (let i = 0; i < tx.length; i++) {
+      if (this.args.length < 8) this.args.push(tx[i]);
+      const a = this.args, n = a.length;
+      const a01 = (a[0] << 8) | a[1], a23 = (a[2] << 8) | a[3], a45 = (a[4] << 8) | a[5];
+      if (this.curCmd === 0x2a && n === 4) { this.x0 = a01; this.x1 = a23; this.px = this.x0; }
+      else if (this.curCmd === 0x2b && n === 4) { this.y0 = a01; this.y1 = a23; this.py = this.y0; }
+      else if (this.curCmd === 0x30 && n === 4) { this.psl = a01; this.pel = a23; this.dirty = true; }
+      else if (this.curCmd === 0x33 && n === 6) { this.tfa = a01; this.vsa = a23; this.bfa = a45; this.dirty = true; }
+      else if (this.curCmd === 0x37 && n === 2) { this.vsp = a01; this.scroll = true; this.dirty = true; }
+      else if (this.curCmd === 0x36 && n === 1) { this.madctl = a[0]; this.dirty = true; }
+      else if (this.curCmd === 0x3a && n === 1) { this.colmod = a[0] & 0x07; }
     }
   },
 
-  logicalSize() {
-    const mv = (this.madctl & 0x20) !== 0;
+  // Backlight: lit while the pin is active, or was within the last 20 ms (PWM reads as lit)
+  onPinLevels(levels) {
+    if (this.bl < 0) return;
+    const hi = ((levels >> BigInt(this.bl)) & 1n) !== 0n;
+    if (hi !== this.blLow) this.blOnAt = performance.now();
+    this.blLevelHigh = hi;
+    this.dirty = true;
+  },
+  backlightLit() {
+    if (this.bl < 0) return true;
+    if (this.blLevelHigh !== undefined && this.blLevelHigh !== this.blLow) return true;
+    return performance.now() - this.blOnAt < 20;
+  },
+
+  scrollLine(n) {
+    if (!this.scroll) return n;
+    if (this.vsa <= 0 || this.tfa + this.vsa + this.bfa !== this.gh) return n;
+    if (n < this.tfa || n >= this.tfa + this.vsa) return n;
+    let rel = ((this.vsp - this.tfa) + (n - this.tfa)) % this.vsa;
+    if (rel < 0) rel += this.vsa;
+    return this.tfa + rel;
+  },
+  inPartial(n) {
+    if (!this.partial) return true;
+    return this.psl <= this.pel ? (n >= this.psl && n <= this.pel) : (n >= this.psl || n <= this.pel);
+  },
+
+  viewSize() {
+    const mv = !this.winFixed && (this.madctl & 0x20) !== 0;
     return mv ? { w: this.h, h: this.w } : { w: this.w, h: this.h };
+  },
+  logicalSize() {
+    const v = this.viewSize();
+    return (this.rot & 1) ? { w: v.h, h: v.w } : v;
   },
 
   renderRgb565Base64() {
-    const { w, h } = this.logicalSize();
-    const out = new Uint8Array(w * h * 2);
-    if (this.dispOn) {
-      for (let i = 0; i < w * h; i++) {
-        const c = this.fb[i];
-        out[i * 2] = c & 0xff;
-        out[i * 2 + 1] = (c >> 8) & 0xff;
+    const { w: vw, h: vh } = this.viewSize();
+    const ow = (this.rot & 1) ? vh : vw;
+    const out = new Uint8Array(vw * vh * 2);
+    this.lastLit = this.backlightLit();
+    if (this.dispOn && !this.sleep && this.lastLit) {
+      const mv = (this.madctl & 0x20) !== 0;
+      const lw = mv ? this.h : this.w, lh = mv ? this.w : this.h;
+      const ox = mv ? this.yOff : this.xOff, oy = mv ? this.xOff : this.yOff;
+      for (let vy = 0; vy < vh; vy++) {
+        for (let vx = 0; vx < vw; vx++) {
+          let pc, line;
+          if (this.winFixed) { pc = this.xOff + vx; line = this.yOff + vy; }
+          else {
+            const x = ((this.madctl & 0x40) ? (lw - 1 - vx) : vx) + ox;
+            const y = ((this.madctl & 0x80) ? (lh - 1 - vy) : vy) + oy;
+            [pc, line] = this.mapAddr(x, y);
+          }
+          let c = 0;
+          if (pc >= 0 && pc < this.gw && line >= 0 && line < this.gh && this.inPartial(line)) {
+            c = this.gram[this.scrollLine(line) * this.gw + pc];
+            if (this.panelBgr) c = ((c & 0x001f) << 11) | (c & 0x07e0) | ((c >> 11) & 0x001f);
+            if (this.idle) c = ((c & 0x8000) ? 0xf800 : 0) | ((c & 0x0400) ? 0x07e0 : 0) | ((c & 0x0010) ? 0x001f : 0);
+            if (this.inverted !== !!this.panelInv) c ^= 0xffff;
+          }
+          const sx = (this.flip & 1) ? (vw - 1 - vx) : vx;
+          const sy = (this.flip & 2) ? (vh - 1 - vy) : vy;
+          let dx = sx, dy = sy;
+          if (this.rot === 1) { dx = vh - 1 - sy; dy = sx; }
+          else if (this.rot === 2) { dx = vw - 1 - sx; dy = vh - 1 - sy; }
+          else if (this.rot === 3) { dx = sy; dy = vw - 1 - sx; }
+          const o = (dy * ow + dx) * 2;
+          out[o] = c & 0xff;
+          out[o + 1] = (c >> 8) & 0xff;
+        }
       }
     }
     this.dirty = false;
@@ -428,7 +558,7 @@ function buildDisplayClaims() {
   }
   if (st.enabled) {
     claims.push({ spi: { csPin: st.cs, clkPin: st.sck, mosiPin: st.mosi } });
-    claims.push({ gpio: { watchPins: [st.dc] } });
+    claims.push({ gpio: { watchPins: st.bl >= 0 && st.bl !== st.dc ? [st.dc, st.bl] : [st.dc] } });
   }
   return claims;
 }
@@ -444,11 +574,13 @@ function handleDisplayCosimFrame(ev) {
   if (msg.registerAck) {
     dispRegistered = !!msg.registerAck.accepted;
     pinLevels = big(msg.registerAck.pinLevels);
+    st.onPinLevels(pinLevels);
     return;
   }
   if (msg.gpioLevel) {
     const bit = 1n << BigInt(msg.gpioLevel.pin);
     pinLevels = msg.gpioLevel.level ? (pinLevels | bit) : (pinLevels & ~bit);
+    st.onPinLevels(pinLevels);
     return;
   }
   if (msg.busRequest) {
@@ -593,7 +725,7 @@ function flushDisplay(force) {
   if (!force && now - lastDispAt < 33) return;
   const payload = { t: 'disp' };
   let send = false;
-  if (st.enabled && (st.dirty || force)) {
+  if (st.enabled && (st.dirty || force || (st.bl >= 0 && st.backlightLit() !== st.lastLit))) {
     const sz = st.logicalSize();
     payload.st = { en: true, w: sz.w, h: sz.h, rgb: st.renderRgb565Base64() };
     send = true;
@@ -816,7 +948,8 @@ self.onmessage = async (ev) => {
         if (changed && emu) rebuildCosim();
         flushDisplay(true);
       } else if (c.cmd === 'st7735') {
-        const changed = (st.enabled !== !!c.enabled) || (st.cs !== (c.cs | 0)) || (st.dc !== (c.dc | 0));
+        const changed = (st.enabled !== !!c.enabled) || (st.cs !== (c.cs | 0)) || (st.dc !== (c.dc | 0)) ||
+          (c.bl != null && st.bl !== (c.bl | 0));
         st.enabled = !!c.enabled;
         if (c.controller) {
           st.controller = String(c.controller);
@@ -829,12 +962,26 @@ self.onmessage = async (ev) => {
         if (c.mosi != null) st.mosi = c.mosi | 0;
         if (c.w) st.w = c.w | 0;
         if (c.h) st.h = c.h | 0;
-        if (st.w * st.h > st.fb.length) st.fb = new Uint16Array(st.w * st.h);
         if (c.rot != null) st.rot = c.rot | 0;
         if (c.xOff != null) st.xOff = c.xOff | 0;
         if (c.yOff != null) st.yOff = c.yOff | 0;
         if (c.bgr != null) st.panelBgr = !!c.bgr;
         if (c.inv != null) st.panelInv = !!c.inv;
+        if (c.winFixed != null) st.winFixed = !!c.winFixed;
+        if (!st.winFixed) { st.xOff = Math.min(128, Math.max(0, st.xOff)); st.yOff = Math.min(128, Math.max(0, st.yOff)); }
+        if (c.gramW != null) st.gramW = c.gramW | 0;
+        if (c.gramH != null) st.gramH = c.gramH | 0;
+        if (c.flip != null) st.flip = c.flip & 3;
+        if (c.bl != null) { st.bl = (c.bl | 0) >= 0 && (c.bl | 0) <= 48 ? (c.bl | 0) : -1; st.blLevelHigh = undefined; }
+        if (c.blLow != null) st.blLow = !!c.blLow;
+        const gramRandom = (c.gramInit || 'auto') === 'auto' ? st.winFixed : c.gramInit === 'random';
+        const gramSeed = c.gramSeed == null ? st.gramSeed : (c.gramSeed >>> 0);
+        const refill = gramRandom !== st.gramRandom || (gramRandom && gramSeed !== st.gramSeed);
+        st.gramRandom = gramRandom; st.gramSeed = gramSeed;
+        const ogw = st.gw, ogh = st.gh;
+        st.updateGram();
+        if (refill && ogw === st.gw && ogh === st.gh) st.fillPowerOn();
+        st.x1 = st.w - 1; st.y1 = st.h - 1;
         if (changed && emu) rebuildCosim();
         flushDisplay(true);
       }

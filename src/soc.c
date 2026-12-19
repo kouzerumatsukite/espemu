@@ -300,6 +300,7 @@ void soc_power_on(void)
 {
     for (int i = 0; i <= 16; i++) ext_level[i] = -1;
     soc_reset(false);
+    soc_st7735_clear();   // the panel powers up with the board: frame memory back to its power-on content
 }
 
 // ---- Side-effect-free memory peek & pixel-canvas access watcher ----

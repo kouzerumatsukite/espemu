@@ -8,9 +8,13 @@
 //  - Descriptors (3 words): [11:0] blocksize, [23:12] datalen, [29] sub_sof, [30] eof, [31] owner (1 = DMA); buf; next.
 //    A finished descriptor is written back with owner cleared (and datalen/eof for the TX link); a next descriptor the
 //    DMA does not own stops the link and raises *_DSCR_ERR / TX_DSCR_EMPTY, as on hardware.
-//  - Both blocks share CPU interrupt INUM_SLC. Pin routing (GPIO3/2/15 out, 12/14/13 in) is not modelled; use the taps.
+//  - Both blocks share CPU interrupt INUM_SLC. TX pin routing (IOMUX func 1: GPIO15=BCK, GPIO2=WS, GPIO3=DATA) is
+//    modelled on hardware-verified timing (hwtest11: 160 MHz / (clkm*bck), transitions on BCK fall, sample on BCK rise,
+//    left-justified [31:16] on WS=0 and [15:0] on WS=1, underrun repeats last popped word, CONF=0xF clears FIFO + tx_hold
+//    without resetting the stopped BCK serializer). RX pins (12/14/13) are not modelled; use the taps.
 #include "../emu.h"
 #include "i2s_slc.h"
+#include "gpio.h"
 #include <string.h>
 
 #define FIFO_WORDS 128u
@@ -18,13 +22,16 @@
 // I2S registers
 enum { I2S_TXFIFO = 0x00, I2S_RXFIFO = 0x04, I2S_CONF = 0x08, I2S_INT_RAW = 0x0C, I2S_INT_ST = 0x10, I2S_INT_ENA = 0x14,
        I2S_INT_CLR = 0x18, I2S_TIMING = 0x1C, I2S_FIFO_CONF = 0x20, I2S_RXEOF_NUM = 0x24, I2S_SINGLE = 0x28, I2S_CHAN = 0x2C };
-#define CONF_TX_RESET (1u << 0)
-#define CONF_RX_RESET (1u << 1)
-#define CONF_TXF_RESET (1u << 2)
-#define CONF_RXF_RESET (1u << 3)
-#define CONF_TX_START (1u << 8)
-#define CONF_RX_START (1u << 9)
-#define CONF_RESETS 0xFu
+#define CONF_TX_RESET        (1u << 0)
+#define CONF_RX_RESET        (1u << 1)
+#define CONF_TXF_RESET       (1u << 2)
+#define CONF_RXF_RESET       (1u << 3)
+#define CONF_RIGHT_FIRST     (1u << 6)
+#define CONF_MSB_RIGHT       (1u << 7)
+#define CONF_TX_START        (1u << 8)
+#define CONF_RX_START        (1u << 9)
+#define CONF_TRANS_MSB_SHIFT (1u << 10)
+#define CONF_RESETS          0xFu
 #define FC_DSCR_EN (1u << 12)
 // I2S interrupt bits
 #define II_RX_TAKE (1u << 0)
@@ -69,6 +76,8 @@ static struct {
     uint32_t raw, ena;
     uint32_t tx[FIFO_WORDS], rx[FIFO_WORDS];
     unsigned tx_n, tx_r, rx_n, rx_r;
+    uint32_t tx_hold, tx_shift;
+    uint8_t  bit_idx, bck_lv, ws_lv, dat_lv, half_mode;
     uint64_t due;
 } I2S;
 
@@ -93,13 +102,47 @@ static void irq_sync(void)
 static void iraise(uint32_t b) { I2S.raw |= b; }
 static void sraise(uint32_t b) { SLC.raw |= b; }
 
+static uint32_t i2s_ch_bits(void) { uint32_t b = (I2S.conf >> 12) & 0xF; return b ? b : 16u; }
+static uint32_t i2s_bck_ticks(void)
+{
+    uint32_t c = (I2S.conf >> 16) & 0x3F, b = (I2S.conf >> 22) & 0x3F;
+    return (c ? c : 1u) * (b ? b : 1u);
+}
+static uint32_t half_step_ticks(int bck_lv)
+{
+    uint32_t bt = i2s_bck_ticks(), lo = bt / 2;
+    return bck_lv ? (bt - lo) : lo;
+}
+static int tx_pins_muxed(void) { return pin_func(15) == 1 || pin_func(2) == 1 || pin_func(3) == 1; }
+static int want_half_mode(void) { return (I2S.conf & CONF_TX_START) && tx_pins_muxed() && i2s_bck_ticks() >= 2; }
+
+static void tx_update_pins(void)
+{
+    uint32_t cb = i2s_ch_bits(), wb = 2u * cb, k = I2S.bit_idx % wb;
+    uint32_t ws_k = (k + ((I2S.conf & CONF_TRANS_MSB_SHIFT) ? 1u : 0u)) % wb;
+    int ws_sec = ws_k >= cb;
+    I2S.ws_lv = (uint8_t)((I2S.conf & CONF_RIGHT_FIRST) ? !ws_sec : ws_sec);
+    int d_sec = k >= cb;
+    int ch_ws = (I2S.conf & CONF_RIGHT_FIRST) ? !d_sec : d_sec;
+    int upper = (ch_ws != 0) == ((I2S.conf & CONF_MSB_RIGHT) != 0);
+    uint32_t half16 = upper ? (I2S.tx_shift >> 16) : (I2S.tx_shift & 0xFFFFu);
+    uint32_t b = k % cb;
+    I2S.dat_lv = (uint8_t)((half16 >> (cb - 1u - b)) & 1u);
+}
+
+int i2s_pin_level(int pin, int func)
+{
+    if (func != 1) return -1;
+    if (pin == 15) return I2S.bck_lv;
+    if (pin == 2)  return I2S.ws_lv;
+    if (pin == 3)  return I2S.dat_lv;
+    return -1;
+}
+
 uint32_t i2s_word_ticks(void)
 {
-    uint32_t clkm = (I2S.conf >> 16) & 0x3F, bck = (I2S.conf >> 22) & 0x3F, bits = (I2S.conf >> 12) & 0xF;
-    if (!clkm) clkm = 1;
-    if (!bck) bck = 1;
-    if (!bits) bits = 16;                       // the field is 4 bits wide: 0 encodes 16
-    return clkm * bck * bits * (bits <= 16 ? 2u : 1u);
+    uint32_t bits = i2s_ch_bits();
+    return i2s_bck_ticks() * bits * (bits <= 16 ? 2u : 1u);
 }
 
 static int running(void) { return (I2S.conf & (CONF_TX_START | CONF_RX_START)) != 0; }
@@ -219,15 +262,18 @@ static void word_slot(uint64_t when)
 {
     if (I2S.conf & CONF_TX_START) {
         tx_fill();
-        uint32_t w = 0;
+        uint32_t w;
         if (I2S.tx_n) {
             w = I2S.tx[I2S.tx_r];
             I2S.tx_r = (I2S.tx_r + 1) % FIFO_WORDS;
             I2S.tx_n--;
+            I2S.tx_hold = w;
         } else {
             I2S_STATS.tx_underruns++;
             iraise(II_TX_REMPTY);
+            w = I2S.tx_hold;
         }
+        if (!I2S.half_mode) I2S.tx_shift = I2S.tx_hold;
         I2S_STATS.tx_words++;
         if (i2s_tx_sink) i2s_tx_sink(w, when);
         if (out_file) fwrite(&w, 4, 1, out_file);
@@ -252,13 +298,43 @@ uint64_t i2s_slc_due(void) { return I2S.due; }
 
 void i2s_slc_event(uint64_t now)
 {
-    uint32_t step = i2s_word_ticks();
-    int guard = 4096;
-    while (I2S.due != UINT64_MAX && I2S.due <= now && guard--) {
-        word_slot(I2S.due);
-        I2S.due = running() ? I2S.due + step : UINT64_MAX;
+    if (I2S.half_mode) {
+        int guard = 4096 * 64;
+        while (I2S.due != UINT64_MAX && I2S.due <= now && guard--) {
+            uint64_t due = I2S.due;
+            I2S.bck_lv ^= 1u;
+            if (I2S.bck_lv == 0) {
+                uint32_t wb = 2u * i2s_ch_bits();
+                if (++I2S.bit_idx >= wb) {
+                    I2S.bit_idx = 0;
+                    I2S.tx_shift = I2S.tx_hold;
+                    word_slot(due);
+                }
+                tx_update_pins();
+            }
+            uint64_t t = due > gpio_last_eval_tick ? due : gpio_last_eval_tick;
+            E.tick = t;
+            gpio_eval();
+            E.tick = now;
+            if (want_half_mode()) {
+                I2S.due = due + half_step_ticks(I2S.bck_lv);
+            } else {
+                I2S.half_mode = 0;
+                I2S.due = running() ? due + i2s_word_ticks() : UINT64_MAX;
+                break;
+            }
+        }
+        if (I2S.half_mode && I2S.due != UINT64_MAX && I2S.due <= now)
+            I2S.due = now + half_step_ticks(I2S.bck_lv);
+    } else {
+        uint32_t step = i2s_word_ticks();
+        int guard = 4096;
+        while (I2S.due != UINT64_MAX && I2S.due <= now && guard--) {
+            word_slot(I2S.due);
+            I2S.due = running() ? I2S.due + step : UINT64_MAX;
+        }
+        if (I2S.due != UINT64_MAX && I2S.due <= now) I2S.due = now + step;   // fell too far behind: resynchronise
     }
-    if (I2S.due != UINT64_MAX && I2S.due <= now) I2S.due = now + step;   // fell too far behind: resynchronise
     irq_sync();
 }
 
@@ -303,13 +379,26 @@ static void i2s_wr(uint32_t off, uint32_t v)
         else I2S.tx[(I2S.tx_r + I2S.tx_n++) % FIFO_WORDS] = v;
         break;
     case I2S_RXFIFO: break;
-    case I2S_CONF:
-        if (v & CONF_TXF_RESET) I2S.tx_n = I2S.tx_r = 0;
+    case I2S_CONF: {
+        int was_run = running(), was_half = I2S.half_mode;
+        if (v & CONF_TXF_RESET) { I2S.tx_n = I2S.tx_r = 0; I2S.tx_hold = 0; }
         if (v & CONF_RXF_RESET) I2S.rx_n = I2S.rx_r = 0;
+        if ((v & CONF_TX_RESET) && ((I2S.conf | v) & CONF_TX_START)) {
+            I2S.bck_lv = 0; I2S.bit_idx = 0; I2S.tx_shift = 0;
+            tx_update_pins();
+            if (tx_pins_muxed()) gpio_eval();
+        }
         I2S.conf = v & ~CONF_RESETS;            // the reset bits are pulses
-        if (running()) { if (I2S.due == UINT64_MAX) I2S.due = E.tick + i2s_word_ticks(); }
-        else I2S.due = UINT64_MAX;
+        int wh = want_half_mode();
+        if (!running()) {
+            I2S.half_mode = 0;
+            I2S.due = UINT64_MAX;
+        } else if (!was_run || wh != was_half || I2S.due == UINT64_MAX) {
+            I2S.half_mode = (uint8_t)wh;
+            I2S.due = E.tick + (wh ? half_step_ticks(I2S.bck_lv) : i2s_word_ticks());
+        }
         break;
+    }
     case I2S_INT_RAW: break;
     case I2S_INT_ENA: I2S.ena = v & 0xFF; break;
     case I2S_INT_CLR: I2S.raw &= ~v; break;
@@ -320,6 +409,17 @@ static void i2s_wr(uint32_t off, uint32_t v)
     case I2S_CHAN: I2S.chan = v; break;
     }
     irq_sync();
+}
+
+void i2s_iomux_changed(void)
+{
+    if (!running()) return;
+    int wh = want_half_mode();
+    if (wh != I2S.half_mode) {
+        I2S.half_mode = (uint8_t)wh;
+        I2S.due = E.tick + (wh ? half_step_ticks(I2S.bck_lv) : i2s_word_ticks());
+        soc_schedule();
+    }
 }
 
 static uint32_t slc_rd(uint32_t off)

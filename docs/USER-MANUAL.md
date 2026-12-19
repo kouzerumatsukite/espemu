@@ -444,6 +444,32 @@ toast says so. The chip boots what the flash holds, and on the
 `network profile has no matching application` unless that exact build was loaded
 before with its `.elf`.
 
+#### Minespclone Cloud Picker
+
+Click **☁ Minespclone Cloud** in the header (or **☁ Minespclone Cloud…** in the
+Board dropzone) to browse and boot prebuilt Minespclone firmware straight from
+GitHub Pages — both in local server mode and in browser WASM mode. No network
+request is made on page load unless `?cloud=minespclone` is present in the URL.
+
+- **Targets & clocks:** lists emulator-bootable `0x00000` images grouped by
+  target (`nosdk8266`, `nonos8266`, `arduino_esp8266`, `nosdk32_emu`,
+  `arduino_esp32_core2`, `arduino_esp32`), CPU clock (defaults to `160 MHz` on
+  ESP8266, `240 MHz` on ESP32), and flash clock (`80` / `40` / `20 MHz` where
+  available, defaulting to `40 MHz`). App-only `nosdk32` (`0x10000`) images are
+  excluded automatically.
+- **Display preset & symbols:** defaults to Dual (`ST7735 128×128` +
+  `SSD1306 128×64`), with options for TFT Only, OLED Only (`SDA=13/SCL=12` on
+  ESP8266, `SDA=21/SCL=22` on ESP32), or keeping your current display settings.
+  Paired `.zip` symbols (`.elf` + `.map`) are auto-loaded when available.
+- **Auto chip switch:** selecting an ESP32 build switches the backend to
+  `esp32` (`esp-emu` WASM); selecting an ESP8266 build while on ESP32 switches
+  back to `esp8266` (`esp8266emu` WASM).
+- **Deep links:** append `?cloud=minespclone` to open the picker on load, and
+  optionally `&build=<id>` (for example,
+  `?cloud=minespclone&build=nosdk8266_160mhz_f40`) to pre-select a build. An
+  optional `&cloud_manifest=...` override is accepted only for `/`, `./`, or
+  `https://kouzerumatsukite.github.io/` URLs.
+
 ### Page layout
 
 The header carries the image chip, the profile menu and the live readouts. Below

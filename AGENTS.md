@@ -8,7 +8,7 @@ Read **`docs/MAP.md` first** to locate the exact file/symbol, then open only the
 2. **Timebase**: `E.tick` = 160 MHz (`160 ticks = 1 µs`). LA divider quantizes to `2 * div` ticks (`80 MHz / div`). UART bit time = `2 * CLKDIV`.
 3. **SPI TFT (`src/components/tft_spi.{h,c}` & `gui/esp32_worker.js`)**:
    - Controllers: `ST7735`, `ST7789` (IPS: `INVON 0x21` = normal), `ILI9341` (BGR), `ILI9488` (BGR + default 18-bit RGB666 `0x06`), `GC9A01` (240×240 round IPS BGR), `ST7796` (320×480 BGR). Max `480×480`. OLED (`src/components/ssd1306.c`): `SSD1306`, `SH1106` (132-col RAM, 2 px offset), `SSD1309`.
-   - `MADCTL` `MV` (`0x20`) swaps logical `w`/`h` and `x_off`/`y_off`; `BGR` (`0x08`) XORs `panel_bgr`.
+   - Full GRAM per controller (`tft_spi_native_gram`): `MV` exchanges the counter's column/row, then `MX`/`MY` mirror across the whole frame memory (ST7789VI 8.12). Window: `--tft-offset X,Y` = fixed glass position (hardware); without it the window follows MX/MY/MV (old picture; keep Minespclone captures byte-identical). `BGR` (`0x08`) applies at write, `panel_bgr`, idle, INVON at display time. Power-on GRAM noise = `tft_spi_power_on_pixel(seed, col, row)` (random with `--tft-offset`, else zero), refilled only by `soc_power_on`. Keep `gui/esp32_worker.js` `st` in step (`tests/tft_web.mjs`).
    - Keep `gui/index.html` `#stRes` / `#stVariant` filtered per controller.
 4. **RTC / deep sleep (`src/components/rtc.c`)**: Window `0x60000700..7FF` survives `soc_reset(true)`; only `soc_power_on()` clears it. Deep sleep requires `0x708` bit 20 **and** `0x744` bit 5 (`system_deep_sleep_instant`).
 5. **icache (`src/components/icache.c`)**: Refills must clear `IC.last_line`. Tests mutating `E.flash` need a flush or `IC.model = 0`.

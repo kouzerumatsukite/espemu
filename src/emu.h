@@ -246,9 +246,16 @@ typedef struct {
     int  w, h;          // default 128x128 (up to TFT_MAX_W x TFT_MAX_H)
     int  rotation;      // 0=0, 1=90, 2=180, 3=270 deg CW
     int  controller;    // TFT_CTRL_ST7735, TFT_CTRL_ST7789, TFT_CTRL_ILI9341
-    int  x_off, y_off;  // panel RAM column/row offsets (0..128)
+    int  x_off, y_off;  // panel RAM column/row offsets (follow: 0..128 from the counter origin; fixed: frame-memory position)
     bool panel_bgr;     // panel native BGR color order
     bool panel_inv;     // panel native IPS inversion (ST7789 IPS: INVON 0x21 = normal)
+    bool window_fixed;  // true: x_off/y_off place the glass in frame memory (hardware); false: legacy follow window
+    int  gram_w, gram_h;// frame-memory size override (0 = controller native, e.g. ST7789 240x320)
+    int  flip;          // TFT_FLIP_*: glass glued mirrored (applied before rotation)
+    int  bl_pin;        // backlight GPIO (-1 = none, always lit)
+    bool bl_active_low; // backlight lit when the pin is low
+    bool gram_random;   // power-on frame memory is per-unit noise (true) or black (false)
+    uint32_t gram_seed; // which unit: same seed = same power-on pattern on every power-up
 } st7735_cfg_t;
 
 typedef struct {

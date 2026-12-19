@@ -26,6 +26,8 @@ int  i2s_slc_write(uint32_t off, uint32_t v);
 uint64_t i2s_slc_due(void);                        // next tick at which i2s_slc_event must run (UINT64_MAX: idle)
 void i2s_slc_event(uint64_t now);
 uint32_t i2s_word_ticks(void);                     // CPU ticks per 32-bit word at the current I2SCONF divider settings
+int  i2s_pin_level(int pin, int func);             // 0/1 when IOMUX routes I2S TX to pin (15=BCK, 2=WS, 3=DATA), else -1
+void i2s_iomux_changed(void);                      // switch between half-BCK pin schedule and word schedule when IOMUX changes
 
 // CLI: raw little-endian 32-bit words, written for every transmitted word / read for every received one (then zeros).
 int  i2s_open_out_file(const char *path);

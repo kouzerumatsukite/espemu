@@ -42,6 +42,7 @@ static int      ch_count = 0;
 
 // Current live 58-channel state and last emitted VCD/CSV states
 static uint64_t cur_levels = 0;
+static uint64_t last_export_tick = 0;
 static char     cur_modes[MAX_CH];
 static uint64_t vcd_last_levels = 0;
 static uint64_t vcd_last_ns = UINT64_MAX;
@@ -305,6 +306,7 @@ bool gpio_export_open(const char *vcd_path, const char *csv_path, const char *ra
 
     export_ch_mask = (uint64_t)gpio_m;
     cur_levels = (uint64_t)(init_levels & GPIO_EXPORT_ALL_PINS);
+    last_export_tick = 0;
     ch_count = 0;
     for (int ch = 0; ch < MAX_CH; ch++) cur_modes[ch] = 'i';
 
@@ -432,6 +434,8 @@ static void export_update_channels(uint64_t tick, uint64_t mask, uint64_t new_bi
 {
     mask &= export_ch_mask;
     if (!mask) return;
+    if (tick < last_export_tick) tick = last_export_tick;
+    last_export_tick = tick;
     if (export_rate_hz > 0) {
         advance_sample_grid(tick, false);
         cur_levels = (cur_levels & ~mask) | (new_bits & mask);
@@ -586,5 +590,6 @@ void gpio_export_close(uint64_t end_tick)
             fprintf(stderr, ")\n");
         }
     }
+    last_export_tick = 0;
     g_gpio_export_active = false;
 }

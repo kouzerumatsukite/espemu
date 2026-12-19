@@ -5,6 +5,8 @@ import io
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -914,6 +916,99 @@ class GuiTests(unittest.TestCase):
             code, map_body = self.request(method='GET', path='/api/example_map?id=' + ex_id)
             self.assertEqual(code, 200, ex_id)
             self.assertIn(b'0x402', map_body)
+
+    def test_minespclone_cloud_picker_markup_and_self_contained(self):
+        page = (CHIP / 'gui/index.html').read_text(encoding='utf-8')
+        # Self-contained offline guarantees (URL stays solely in a JS string constant)
+        self.assertNotRegex(page, r'''(src|href)=["']?(https?:)?//''')
+        self.assertNotRegex(page, r'''@import|url\(\s*["']?(https?:)?//''')
+        self.assertNotIn('<link', page)
+        self.assertIn("const MINESPCLONE_CLOUD_BASE = 'https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/';", page)
+
+        for dom_id in (
+            'btnCloudMinesp', 'pickCloudMinesp', 'cloudModal', 'cloudMeta',
+            'btnCloudRefresh', 'btnCloudClose', 'cloudTargets', 'cloudFreqs',
+            'cloudFlashRow', 'cloudFlash', 'cloudDispPreset', 'cloudLoadSyms',
+            'cloudInfo', 'cloudStatus', 'btnCloudBoot',
+        ):
+            self.assertIn(f'id="{dom_id}"', page, dom_id)
+
+        for sym in (
+            'function resolveCloudManifestUrl',
+            'function groupCloudBuilds',
+            'function applyDisplayPreset',
+            'function buildMinespclonePreset',
+            'async function bootCloudBuild',
+            'function maybeOpenCloudFromUrl',
+        ):
+            self.assertIn(sym, page, sym)
+
+        # In WASM mode upload() must skip /api/elf while preserving elfBuf fallback
+        self.assertIn("if (!WASM_MODE) elfSha = (await api('/api/elf', elfBuf, true)).elf;", page)
+
+        # Verify pure helper behavior with Node when available
+        node = shutil.which('node')
+        if node:
+            m = re.search(
+                r'(// -+ Minespclone Cloud Picker\n.*?)(?=\nlet cloudManifest = null;)',
+                page,
+                re.S,
+            )
+            self.assertIsNotNone(m, 'Could not locate Cloud Picker helper block')
+            js = m.group(1) + r'''
+const assert = require('assert');
+assert.strictEqual(
+  resolveCloudManifestUrl(''),
+  'https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/manifest.json'
+);
+assert.strictEqual(resolveCloudManifestUrl('?cloud_manifest=/mock/manifest.json'), '/mock/manifest.json');
+assert.strictEqual(resolveCloudManifestUrl('?cloud_manifest=./mock/manifest.json'), './mock/manifest.json');
+assert.strictEqual(
+  resolveCloudManifestUrl('?cloud_manifest=https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/manifest.json'),
+  'https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/manifest.json'
+);
+for (const bad of [
+  'https://evil.example/manifest.json',
+  'http://kouzerumatsukite.github.io/manifest.json',
+  '//evil.example/manifest.json',
+  'javascript:alert(1)',
+]) {
+  assert.strictEqual(
+    resolveCloudManifestUrl('?cloud_manifest=' + encodeURIComponent(bad)),
+    'https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/manifest.json',
+    'must reject ' + bad
+  );
+}
+assert.strictEqual(getCloudBaseUrl('/mock/dir/manifest.json?v=1'), '/mock/dir/');
+const grouped = groupCloudBuilds([
+  { id: 'nosdk32_240mhz', target: 'nosdk32', chip: 'esp32', mhz: 240, offset: '0x10000', file: 'app.bin' },
+  { id: 'nosdk32_emu_240mhz', target: 'nosdk32_emu', chip: 'esp32', mhz: 240, offset: '0x00000', file: 'merged.bin' },
+  { id: 'nosdk32_emu_160mhz', target: 'nosdk32_emu', chip: 'esp32', mhz: 160, offset: '0x00000', file: 'merged160.bin' },
+  { id: 'nosdk8266_160mhz_f80', target: 'nosdk8266', chip: 'esp8266', mhz: 160, flash_mhz: 80, offset: '0x00000', file: 'n80.bin' },
+  { id: 'nosdk8266_160mhz_f40', target: 'nosdk8266', chip: 'esp8266', mhz: 160, flash_mhz: 40, offset: '0x00000', file: 'n40.bin' },
+  { id: 'nosdk8266_80mhz_f20', target: 'nosdk8266', chip: 'esp8266', mhz: 80, flash_mhz: 20, offset: '0x00000', file: 'n80_20.bin' },
+  { id: 'future_target_120mhz', target: 'future_target', chip: 'esp32c3', mhz: 120, file: 'f.bin' },
+]);
+assert.deepStrictEqual(grouped.targets, ['nosdk8266', 'nosdk32_emu', 'future_target']);
+assert.strictEqual(grouped.byTarget.nosdk32, undefined);
+assert.strictEqual(getCloudTargetMeta('future_target', 'esp32c3').title, 'future_target');
+assert.deepStrictEqual(getCloudFreqOptions(grouped.byTarget.nosdk8266), [80, 160]);
+assert.strictEqual(pickDefaultCloudMhz(grouped.byTarget.nosdk8266, 'nosdk8266', null), 160);
+assert.strictEqual(pickDefaultCloudMhz(grouped.byTarget.nosdk32_emu, 'nosdk32_emu', null), 240);
+assert.deepStrictEqual(getCloudFlashOptions(grouped.byTarget.nosdk8266, 160), [80, 40]);
+assert.strictEqual(pickDefaultCloudFlash(grouped.byTarget.nosdk8266, 160, null), 40);
+assert.strictEqual(pickDefaultCloudFlash(grouped.byTarget.nosdk8266, 80, null), 20);
+assert.strictEqual(pickCloudEntry(grouped.byTarget.nosdk8266, 160, 40).file, 'n40.bin');
+assert.strictEqual(buildMinespclonePreset('esp8266', 'keep'), null);
+assert.deepStrictEqual(buildMinespclonePreset('esp8266', 'oled').ssd.sda, 13);
+assert.deepStrictEqual(buildMinespclonePreset('esp8266', 'dual').ssd.sda, 2);
+assert.deepStrictEqual(buildMinespclonePreset('esp32', 'dual').st.dc, 2);
+assert.deepStrictEqual(buildMinespclonePreset('esp32', 'oled').ssd.sda, 21);
+console.log('cloud-picker-node-ok');
+'''
+            r = subprocess.run([node, '-e', js], capture_output=True, text=True, timeout=15)
+            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+            self.assertIn('cloud-picker-node-ok', r.stdout)
 
 if __name__=='__main__':
     unittest.main()

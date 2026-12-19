@@ -331,6 +331,48 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
   font-size: 12px; font-weight: 600; background: linear-gradient(180deg, #1f3528, #16261d);
   color: #bbf7d0; border: 1px solid #2e6b46; cursor: pointer; }
 .ex-btn:hover { background: linear-gradient(180deg, #274433, #1b3125); border-color: var(--green); color: #fff; }
+/* Minespclone Cloud Picker modal */
+.ex-btn.cloud-btn { background: linear-gradient(180deg, #1b2d45, #142235); color: #bfdbfe; border-color: #2f5580; }
+.ex-btn.cloud-btn:hover { background: linear-gradient(180deg, #233a58, #192b43); border-color: var(--blue); color: #fff; }
+.cloud-backdrop { position: fixed; inset: 0; z-index: 55; display: none; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(14,16,21,.78); backdrop-filter: blur(3px); }
+.cloud-backdrop.show { display: flex; }
+.cloud-dialog { width: min(680px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+  background: var(--card, var(--panel)); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0,0,0,.6); overflow: hidden; }
+.cloud-hdr { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  background: var(--panel2); flex-wrap: wrap; }
+.cloud-hdr h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--text); }
+.cloud-meta { font: 11px var(--mono); color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-hdr-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.cloud-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.cloud-row { display: flex; flex-direction: column; gap: 6px; }
+.cloud-lbl { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.cloud-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.cloud-pill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px;
+  border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); cursor: pointer;
+  text-align: left; font-size: 12.5px; font-weight: 600; transition: border-color .12s, background .12s; }
+.cloud-pill small { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.cloud-pill:hover { border-color: #41506b; }
+.cloud-pill.active { background: #19304d; border-color: var(--blue); color: #dbeafe; }
+.cloud-pill.active small { color: #93c5fd; }
+.cloud-pill.compact { flex-direction: row; align-items: center; padding: 5px 11px; font-family: var(--mono); font-size: 12px; }
+.cloud-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cloud-inline select { flex: 1; min-width: 240px; font-size: 12.5px; }
+.cloud-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.cloud-check.disabled { opacity: .6; cursor: default; }
+.cloud-check small { color: var(--muted); font-size: 11px; }
+.cloud-info { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px;
+  font: 12px/1.55 var(--mono); color: var(--muted); word-break: break-word; }
+.cloud-info b { color: var(--text); font-weight: 600; }
+.cloud-status { min-height: 18px; font: 12px var(--mono); color: var(--muted); }
+.cloud-status.err { color: var(--red); }
+.cloud-status.ok { color: var(--green); }
+.cloud-ftr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px;
+  border-top: 1px solid var(--line); background: var(--panel2); }
+.cloud-boot { background: linear-gradient(180deg, #1d4ed8, #1e40af); border-color: var(--blue); color: #fff; font-weight: 650; }
+.cloud-boot:hover:not(:disabled) { background: linear-gradient(180deg, #2563eb, #1d4ed8); border-color: #93c5fd; }
 /* Debugger & Enhanced Profilers */
 .dbg-tabs { display: flex; gap: 3px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 8px; }
 .dbg-tab { padding: 3px 9px; font-size: 11.5px; font-weight: 600; border-radius: 7px; background: var(--panel2);
@@ -484,6 +526,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
   <select id="profile" title="GPIO display profile"></select>
   <select id="exampleSelect" class="ex-btn" title="Choose a built-in example firmware" style="display:none;padding:4px 8px"></select>
   <button type="button" class="ex-btn" id="btnLoadMinesp" title="Load selected built-in example with display &amp; symbol preset" style="display:none">&#9654; Example</button>
+  <button type="button" class="ex-btn cloud-btn" id="btnCloudMinesp" title="Fetch &amp; boot prebuilt Minespclone firmware (.bin + zipped .elf/.map symbols) from GitHub Pages">&#9729; Minespclone Cloud</button>
   <a class="ex-btn" id="btnFlasher" href="./flasher.html" target="_blank" title="Flash the loaded ROM to a real ESP8266 / ESP32 over Web Serial (Chrome / Edge)" style="text-decoration:none">&#9889; Flasher</a>
   <a class="ex-btn" id="btnAnalyzer" href="./analyzer.html" target="_blank" title="Logic analyzer: open VKZ, VCD or Saleae CSV captures, zoom, cursors, UART / SPI / I2C decoding" style="text-decoration:none">&#128200; Analyzer</a>
   <a class="ex-btn" id="btnEsp32Emu" href="./esp32/" title="Open Espressif esp-emu (ESP32 / S3 / C3 / C6 / P4 WASM emulator)" style="text-decoration:none">&#9881; ESP32 (esp-emu)</a>
@@ -530,7 +573,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
           <b>Drop firmware.bin + firmware.elf/.map/.zip here</b>
           <p>The .bin for flash address 0x0 boots right away. Its .elf adds setup() / loop() tracking and, for an
             Arduino 3.1.2 image, a local Wi-Fi network. Add a .flash saved earlier to boot with its settings.</p>
-          <p style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="pick" class="small">Choose files…</button><select id="pickExampleSelect" class="ex-btn" style="display:none;padding:4px 8px"></select><button type="button" id="pickExampleMinesp" class="ex-btn" style="display:none">&#9654; Load Example</button></p>
+          <p style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="pick" class="small">Choose files…</button><select id="pickExampleSelect" class="ex-btn" style="display:none;padding:4px 8px"></select><button type="button" id="pickExampleMinesp" class="ex-btn" style="display:none">&#9654; Load Example</button><button type="button" id="pickCloudMinesp" class="ex-btn cloud-btn" title="Browse live Minespclone GitHub Actions builds">&#9729; Minespclone Cloud…</button></p>
         </div>
         <div id="device"></div>
         <div class="chipbox nofw" id="chipbox"><svg id="chip" viewBox="0 0 360 372" role="img" aria-label="ESP-12F module with live pin states"></svg></div>
@@ -744,8 +787,13 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
             </optgroup>
             <option value="custom">Custom offset…</option>
           </select>
-          <label title="TFT RAM X offset">OX<input id="stXOff" type="number" min="0" max="128" value="0" style="width:40px"></label>
-          <label title="TFT RAM Y offset">OY<input id="stYOff" type="number" min="0" max="128" value="0" style="width:40px"></label>
+          <label title="TFT RAM X offset">OX<input id="stXOff" type="number" min="0" max="480" value="0" style="width:40px"></label>
+          <label title="TFT RAM Y offset">OY<input id="stYOff" type="number" min="0" max="480" value="0" style="width:40px"></label>
+          <select id="stWin" title="Glass window: Follow = offsets count from the address origin and move with MADCTL (earlier behaviour, 0..128); Fixed = offsets are the glass position in the controller's frame memory, as on hardware"><option value="0">Follow</option><option value="1">Fixed</option></select>
+          <select id="stFlip" title="Glass glued mirrored (applied before rotation)"><option value="0">No flip</option><option value="1">Flip X</option><option value="2">Flip Y</option><option value="3">Flip XY</option></select>
+          <label title="Backlight GPIO (-1 = always lit). Lit while driven active, or within the last 20 ms (PWM)">BL<input id="stBl" type="number" min="-1" max="48" value="-1" style="width:42px"></label>
+          <select id="stBlLvl" title="Backlight active level"><option value="0">BL high</option><option value="1">BL low</option></select>
+          <select id="stGram" title="Frame memory at power-on: noise like a real panel (the same at every power-up of one unit) or black. Auto = noise with a Fixed window"><option value="auto">RAM auto</option><option value="random">RAM noise</option><option value="zero">RAM black</option></select>
           <select id="stRot" title="Rotation"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select>
           <label>DC<input id="stDc" type="number" min="0" max="48" value="5" style="width:42px"></label>
           <label>CS<input id="stCs" type="number" min="-1" max="48" value="4" style="width:42px"></label>
@@ -966,6 +1014,51 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
 
 <div id="drop"><div><b>Drop to flash and boot</b>firmware.bin, with firmware.elf for setup() / loop() and the network,
   and a saved .flash to boot with its settings</div></div>
+<div id="cloudModal" class="cloud-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloudTitle" aria-hidden="true">
+  <div class="cloud-dialog">
+    <div class="cloud-hdr">
+      <h3 id="cloudTitle">Minespclone Cloud Builds</h3>
+      <span class="cloud-meta" id="cloudMeta">not loaded</span>
+      <div class="cloud-hdr-actions">
+        <button type="button" class="small" id="btnCloudRefresh" title="Re-fetch manifest.json">&#8635; Refresh</button>
+        <button type="button" class="small" id="btnCloudClose" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div class="cloud-body">
+      <div class="cloud-row">
+        <span class="cloud-lbl">Target</span>
+        <div class="cloud-seg" id="cloudTargets"></div>
+      </div>
+      <div class="cloud-row">
+        <span class="cloud-lbl">CPU Clock</span>
+        <div class="cloud-seg" id="cloudFreqs"></div>
+      </div>
+      <div class="cloud-row" id="cloudFlashRow" style="display:none">
+        <span class="cloud-lbl">Flash Clock</span>
+        <div class="cloud-seg" id="cloudFlash"></div>
+      </div>
+      <div class="cloud-row">
+        <label class="cloud-lbl" for="cloudDispPreset">Display Preset</label>
+        <div class="cloud-inline">
+          <select id="cloudDispPreset">
+            <option value="dual" selected>Dual: ST7735 128×128 + SSD1306 128×64</option>
+            <option value="tft">TFT Only: ST7735 128×128</option>
+            <option value="oled">OLED Only: SSD1306 128×64 (SDA 13/12 · ESP32 21/22)</option>
+            <option value="keep">Keep current display settings</option>
+          </select>
+        </div>
+      </div>
+      <div class="cloud-row">
+        <label class="cloud-check" id="cloudLoadSymsLbl"><input type="checkbox" id="cloudLoadSyms" checked> Auto-load .zip symbols (.elf + .map)<small id="cloudSymNote"></small></label>
+      </div>
+      <div class="cloud-info" id="cloudInfo">Open to fetch live prebuilt firmware from GitHub Pages.</div>
+      <div class="cloud-status" id="cloudStatus"></div>
+    </div>
+    <div class="cloud-ftr">
+      <button type="button" class="cloud-boot" id="btnCloudBoot" disabled>&#9654; Fetch &amp; Boot</button>
+    </div>
+  </div>
+</div>
 <input type="file" id="file" multiple accept=".bin,.elf,.flash,.img,.dump" hidden>
 <div class="toast" id="toast"></div>
 <div id="tip"></div>
@@ -1242,23 +1335,23 @@ async function upload(files) {
         const eEnt = entries.find(e => /\.elf$/i.test(e.name));
         if (eEnt) elf = new File([eEnt.data], eEnt.name.split('/').pop());
       }
-    } catch (e) { toast('ZIP extract failed: ' + (e.message || e)); return; }
+    } catch (e) { toast('ZIP extract failed: ' + (e.message || e)); return false; }
   }
   if (!bin && mapFile) {
     await loadSymbolFile(mapFile);
-    return;
+    return true;
   }
   if (!bin && elf) {
     await loadSymbolFile(elf);
-    return;
+    return true;
   }
-  if (!bin) { toast(flash ? 'Drop the saved flash together with the .bin it was saved with.' : 'Choose a .bin flash image starting at address 0x0 (or drop a .map/.elf/.zip for symbols).'); return; }
+  if (!bin) { toast(flash ? 'Drop the saved flash together with the .bin it was saved with.' : 'Choose a .bin flash image starting at address 0x0 (or drop a .map/.elf/.zip for symbols).'); return false; }
   try {
     let elfSha = '', flashSha = '';
     let elfBuf = null;
     if (elf) {
       elfBuf = await elf.arrayBuffer();
-      elfSha = (await api('/api/elf', elfBuf, true)).elf;
+      if (!WASM_MODE) elfSha = (await api('/api/elf', elfBuf, true)).elf;
     }
     if (flash) flashSha = (await api('/api/flash', await flash.arrayBuffer(), true)).flash;
     const prof = S.profileLocked ? '&profile=' + encodeURIComponent($('profile').value) : '';
@@ -1267,7 +1360,8 @@ async function upload(files) {
     if (j.warning) toast(j.warning);
     if (mapFile) await loadSymbolFile(mapFile);
     else if (elfBuf) await loadSymbolsFromElfBuffer(elfBuf, elf.name);
-  } catch (e) { toast('Upload refused: ' + e.message); }
+    return true;
+  } catch (e) { toast('Upload refused: ' + e.message); return false; }
 }
 let dragDepth = 0;
 addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('drop').classList.add('show'); });
@@ -2142,7 +2236,7 @@ resetWave();
 renderChip();
 renderBoot();
 renderNet();
-initBackend();
+const initBackendPromise = initBackend();
 // ================================================================ ADDED MODULES: DISPLAYS, BUZZERS, BUTTONS, SERIAL KB/MOUSE (the 80 MHz recorder lives in the Signals view)
 const rgb565ToCanvas = (b64, w, h, canvas) => {
   if (!b64 || !w || !h) return;
@@ -2283,7 +2377,11 @@ function syncSt7735() {
   const xOff = $('stXOff') ? +$('stXOff').value : 0, yOff = $('stYOff') ? +$('stYOff').value : 0;
   const bgr = vPreset ? !!vPreset.bgr : (ctrl !== 'st7789');
   const inv = vPreset ? !!vPreset.inv : (ctrl === 'st7789');
-  cmd({ cmd: 'st7735', controller: ctrl, enabled: en, bus: +$('stBus').value, dc: +$('stDc').value, cs: +$('stCs').value, mosi: ACTIVE_CHIP === 'esp8266' ? 13 : 23, sck: ACTIVE_CHIP === 'esp8266' ? 14 : 18, w, h, rot: +$('stRot').value, xOff, yOff, bgr, inv });
+  const winFixed = $('stWin') ? $('stWin').value === '1' : false;
+  const flip = $('stFlip') ? +$('stFlip').value : 0;
+  const bl = $('stBl') ? +$('stBl').value : -1, blLow = $('stBlLvl') ? $('stBlLvl').value === '1' : false;
+  const gramInit = $('stGram') ? $('stGram').value : 'auto';
+  cmd({ cmd: 'st7735', controller: ctrl, enabled: en, bus: +$('stBus').value, dc: +$('stDc').value, cs: +$('stCs').value, mosi: ACTIVE_CHIP === 'esp8266' ? 13 : 23, sck: ACTIVE_CHIP === 'esp8266' ? 14 : 18, w, h, rot: +$('stRot').value, xOff, yOff, bgr, inv, winFixed, flip, bl, blLow, gramInit });
 }
 function syncSsd1306() {
   const [w, h] = $('ssdRes').value.split('x').map(Number);
@@ -2323,7 +2421,7 @@ if ($('stVariant')) {
     syncSt7735();
   };
 }
-['stEn','stBus','stRes','stRot','stDc','stCs','stXOff','stYOff'].forEach(id => { if ($(id)) $(id).onchange = syncSt7735; });
+['stEn','stBus','stRes','stRot','stDc','stCs','stXOff','stYOff','stWin','stFlip','stBl','stBlLvl','stGram'].forEach(id => { if ($(id)) $(id).onchange = syncSt7735; });
 ['ssdEn','ssdCtrl','ssdBus','ssdRes','ssdCol','ssdSda','ssdScl'].forEach(id => $(id).onchange = syncSsd1306);
 
 let profUnit = 'pct'; // 'pct' | 'unit'
@@ -4442,37 +4540,40 @@ function onDispEvent(e) {
   if (e.ssd && e.ssd.en && e.ssd.rgb) { $('ssdBox').style.display = 'flex'; rgb565ToCanvas(e.ssd.rgb, e.ssd.w, e.ssd.h, $('ssdCan')); applyDisplayZoom('ssd'); }
 }
 
+function applyDisplayPreset(preset) {
+  if (!preset) return;
+  if (preset.st) {
+    if ($('stEn')) $('stEn').checked = !!preset.st.en;
+    if ($('stCtrl') && preset.st.controller) {
+      $('stCtrl').value = preset.st.controller;
+      if ($('stCtrl').onchange) $('stCtrl').onchange();
+    }
+    if ($('stBus')) $('stBus').value = String(preset.st.bus);
+    if ($('stRes')) $('stRes').value = preset.st.res;
+    if ($('stRot')) $('stRot').value = String(preset.st.rot);
+    if ($('stDc')) $('stDc').value = String(preset.st.dc);
+    if ($('stCs')) $('stCs').value = String(preset.st.cs);
+    syncSt7735();
+  }
+  if (preset.ssd) {
+    if ($('ssdEn')) $('ssdEn').checked = !!preset.ssd.en;
+    if ($('ssdBus')) $('ssdBus').value = String(preset.ssd.bus);
+    if ($('ssdRes')) $('ssdRes').value = preset.ssd.res;
+    if ($('ssdCol')) $('ssdCol').value = String(preset.ssd.col);
+    if ($('ssdSda')) $('ssdSda').value = String(preset.ssd.sda);
+    if ($('ssdScl')) $('ssdScl').value = String(preset.ssd.scl);
+    syncSsd1306();
+  }
+  if (preset.kb && $('serKbMode')) {
+    $('serKbMode').value = preset.kb;
+    $('serKbMode').dispatchEvent(new Event('change'));
+  }
+}
+
 async function loadExampleFirmware(id) {
   try {
     const r = await api('/api/example', { id });
-    if (r && r.preset) {
-      if (r.preset.st) {
-        $('stEn').checked = !!r.preset.st.en;
-        if ($('stCtrl') && r.preset.st.controller) {
-          $('stCtrl').value = r.preset.st.controller;
-          if ($('stCtrl').onchange) $('stCtrl').onchange();
-        }
-        $('stBus').value = String(r.preset.st.bus);
-        $('stRes').value = r.preset.st.res;
-        $('stRot').value = String(r.preset.st.rot);
-        $('stDc').value = String(r.preset.st.dc);
-        $('stCs').value = String(r.preset.st.cs);
-        syncSt7735();
-      }
-      if (r.preset.ssd) {
-        $('ssdEn').checked = !!r.preset.ssd.en;
-        $('ssdBus').value = String(r.preset.ssd.bus);
-        $('ssdRes').value = r.preset.ssd.res;
-        $('ssdCol').value = String(r.preset.ssd.col);
-        $('ssdSda').value = String(r.preset.ssd.sda);
-        $('ssdScl').value = String(r.preset.ssd.scl);
-        syncSsd1306();
-      }
-      if (r.preset.kb && $('serKbMode')) {
-        $('serKbMode').value = r.preset.kb;
-        $('serKbMode').dispatchEvent(new Event('change'));
-      }
-    }
+    if (r && r.preset) applyDisplayPreset(r.preset);
     if (!WASM_MODE && r && r.has_map) {
       try {
         const mr = await fetch('/api/example_map?id=' + encodeURIComponent(id));
@@ -4492,6 +4593,472 @@ async function loadExampleFirmware(id) {
     toast('Example load failed: ' + e.message);
   }
 }
+
+// ---------------------------------------------------------------- Minespclone Cloud Picker
+const MINESPCLONE_CLOUD_BASE = 'https://kouzerumatsukite.github.io/Minespclone/web/prebuilt/';
+const CLOUD_TARGET_ORDER = ['nosdk8266', 'nonos8266', 'arduino_esp8266', 'nosdk32_emu', 'arduino_esp32_core2', 'arduino_esp32'];
+const CLOUD_TARGET_META = {
+  nosdk8266:           { title: 'nosdk8266',        sub: 'ESP8266 bare-metal',      defMhz: 160 },
+  nonos8266:           { title: 'nonos8266',        sub: 'ESP8266 NONOS + Wi-Fi',   defMhz: 160 },
+  arduino_esp8266:     { title: 'arduino_esp8266',  sub: 'ESP8266 Arduino 3.1.2',   defMhz: 160 },
+  nosdk32_emu:         { title: 'nosdk32 (4MB)',    sub: 'ESP32 bare-metal merged', defMhz: 240 },
+  arduino_esp32_core2: { title: 'ESP32 Core 2.x',   sub: 'ESP32 IDF 4.4 merged',    defMhz: 240 },
+  arduino_esp32:       { title: 'ESP32 Arduino',    sub: 'ESP32 DevKit merged',     defMhz: 240 },
+};
+
+function isAllowedCloudManifestUrl(raw) {
+  if (!raw || typeof raw !== 'string') return false;
+  if (/[\s\u0000-\u001f]/.test(raw)) return false;
+  return (raw.startsWith('/') && !raw.startsWith('//')) ||
+         raw.startsWith('./') ||
+         raw.startsWith('https://kouzerumatsukite.github.io/');
+}
+
+function resolveCloudManifestUrl(search) {
+  const qs = search === undefined ? (typeof location !== 'undefined' ? location.search : '') : search;
+  const raw = new URLSearchParams(qs).get('cloud_manifest');
+  if (raw && isAllowedCloudManifestUrl(raw.trim())) return raw.trim();
+  return MINESPCLONE_CLOUD_BASE + 'manifest.json';
+}
+
+function getCloudBaseUrl(manifestUrl) {
+  const clean = String(manifestUrl || '').split(/[?#]/)[0];
+  const idx = clean.lastIndexOf('/');
+  return idx >= 0 ? clean.slice(0, idx + 1) : '';
+}
+
+function getCloudTargetMeta(target, chip) {
+  if (CLOUD_TARGET_META[target]) return CLOUD_TARGET_META[target];
+  const isEsp32 = chip === 'esp32';
+  return {
+    title: String(target || 'unknown'),
+    sub: isEsp32 ? 'ESP32 merged image' : (chip ? String(chip).toUpperCase() + ' image' : 'Firmware image'),
+    defMhz: isEsp32 ? 240 : 160,
+  };
+}
+
+function groupCloudBuilds(builds) {
+  const byTarget = {};
+  if (!Array.isArray(builds)) return { targets: [], byTarget };
+  for (const b of builds) {
+    if (!b || !b.target || !b.file) continue;
+    const off = String(b.offset || '0x00000').trim().toLowerCase();
+    if (off !== '0x00000') continue;
+    if (!byTarget[b.target]) byTarget[b.target] = [];
+    byTarget[b.target].push(b);
+  }
+  const targets = Object.keys(byTarget).sort((a, b) => {
+    const ia = CLOUD_TARGET_ORDER.indexOf(a);
+    const ib = CLOUD_TARGET_ORDER.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+  return { targets, byTarget };
+}
+
+function getCloudFreqOptions(entries) {
+  return Array.from(new Set((entries || []).map(b => Number(b.mhz)).filter(Number.isFinite))).sort((a, b) => a - b);
+}
+
+function getCloudFlashOptions(entries, mhz) {
+  return Array.from(new Set(
+    (entries || [])
+      .filter(b => Number(b.mhz) === Number(mhz) && b.flash_mhz != null && b.flash_mhz !== '')
+      .map(b => Number(b.flash_mhz))
+      .filter(Number.isFinite)
+  )).sort((a, b) => b - a);
+}
+
+function pickCloudEntry(entries, mhz, flashMhz) {
+  const atMhz = (entries || []).filter(b => Number(b.mhz) === Number(mhz));
+  if (!atMhz.length) return null;
+  if (flashMhz != null) {
+    const exact = atMhz.find(b => Number(b.flash_mhz) === Number(flashMhz));
+    if (exact) return exact;
+  }
+  return atMhz[0];
+}
+
+function pickDefaultCloudMhz(entries, target, preferredMhz) {
+  const freqs = getCloudFreqOptions(entries);
+  if (!freqs.length) return null;
+  if (preferredMhz != null && freqs.includes(Number(preferredMhz))) return Number(preferredMhz);
+  const chip = entries[0] && entries[0].chip;
+  const def = getCloudTargetMeta(target, chip).defMhz;
+  return freqs.includes(def) ? def : freqs[freqs.length - 1];
+}
+
+function pickDefaultCloudFlash(entries, mhz, preferredFlash) {
+  const opts = getCloudFlashOptions(entries, mhz);
+  if (!opts.length) return null;
+  if (preferredFlash != null && opts.includes(Number(preferredFlash))) return Number(preferredFlash);
+  return opts.includes(40) ? 40 : opts[0];
+}
+
+function buildMinespclonePreset(chip, mode) {
+  if (!mode || mode === 'keep') return null;
+  const isEsp32 = chip === 'esp32';
+  const dc = isEsp32 ? 2 : 5;
+  const cs = isEsp32 ? 5 : 4;
+  const dualSda = isEsp32 ? 21 : 2;
+  const dualScl = isEsp32 ? 22 : 12;
+  const oledSda = isEsp32 ? 21 : 13;
+  const oledScl = isEsp32 ? 22 : 12;
+  if (mode === 'tft') {
+    return {
+      st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+      ssd: { en: false, bus: 0, res: '128x64', col: 0, sda: dualSda, scl: dualScl },
+      kb: 'minespclone',
+    };
+  }
+  if (mode === 'oled') {
+    return {
+      st: { en: false, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+      ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: oledSda, scl: oledScl },
+      kb: 'minespclone',
+    };
+  }
+  return {
+    st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+    ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: dualSda, scl: dualScl },
+    kb: 'minespclone',
+  };
+}
+
+let cloudManifest = null;
+let cloudGrouped = { targets: [], byTarget: {} };
+let cloudManifestUrl = '';
+let cloudBaseUrl = '';
+let cloudSelTarget = '';
+let cloudSelMhz = null;
+let cloudSelFlash = null;
+let cloudWantSyms = true;
+let cloudBusy = false;
+
+function setCloudStatus(msg, kind) {
+  const el = $('cloudStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'cloud-status' + (kind ? ' ' + kind : '');
+}
+
+function getSelectedCloudEntry() {
+  const entries = cloudGrouped.byTarget[cloudSelTarget] || [];
+  return pickCloudEntry(entries, cloudSelMhz, cloudSelFlash);
+}
+
+function updateCloudBusyUi() {
+  const entry = getSelectedCloudEntry();
+  if ($('btnCloudBoot')) $('btnCloudBoot').disabled = cloudBusy || !entry;
+  if ($('btnCloudRefresh')) $('btnCloudRefresh').disabled = cloudBusy;
+}
+
+function renderCloudPicker() {
+  const metaEl = $('cloudMeta');
+  if (metaEl) {
+    if (!cloudManifest) {
+      metaEl.textContent = 'not loaded';
+    } else {
+      const parts = [];
+      if (cloudManifest.version) parts.push(String(cloudManifest.version));
+      if (cloudManifest.commit) parts.push(String(cloudManifest.commit).slice(0, 7));
+      if (cloudManifest.generated_at) parts.push(String(cloudManifest.generated_at).replace('T', ' ').replace(/Z$/, ' UTC'));
+      metaEl.textContent = parts.length ? parts.join(' · ') : 'manifest loaded';
+    }
+  }
+
+  const tgtEl = $('cloudTargets');
+  const freqEl = $('cloudFreqs');
+  const flashRow = $('cloudFlashRow');
+  const flashEl = $('cloudFlash');
+  const infoEl = $('cloudInfo');
+  const symChk = $('cloudLoadSyms');
+  const symLbl = $('cloudLoadSymsLbl');
+  const symNote = $('cloudSymNote');
+
+  if (!cloudGrouped.targets.length) {
+    if (tgtEl) tgtEl.innerHTML = '';
+    if (freqEl) freqEl.innerHTML = '';
+    if (flashRow) flashRow.style.display = 'none';
+    if (infoEl) infoEl.textContent = cloudManifest ? 'No emulator-bootable 0x00000 builds found in manifest.' : 'Open to fetch live prebuilt firmware from GitHub Pages.';
+    if (symChk) { symChk.checked = false; symChk.disabled = true; }
+    if (symLbl) symLbl.classList.add('disabled');
+    if (symNote) symNote.textContent = '';
+    updateCloudBusyUi();
+    return;
+  }
+
+  if (!cloudGrouped.byTarget[cloudSelTarget]) {
+    cloudSelTarget = cloudGrouped.targets[0];
+    cloudSelMhz = null;
+    cloudSelFlash = null;
+  }
+  const entries = cloudGrouped.byTarget[cloudSelTarget];
+  cloudSelMhz = pickDefaultCloudMhz(entries, cloudSelTarget, cloudSelMhz);
+  cloudSelFlash = pickDefaultCloudFlash(entries, cloudSelMhz, cloudSelFlash);
+
+  if (tgtEl) {
+    tgtEl.innerHTML = '';
+    for (const t of cloudGrouped.targets) {
+      const list = cloudGrouped.byTarget[t];
+      const meta = getCloudTargetMeta(t, list[0] && list[0].chip);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cloud-pill' + (t === cloudSelTarget ? ' active' : '');
+      btn.innerHTML = `<span>${esc(meta.title)}</span><small>${esc(meta.sub)}</small>`;
+      btn.onclick = () => {
+        if (cloudBusy || t === cloudSelTarget) return;
+        cloudSelTarget = t;
+        cloudSelMhz = pickDefaultCloudMhz(cloudGrouped.byTarget[t], t, null);
+        cloudSelFlash = pickDefaultCloudFlash(cloudGrouped.byTarget[t], cloudSelMhz, null);
+        renderCloudPicker();
+      };
+      tgtEl.appendChild(btn);
+    }
+  }
+
+  const freqs = getCloudFreqOptions(entries);
+  if (freqEl) {
+    freqEl.innerHTML = '';
+    for (const mhz of freqs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cloud-pill compact' + (mhz === cloudSelMhz ? ' active' : '');
+      btn.textContent = `${mhz} MHz`;
+      btn.onclick = () => {
+        if (cloudBusy || mhz === cloudSelMhz) return;
+        cloudSelMhz = mhz;
+        cloudSelFlash = pickDefaultCloudFlash(entries, mhz, cloudSelFlash);
+        renderCloudPicker();
+      };
+      freqEl.appendChild(btn);
+    }
+  }
+
+  const flashOpts = getCloudFlashOptions(entries, cloudSelMhz);
+  if (flashRow && flashEl) {
+    if (flashOpts.length) {
+      flashRow.style.display = 'flex';
+      flashEl.innerHTML = '';
+      for (const fm of flashOpts) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cloud-pill compact' + (fm === cloudSelFlash ? ' active' : '');
+        btn.textContent = `${fm} MHz`;
+        btn.onclick = () => {
+          if (cloudBusy || fm === cloudSelFlash) return;
+          cloudSelFlash = fm;
+          renderCloudPicker();
+        };
+        flashEl.appendChild(btn);
+      }
+    } else {
+      flashRow.style.display = 'none';
+      flashEl.innerHTML = '';
+    }
+  }
+
+  const entry = getSelectedCloudEntry();
+  const hasSyms = !!(entry && entry.symbols);
+  if (symChk) {
+    symChk.disabled = !hasSyms;
+    symChk.checked = hasSyms ? cloudWantSyms : false;
+  }
+  if (symLbl) symLbl.classList.toggle('disabled', !hasSyms);
+  if (symNote) symNote.textContent = hasSyms ? '' : ' (no symbols .zip for this build)';
+
+  if (infoEl && entry) {
+    const sizeKib = ((Number(entry.size) || 0) / 1024).toFixed(1);
+    const chip = String(entry.chip || 'esp8266').toUpperCase();
+    const clk = `${entry.mhz} MHz` + (entry.flash_mhz ? ` · flash ${entry.flash_mhz} MHz` : '');
+    const sha = entry.sha256 ? ` · sha256 ${String(entry.sha256).slice(0, 12)}` : '';
+    let html = `<b>${esc(String(entry.file))}</b> (${esc(sizeKib)} KiB · ${esc(chip)} · ${esc(clk)}${esc(sha)})`;
+    if (entry.symbols) {
+      const zKib = entry.symbols_size ? ` (${(Number(entry.symbols_size) / 1024).toFixed(1)} KiB)` : '';
+      html += `<br>symbols: <b>${esc(String(entry.symbols))}</b>${esc(zKib)}`;
+    }
+    infoEl.innerHTML = html;
+  }
+
+  updateCloudBusyUi();
+}
+
+function selectCloudBuildById(buildId) {
+  if (!buildId) return false;
+  for (const t of cloudGrouped.targets) {
+    const hit = (cloudGrouped.byTarget[t] || []).find(b => b.id === buildId);
+    if (hit) {
+      cloudSelTarget = hit.target;
+      cloudSelMhz = Number(hit.mhz);
+      cloudSelFlash = hit.flash_mhz != null ? Number(hit.flash_mhz) : null;
+      return true;
+    }
+  }
+  return false;
+}
+
+async function fetchCloudManifest(force, preferredBuildId) {
+  if (cloudBusy) return;
+  const rawParam = new URLSearchParams(location.search).get('cloud_manifest');
+  const rejectedParam = !!(rawParam && !isAllowedCloudManifestUrl(rawParam.trim()));
+  cloudManifestUrl = resolveCloudManifestUrl();
+  cloudBaseUrl = getCloudBaseUrl(cloudManifestUrl);
+  if (cloudManifest && !force) {
+    if (preferredBuildId) selectCloudBuildById(preferredBuildId);
+    renderCloudPicker();
+    return;
+  }
+  cloudBusy = true;
+  updateCloudBusyUi();
+  setCloudStatus(`Fetching ${cloudManifestUrl}…`);
+  try {
+    const r = await fetch(cloudManifestUrl, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${r.statusText || ''}`.trim());
+    const data = await r.json();
+    cloudManifest = data;
+    cloudGrouped = groupCloudBuilds(data && data.builds);
+    if (!preferredBuildId || !selectCloudBuildById(preferredBuildId)) {
+      if (!cloudGrouped.byTarget[cloudSelTarget] && cloudGrouped.targets.length) {
+        cloudSelTarget = cloudGrouped.targets[0];
+        cloudSelMhz = null;
+        cloudSelFlash = null;
+      }
+    }
+    const count = cloudGrouped.targets.reduce((n, t) => n + cloudGrouped.byTarget[t].length, 0);
+    const note = rejectedParam ? ' (ignored disallowed cloud_manifest URL)' : '';
+    setCloudStatus(`Loaded ${count} bootable build${count === 1 ? '' : 's'}${note}.`, count ? 'ok' : '');
+  } catch (e) {
+    const detail = e && e.message ? e.message : String(e);
+    setCloudStatus(`Could not load manifest (${detail}). Check network connectivity or CORS access.`, 'err');
+  } finally {
+    cloudBusy = false;
+    renderCloudPicker();
+  }
+}
+
+function openCloudPicker(preferredBuildId) {
+  const modal = $('cloudModal');
+  if (!modal) return;
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+  renderCloudPicker();
+  fetchCloudManifest(false, preferredBuildId || '');
+}
+
+function closeCloudPicker() {
+  const modal = $('cloudModal');
+  if (!modal) return;
+  modal.classList.remove('show');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+async function bootCloudBuild(entry) {
+  if (!entry || cloudBusy) return;
+  cloudBusy = true;
+  updateCloudBusyUi();
+  const presetMode = $('cloudDispPreset') ? $('cloudDispPreset').value : 'dual';
+  const wantSyms = !!($('cloudLoadSyms') && $('cloudLoadSyms').checked && entry.symbols);
+  let symsFailed = false;
+  try {
+    if (entry.chip === 'esp32' && ACTIVE_CHIP === 'esp8266') {
+      setCloudStatus('Switching emulator backend to ESP32 (esp-emu WASM)…');
+      if ($('chipArch')) $('chipArch').value = 'esp32';
+      await switchChipArch('esp32');
+      const st = $('stagepill') ? $('stagepill').textContent : '';
+      if (st === 'esp-emu missing' || st === 'esp-emu error' || st === 'wasm error') {
+        throw new Error(`ESP32 backend failed to initialize (${st})`);
+      }
+    } else if (entry.chip === 'esp8266' && ACTIVE_CHIP !== 'esp8266') {
+      setCloudStatus('Switching emulator backend to ESP8266 (esp8266emu WASM)…');
+      if ($('chipArch')) $('chipArch').value = 'esp8266';
+      await switchChipArch('esp8266');
+      const st = $('stagepill') ? $('stagepill').textContent : '';
+      if (st === 'wasm error') {
+        throw new Error(`ESP8266 backend failed to initialize (${st})`);
+      }
+    }
+
+    const binUrl = cloudBaseUrl + encodeURIComponent(entry.file);
+    setCloudStatus(`Downloading ${entry.file}…`);
+    const binRes = await fetch(binUrl, { cache: 'no-store' });
+    if (!binRes.ok) throw new Error(`Failed to fetch ${entry.file} (HTTP ${binRes.status})`);
+    const binBuf = await binRes.arrayBuffer();
+
+    let zipBuf = null;
+    if (wantSyms) {
+      const zipUrl = cloudBaseUrl + encodeURIComponent(entry.symbols);
+      setCloudStatus(`Downloading symbols ${entry.symbols}…`);
+      try {
+        const zipRes = await fetch(zipUrl, { cache: 'no-store' });
+        if (!zipRes.ok) throw new Error(`HTTP ${zipRes.status}`);
+        zipBuf = await zipRes.arrayBuffer();
+      } catch (symErr) {
+        symsFailed = true;
+        toast(`Warning: symbols fetch failed (${entry.symbols}: ${symErr.message || symErr}); booting .bin only.`);
+      }
+    }
+
+    setCloudStatus(`Booting ${entry.file}…`);
+    const prevSymRef = symTable;
+    const files = [new File([binBuf], entry.file)];
+    if (zipBuf) files.push(new File([zipBuf], entry.symbols));
+    const booted = await upload(files);
+    if (!booted) {
+      setCloudStatus('Boot failed — see notification for details.', 'err');
+      return;
+    }
+
+    const preset = buildMinespclonePreset(entry.chip, presetMode);
+    if (preset) applyDisplayPreset(preset);
+
+    closeCloudPicker();
+    let msg = `Booted ${entry.label || entry.file}`;
+    if (zipBuf && symTable !== prevSymRef && symTable.length) {
+      msg += ` · ${symTable.length.toLocaleString()} symbols`;
+    } else if (symsFailed) {
+      msg += ' (symbols unavailable)';
+    }
+    toast(msg);
+  } catch (e) {
+    const detail = e && e.message ? e.message : String(e);
+    setCloudStatus(`Fetch & boot failed: ${detail}`, 'err');
+    toast('Cloud boot failed: ' + detail);
+  } finally {
+    cloudBusy = false;
+    updateCloudBusyUi();
+  }
+}
+
+function maybeOpenCloudFromUrl() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('cloud') === 'minespclone') {
+    openCloudPicker(qs.get('build') || '');
+  }
+}
+
+if ($('btnCloudMinesp')) $('btnCloudMinesp').onclick = () => openCloudPicker('');
+if ($('pickCloudMinesp')) $('pickCloudMinesp').onclick = () => openCloudPicker('');
+if ($('btnCloudClose')) $('btnCloudClose').onclick = () => closeCloudPicker();
+if ($('btnCloudRefresh')) $('btnCloudRefresh').onclick = () => fetchCloudManifest(true, '');
+if ($('btnCloudBoot')) $('btnCloudBoot').onclick = () => bootCloudBuild(getSelectedCloudEntry());
+if ($('cloudLoadSyms')) {
+  $('cloudLoadSyms').onchange = () => {
+    if (!$('cloudLoadSyms').disabled) cloudWantSyms = !!$('cloudLoadSyms').checked;
+  };
+}
+if ($('cloudModal')) {
+  $('cloudModal').addEventListener('click', e => {
+    if (e.target === $('cloudModal')) closeCloudPicker();
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('cloudModal') && $('cloudModal').classList.contains('show')) {
+    closeCloudPicker();
+  }
+});
+initBackendPromise.then(() => maybeOpenCloudFromUrl());
 
 // Example buttons are wired in initBackend() / startWasmBackend().
 $('btnDispPng').onclick = () => {

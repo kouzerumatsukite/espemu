@@ -35,7 +35,8 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 6 | iCache on instruction fetch (IRAM vs flash cold/warm) | no | Low priority; 10/15 cover the cache |
 | 7, 8 | Clock sweep / stress sweep (52, 80, 115, 160, 173, 231, 320 MHz) | via 14 | See clock tree |
 | 10, 15 | iCache layout probes with flash CS as extra channel | yes | Layout and replacement verified, flash clock found |
-| 11, 12 | I2S TX from the CPU FIFO / via SLC DMA (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | **no** | Register layout unverified |
+| 11 | I2S TX from the CPU FIFO (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | yes (80 MHz, 8 MS/s) | Done, I2S TX pins + pipeline/underrun modelled; decode with `decode11.py` |
+| 12 | I2S TX via SLC DMA (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | **no** | SLC DMA capture pending |
 | 14 | Sigma-delta at every clock step | yes | Exact; gave the APB per clock step |
 | 16 | Does SPI0_CLOCK (0x60000218) set the flash clock, or only SPI_CTRL? Prints the original SPI_CTRL/SPI_CLOCK words on GPIO4 | yes (80 MHz, 24 MS/s) | Done, emulator fixed; decode with `decode16.py` |
 | 17 | Timer interrupts polled via INTERRUPT: CCOMPARE0, FRC1 reload/one-shot, FRC2 alarm; phases 4..7 probe DPORT EDGE_INT_ENABLE bits | yes (v1..v4) | Done, emulator fixed |
@@ -61,6 +62,14 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
   CCOMPARE (INTERRUPT bit 6) is level-like: `intclear` does not clear it, rewriting CCOMPARE0 does.
 - **UART**: bit times exact (104.17 us at 9600, 8.68 us at 115200); 8N1/8E1/8O1/8N2/7N1/5N1 and inverted all decode.
 - **HSPI**: MOSI bytes and clock periods exact (10.000/1.001 us); data valid half a period before the first rising edge; 50% duty.
+- **I2S TX (hwtest11, 2026-12-19, 80 MHz image, 8 MS/s, 52 frames / 156 bursts)**: confirms `0x60000E00` register layout (`TXFIFO` `0x00`, `CONF` `0x08`,
+  `FIFO_CONF` `0x20`, `CHAN` `0x2C`) and IOMUX func 1 on GPIO15 (`BCK`), GPIO2 (`WS`), GPIO3 (`DATA`). Base audio clock is 160 MHz:
+  `BCK = 160 MHz / (clkm * bck)` (1.0000, 2.0000, 0.5000 MHz for `(10,16)`, `(5,16)`, `(20,16)`), `WS = BCK / 32`. `WS` and `DATA` transition on `BCK`
+  falling edges and are sampled on `BCK` rising edges, left-justified (`RIGHT_FIRST = 0`, `MSB_RIGHT = 0`, `TRANS_MSB_SHIFT = 0`): `[31:16]` on `WS = 0`,
+  `[15:0]` on `WS = 1`. All 16 words (`0x5A5A0034..0xA5A50F34`) decode 100% bit-exact in every burst. On TX FIFO underrun the last popped 32-bit word
+  (`0xA5A50F34`) repeats continuously until `TX_START` is cleared. Clearing `TX_START` freezes the BCK-domain serializer mid-word; pulsing `I2S_CONF = 0xF`
+  while stopped clears the FIFO and 1-word holding latch (`0`) without resetting the stopped 32-bit shift register (64 zero `BCK` rises before word 0 on cold
+  boot, `leftover 0..32 bits + 32 zero rises` on restarts).
 - **ROM boot log** (74880 baud on both GPIO1 and GPIO2): `ets Jan  8 2013,rst cause:2, boot mode:(3,7)`, then `load 0x40100000, len 608, room 16`,
   `tail 0`, `chksum 0xc1`, `load 0x3ffe8000, len 8, room 8`, `tail 0`, `chksum 0x90`, `csum 0x90`.
 
@@ -74,15 +83,16 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 - SPI0 flash clock (hwtest16): reset SPI_CTRL/SPI_CLOCK = `0x00E8A313`/`0x00003043` as measured (bits 22 and 13 added to SPI_CTRL; other header modes assumed to
   match), SPI_CLOCK = 0 is /1, and the register written last (SPI_CTRL or SPI_CLOCK) sets the divider (`spi0_clock_written()` in `src/components/spi0_flash.c`).
   All ten phases now give the same CS-low widths as the capture (within 0.03 us).
+- I2S TX pins & pipeline (hwtest11): drives GPIO15 (`BCK`), GPIO2 (`WS`), GPIO3 (`DATA`) when IOMUX func 1 is selected via half-BCK events in
+  `src/components/i2s_slc.c` (with monotonic `gpio_last_eval_tick` / `last_export_tick` clamping), models the `tx_hold` / `tx_shift` 2-stage pipeline,
+  underrun repeat of the last popped word, freeze on `TX_START = 0`, and `CONF_TXF_RESET` clearing FIFO + `tx_hold` without resetting the stopped shift register.
 - Sigma-delta: unsigned target, APB-based clock. HSPI timing fixes from PR 33/36.
 - Timers: FRC1/FRC2 interrupts gated by DPORT EDGE_INT_ENABLE bits 1 and 2 (the watchdog was already gated by bit 0).
 
 ## 5. Open items (what is left)
 
-1. **Captures wanted from the user**: hwtest11 and hwtest12 (I2S/SLC), hwtest6. For 11/12 the emulator does not yet drive I2S pins at all
-   (`--i2s-out/--i2s-in` taps only), so a capture first decides whether the register layout (taken from the emulator and pvvx's `include/hw/i2s_reg.h`,
-   `slc_register.h`) is right.
-2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15, UART TX lines (decoded bytes only), I2S BCK/WS/DATA. These block direct
+1. **Captures wanted from the user**: hwtest12 (I2S via SLC DMA), hwtest6.
+2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15, UART TX lines (decoded bytes only), I2S RX pins (GPIO12/14/13). These block direct
    waveform comparison with captures.
 3. **HSPI timing differences (hwtest3)**: duplex transfers (USR_MOSI + USR_MISO + DOUTDIN) clock 32 times on the real chip (MOSI phase then MISO phase) but 16 in
    the emulator; busy time per transfer is bits + ~7.4 beats on hardware against bits + 2 in the emulator (body 3049.8 us real vs 2801.0 us emulated). The
@@ -91,11 +101,13 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
    +70..120 ns; peripheral stores with `memw` are faster on hardware than in the emulator. Not tuned.
 5. **UART**: with inverted TX the real UART0 idles low for ~6 ms until reconfiguration, the emulator differs slightly (hwtest2 leftover).
 6. **ROM boot log**: the emulator prints `rst cause:1, boot mode:(3,6)` and `room 16 / tail 8` for the 8-byte segment; real prints `rst cause:2, boot mode:(3,7)` and
-   `room 8 / tail 0`. Rule guess: `room = min(len,16)`, `tail = 0` for len < 16 (two data points). The user said to note it only. Code: `src/rom.c` ~905..926.
+   `room 8 / tail 0`. A 3rd data point on `D7` in `hwtest11` showed `load 0x40100000, len 760, room 16, tail 8, chksum 0x44` and
+   `load 0x3ffe8000, len 84, room 0, tail 4, chksum 0x8f`. Rule guess: `room = min(len,16)`, `tail = 0` for len < 16 (needs checking for `len = 84 -> room 0`). The user said to note it only. Code: `src/rom.c` ~905..926.
 7. **INTERRUPT bit 2** is pending on the real chip in the hwtest17 timeout dumps (and bit 6 stays from CCOMPARE0); the emulator shows only bit 6. Source unknown, no
    effect on the timers.
 8. **Unverified inferences**: PLL register pairs (0xC8, 0x11) and (0xC8, 0xA1) (231 and 346 MHz bases), the 346 MHz and 189 MHz steps (not in the table),
-   the I2S/SLC layout, reads past the 1 MB flash window, whether SDK images reprogram the flash divider (the APB/4 default might slow them).
+   SLC DMA hardware behaviour (`hwtest12`), I2S `RIGHT_FIRST`/`MSB_RIGHT`/`TRANS_MSB_SHIFT` bits (inferred from `pvvx/esp8266web` `include/hw/i2s_reg.h`), I2S RX pins,
+   reads past the 1 MB flash window, whether SDK images reprogram the flash divider (the APB/4 default might slow them).
 9. **Minespclone**: the bundled V64ae image boots strict and identically at either reset clock. Minespclone PR 53 (flash frequency change) is a reason to
    re-run the flash-clock tests with other `FLASH_MHZ` builds; the user mentioned it but asked for nothing.
 10. **CI**: the macOS job is cancelled after ~1 s on every run (also on main); not related to these changes. The repository was renamed `kouzerumatsukite/espemu`

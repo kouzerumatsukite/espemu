@@ -106,6 +106,9 @@ build/test-host.o: src/main.c $(HEADERS)
 build/test-peripherals: tests/peripherals.c $(SRC) src/emu.h build/test-host.o
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/peripherals.c src/cpu.c src/soc.c src/rom.c src/crypto.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC) build/test-host.o -lm
 
+build/test-tft-spi: tests/tft_spi.c $(SRC) src/emu.h build/test-host.o
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/tft_spi.c src/cpu.c src/soc.c src/rom.c src/crypto.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC) build/test-host.o -lm
+
 build/test-core: tests/core.c $(SRC) src/emu.h src/crypto.h build/test-host.o
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/core.c src/soc.c src/crypto.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC) build/test-host.o -lm
 
@@ -161,6 +164,8 @@ build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 
 test: $(OUT) build/test-peripherals build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns
 	ASAN_OPTIONS=detect_leaks=0 build/test-peripherals
+	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
+	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
 	ASAN_OPTIONS=detect_leaks=0 build/test-core
 	ASAN_OPTIONS=detect_leaks=0 build/test-scheduler
 	ASAN_OPTIONS=detect_leaks=0 build/test-mac

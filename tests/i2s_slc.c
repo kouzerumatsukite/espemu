@@ -1,5 +1,6 @@
 // I2S + SLC DMA: FIFO ports, word timing, descriptor chains in both directions, interrupts.
 #include "../src/components/clock.h"
+#include "../src/components/gpio.h"
 #include "emu.h"
 #include <stdio.h>
 #include <string.h>
@@ -65,6 +66,7 @@ static void cpu_tx(void)
     CHECK(sunk_tick[nsunk - 3] > t0 - WORD_TICKS);
     run_words(2);
     CHECK(I2S_STATS.tx_underruns >= 3);
+    CHECK(sunk[nsunk - 1] == 0x11110002u);
     mem_st32(I2S + 0x08, CONF_CLK(2, 3, 0));                         // stop
     uint64_t n = I2S_STATS.tx_words;
     run_words(5);
@@ -156,9 +158,99 @@ static void clock_dividers(void)
     CHECK(i2s_slc_due() == UINT64_MAX);
 }
 
+static void tx_pins_and_pipeline(void)
+{
+    reset();
+    // IOMUX function 1: GPIO15 = BCK (0x810), GPIO2 = WS (0x838), GPIO3 = DATA (0x814)
+    mem_st32(0x60000810u, 1u << 4);
+    mem_st32(0x60000838u, 1u << 4);
+    mem_st32(0x60000814u, 1u << 4);
+    CHECK(((level_now >> 15) & 1) == 0 && ((level_now >> 2) & 1) == 0 && ((level_now >> 3) & 1) == 0);
+
+    mem_st32(I2S + 0x00, 0x5A5A0034u);
+    mem_st32(I2S + 0x00, 0xA5A50134u);
+    mem_st32(I2S + 0x08, CONF_CLK(10, 16, 0) | (1u << 8));           // 1 MHz BCK: 160 ticks/BCK, 80 ticks/half-BCK
+
+    uint8_t ws_s[160], dat_s[160];
+    int nr = 0;
+    for (int s = 0; s < 320; s++) {
+        uint32_t pb = (level_now >> 15) & 1, pw = (level_now >> 2) & 1, pd = (level_now >> 3) & 1;
+        E.tick += 80;
+        soc_events();
+        soc_schedule();
+        uint32_t b = (level_now >> 15) & 1, w = (level_now >> 2) & 1, d = (level_now >> 3) & 1;
+        CHECK(b == (pb ^ 1));
+        if (b == 1) {
+            CHECK(w == pw && d == pd);                               // WS/DATA only change on BCK falling edges
+            ws_s[nr] = (uint8_t)w;
+            dat_s[nr] = (uint8_t)d;
+            nr++;
+        }
+    }
+    CHECK(nr == 160);
+    for (int i = 0; i < 64; i++) {
+        CHECK(dat_s[i] == 0);                                        // cold-start tx_shift (0) + tx_hold (0)
+        CHECK(ws_s[i] == ((i % 32) >= 16 ? 1 : 0));
+    }
+    const uint32_t want[3] = { 0x5A5A0034u, 0xA5A50134u, 0xA5A50134u };
+    for (int w = 0; w < 3; w++) {
+        uint32_t got = 0;
+        for (int i = 0; i < 32; i++) {
+            int idx = 64 + w * 32 + i;
+            CHECK(ws_s[idx] == (i >= 16 ? 1 : 0));
+            got = (got << 1) | dat_s[idx];
+        }
+        CHECK(got == want[w]);
+    }
+
+    // Advance 5 extra rises (10 half-steps), stop mid-word, reset FIFO + tx_hold while stopped, push 0xCAFEBEEF.
+    for (int s = 0; s < 10; s++) { E.tick += 80; soc_events(); soc_schedule(); }
+    mem_st32(I2S + 0x08, CONF_CLK(10, 16, 0));                       // TX_START = 0
+    mem_st32(I2S + 0x08, 0xFu);                                      // resets FIFO + tx_hold, keeps stopped tx_shift/bit_idx
+    mem_st32(I2S + 0x08, 0);
+    mem_st32(I2S + 0x08, CONF_CLK(10, 16, 0));
+    mem_st32(I2S + 0x00, 0xCAFEBEEFu);
+    mem_st32(I2S + 0x08, CONF_CLK(10, 16, 0) | (1u << 8));
+
+    uint8_t ws2[91], dat2[91];
+    nr = 0;
+    for (int s = 0; s < 182; s++) {
+        uint32_t pb = (level_now >> 15) & 1, pw = (level_now >> 2) & 1, pd = (level_now >> 3) & 1;
+        E.tick += 80;
+        soc_events();
+        soc_schedule();
+        uint32_t b = (level_now >> 15) & 1, w = (level_now >> 2) & 1, d = (level_now >> 3) & 1;
+        CHECK(b == (pb ^ 1));
+        if (b == 1) {
+            CHECK(w == pw && d == pd);
+            ws2[nr] = (uint8_t)w;
+            dat2[nr] = (uint8_t)d;
+            nr++;
+        }
+    }
+    CHECK(nr == 91);
+    // 27 remaining bits of 0xA5A50134 (bits 26..0)
+    for (int i = 0; i < 27; i++) {
+        CHECK(dat2[i] == ((0xA5A50134u >> (26 - i)) & 1u));
+        CHECK(ws2[i] == ((5 + i) >= 16 ? 1 : 0));
+    }
+    // 32 zero bits (cleared tx_hold)
+    for (int i = 0; i < 32; i++) {
+        CHECK(dat2[27 + i] == 0);
+        CHECK(ws2[27 + i] == (i >= 16 ? 1 : 0));
+    }
+    // Then 0xCAFEBEEF
+    uint32_t got = 0;
+    for (int i = 0; i < 32; i++) {
+        CHECK(ws2[59 + i] == (i >= 16 ? 1 : 0));
+        got = (got << 1) | dat2[59 + i];
+    }
+    CHECK(got == 0xCAFEBEEFu);
+}
+
 int main(void)
 {
-    cpu_tx(); cpu_rx(); dma_tx(); dma_tx_owner_error(); dma_rx(); clock_dividers();
+    cpu_tx(); cpu_rx(); dma_tx(); dma_tx_owner_error(); dma_rx(); clock_dividers(); tx_pins_and_pipeline();
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
     puts("i2s_slc: ok");
     return 0;

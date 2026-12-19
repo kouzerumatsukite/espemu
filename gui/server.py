@@ -1159,13 +1159,20 @@ def make_handler(hub, emu, port, workdir):
         elif cmd == 'st7735':
             ctrl_map = {'st7735': 0, 'st7789': 1, 'ili9341': 2, 'ili9488': 3, 'gc9a01': 4, 'st7796': 5}
             ctrl = ctrl_map.get(str(c.get('controller', 'st7735')).lower(), 0)
-            return emu.send('st7735 %d %d %d %d %d %d %d %d %d %d %d %d %d %d' % (
+            bl = c.get('bl', -1)
+            gram = str(c.get('gramInit', 'auto'))
+            grand = (1 if c.get('winFixed') else 0) if gram == 'auto' else (1 if gram == 'random' else 0)
+            return emu.send('st7735 %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d' % (
                 1 if c.get('enabled') else 0, int(c.get('bus', 0)),
                 int(c.get('dc', 5)), int(c.get('cs', 4)),
                 int(c.get('mosi', 13)), int(c.get('sck', 14)),
                 int(c.get('w', 160)), int(c.get('h', 128)), int(c.get('rot', 0)) & 3,
                 ctrl, int(c.get('xOff', 0)), int(c.get('yOff', 0)),
-                1 if c.get('bgr', True) else 0, 1 if c.get('inv', False) else 0))
+                1 if c.get('bgr', True) else 0, 1 if c.get('inv', False) else 0,
+                1 if c.get('winFixed') else 0, int(c.get('flip', 0)) & 3,
+                -1 if bl is None else int(bl), 1 if c.get('blLow') else 0,
+                int(c.get('gramW', 0)), int(c.get('gramH', 0)),
+                grand, int(c.get('gramSeed', 0x7F7135))))
         elif cmd == 'ssd1306':
             sctrl_map = {'ssd1306': 0, 'sh1106': 1, 'ssd1309': 2}
             sctrl = sctrl_map.get(str(c.get('controller', 'ssd1306')).lower(), 0)

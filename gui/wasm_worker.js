@@ -413,7 +413,9 @@ async function handleCmd(c) {
         `st7735 ${c.enabled ? 1 : 0} ${c.bus | 0} ${c.dc | 0} ${c.cs | 0} ` +
         `${c.mosi == null ? 13 : (c.mosi | 0)} ${c.sck == null ? 14 : (c.sck | 0)} ` +
         `${c.w | 0} ${c.h | 0} ${c.rot | 0} ` +
-        `${ctrlIdx} ${c.xOff | 0} ${c.yOff | 0} ${c.bgr ? 1 : 0} ${c.inv ? 1 : 0}`
+        `${ctrlIdx} ${c.xOff | 0} ${c.yOff | 0} ${c.bgr ? 1 : 0} ${c.inv ? 1 : 0} ` +
+        `${c.winFixed ? 1 : 0} ${(c.flip | 0) & 3} ${c.bl == null ? -1 : (c.bl | 0)} ${c.blLow ? 1 : 0} ${c.gramW | 0} ${c.gramH | 0} ` +
+        `${(c.gramInit || 'auto') === 'auto' ? (c.winFixed ? 1 : 0) : (c.gramInit === 'random' ? 1 : 0)} ${c.gramSeed == null ? 0x7F7135 : (c.gramSeed >>> 0)}`
       );
       break;
     }

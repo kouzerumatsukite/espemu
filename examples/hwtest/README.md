@@ -54,5 +54,9 @@ Notes
 History, verified findings and open items: `docs/HARDWARE-VALIDATION.md`.
 
 `decode16.py CAPTURE.sr` decodes a hwtest16 sigrok capture (D0 = GPIO5, D1 = GPIO4, D2 = flash CS, D6 = flash SCLK): the two register words and the
-flash CS-low width per miss for each phase. `emu2sr.py emu.csv emu.sr` turns an `esp8266emu --icache-spi --gpio-pins 4-6,11 --gpio-csv` run into the same
-format, so the emulator and the chip go through the same decoder.
+flash CS-low width per miss for each phase. `emu2sr.py emu.csv emu.sr [pin:ch,...]` turns an `esp8266emu --gpio-csv` run into the same
+format (default `5:0,4:1,11:2,6:6`), so the emulator and the chip go through the same decoder.
+
+`decode11.py CAPTURE.sr` decodes a hwtest11 sigrok capture (D0 = GPIO5, D1 = GPIO4, D2 = GPIO15 BCK, D3 = GPIO2 WS, D4 = GPIO3 DATA), verifying BCK/WS
+rates, BCK-falling edge alignment, startup pipeline (64 zero rises cold, `L:0000 H:0000` before word 0), all 16 words, and underrun repeat. Use
+`emu2sr.py emu.csv emu.sr 5:0,4:1,15:2,2:3,3:4` for emulator CSV output.
