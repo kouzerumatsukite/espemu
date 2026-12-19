@@ -763,9 +763,10 @@ def sigrok_capture(cli_path, driver, rate, samples, trigger=''):
     return proc.stdout
 
 
-def make_handler(hub, emu, port, workdir):
+def make_handler(hub, emu, port, workdir, allow_hosts=()):
     page = os.path.join(HERE, 'index.html')
-    allowed_hosts = {'127.0.0.1:%d' % port, 'localhost:%d' % port}
+    allowed_hosts = {'127.0.0.1:%d' % port, 'localhost:%d' % port, '[::1]:%d' % port}
+    allowed_hosts.update('%s:%d' % (host, port) for host in allow_hosts)
     allowed_origins = {'http://' + h for h in allowed_hosts}
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -1301,6 +1302,31 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    def __init__(self, server_address, RequestHandlerClass):
+        self.address_family = socket.AF_INET6 if ':' in server_address[0] else socket.AF_INET
+        super().__init__(server_address, RequestHandlerClass)
+
+
+def gui_host(text):
+    """Validate a hostname/IP allowed by the GUI Host and Origin checks."""
+    if text.startswith('[') and text.endswith(']'):
+        try:
+            ipaddress.IPv6Address(text[1:-1])
+        except ValueError:
+            raise argparse.ArgumentTypeError('expected a hostname, IPv4 address, or bracketed IPv6 address')
+        return text.lower()
+    if ':' in text:
+        raise argparse.ArgumentTypeError('IPv6 addresses must be bracketed')
+    try:
+        ipaddress.IPv4Address(text)
+    except ValueError:
+        labels = text.rstrip('.').split('.')
+        if not (0 < len(text.rstrip('.')) <= 253 and
+                all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label)
+                    for label in labels)):
+            raise argparse.ArgumentTypeError('expected a hostname, IPv4 address, or bracketed IPv6 address')
+    return text.lower()
+
 
 def check_net_options(ap, a):
     """Refuse at launch what the network runner would refuse each time it starts."""
@@ -1349,6 +1375,9 @@ def main():
     global DEFAULT_PROFILE
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--port', type=int, default=8266)
+    ap.add_argument('--listen', default='127.0.0.1', help='interface address to bind (default: loopback only)')
+    ap.add_argument('--allow-host', type=gui_host, action='append', default=[],
+                    metavar='HOST', help='allow this hostname/IP in browser Host and Origin headers (repeatable)')
     ap.add_argument('--bin', help='boot this image at start')
     ap.add_argument('--elf', help='its ELF (setup()/loop() counting)')
     ap.add_argument('--profile-file', help='optional JSON GPIO labels and display panel')
@@ -1407,7 +1436,7 @@ def main():
     os.makedirs(a.workdir, exist_ok=True)
     hub = Hub()
     emu = Emulator(hub, a.workdir, exe, a.speed, netcfg, offline, a.lax_non32)
-    httpd = Server(('127.0.0.1', a.port), make_handler(hub, emu, a.port, a.workdir))
+    httpd = Server((a.listen, a.port), make_handler(hub, emu, a.port, a.workdir, a.allow_host))
 
     def bye(*_):
         emu.stop()
@@ -1428,7 +1457,10 @@ def main():
         fsize = flash_size_from_header(body[3])
         emu.start({'sha': sha, 'name': os.path.basename(a.bin), 'size': len(body), 'flash_size': fsize,
                    'profile': DEFAULT_PROFILE, 'elf': elf})
-    print('ESP8266 emulator GUI: http://127.0.0.1:%d/  (loopback only; Ctrl+C to stop)' % a.port, flush=True)
+    display_host = '[%s]' % a.listen if ':' in a.listen else a.listen
+    print('ESP8266 emulator GUI: http://%s:%d/  (Ctrl+C to stop)' % (display_host, a.port), flush=True)
+    if a.listen not in ('127.0.0.1', '::1', 'localhost'):
+        print('WARNING: non-loopback access exposes the emulator GUI; use only on trusted networks.', flush=True)
     if netcfg and netcfg['profile']:
         print('virtual network: images bound by %s run on %s%s' % (
             netcfg['profile'], netcfg['exe'], ''.join('; http://127.0.0.1:%d/ -> guest port %d' % f for f in netcfg['forwards'])),

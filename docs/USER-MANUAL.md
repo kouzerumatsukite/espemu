@@ -331,6 +331,8 @@ virtual network: on for a .bin dropped with its .elf (Arduino core 3.1.2/lwIP2);
 | `--elf FILE` | none | Matching ELF for `setup()`/`loop()` tracking and the virtual network |
 | `--profile-file FILE` | none | Load a [GPIO profile](#8-gpio-profiles) and make it the default view |
 | `--port N` | `8266` | Port on 127.0.0.1 |
+| `--listen ADDRESS` | `127.0.0.1` | Interface address to bind; use `0.0.0.0` for LAN/container access |
+| `--allow-host HOST` | loopback names | Add an allowed browser hostname/IP (repeatable); required for non-loopback URLs |
 | `--speed X` | `1` | Initial speed: `1` real time, `0` as fast as possible. Networked images run at `1` or slower. |
 | `--workdir DIR` | `~/.cache/esp8266-emulator` | Where uploaded images and saved flash are kept |
 | `--offline` | off | Never use the virtual network |
@@ -339,6 +341,11 @@ virtual network: on for a .bin dropped with its .elf (Arduino core 3.1.2/lwIP2);
 | `--net-host NAME=IP` | none | Answer the guest's DNS query for NAME with IP instead. Up to 16. |
 | `--net-capture FILE` | none | Write the guest's Ethernet frames to a PCAP file. It starts over whenever the GUI starts a new emulator process (an upload or **Erase flash**). Captures can contain credentials. |
 | `--net-profile FILE` | none | Run only the images this [network profile](#virtual-network-experimental) binds on the network |
+
+Non-loopback access is opt-in and should only be used on trusted networks. For
+example, to allow access through a LAN address, start with
+`bash run-gui.sh --listen 0.0.0.0 --allow-host 192.168.1.20`; use the address
+that clients enter in their browser. The Host and Origin checks remain active.
 
 Ctrl+C stops the server. The emulated chip is shut down cleanly and its flash is
 saved.

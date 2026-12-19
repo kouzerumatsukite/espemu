@@ -79,12 +79,13 @@ class GuiTests(unittest.TestCase):
         self.emu.stop()
         self.tmp.cleanup()
 
-    def request(self, body=b'{}', path='/api/cmd', method='POST', headers=()):
-        H = server.make_handler(self.hub, self.emu, 8276, str(self.work))
+    def request(self, body=b'{}', path='/api/cmd', method='POST', headers=(), host='127.0.0.1:8276',
+                allow_hosts=()):
+        H = server.make_handler(self.hub, self.emu, 8276, str(self.work), allow_hosts)
         h = object.__new__(H)
         h.path = path
         h.headers = email.message.Message()
-        h.headers['Host'] = '127.0.0.1:8276'
+        h.headers['Host'] = host
         if not any(k.lower()=='content-length' for k, _ in headers):
             h.headers['Content-Length'] = str(len(body))
         for key, val in headers:
@@ -430,6 +431,16 @@ class GuiTests(unittest.TestCase):
                     status,_=self.request(method=method,path=path,headers=headers)
                     self.assertEqual(status,403)
 
+    def test_allowed_lan_host_requires_matching_origin(self):
+        status, _ = self.request(path='/api/state', method='GET', host='[::1]:8276')
+        self.assertEqual(status, 200)
+        status, _ = self.request(path='/api/state', method='GET', host='emu.lan:8276',
+                                 allow_hosts=('emu.lan',), headers=[('Origin', 'http://emu.lan:8276')])
+        self.assertEqual(status, 200)
+        status, _ = self.request(path='/api/state', method='GET', host='emu.lan:8276',
+                                 allow_hosts=('emu.lan',), headers=[('Origin', 'http://foreign.invalid')])
+        self.assertEqual(status, 403)
+
     def test_invalid_commands_return_json_error(self):
         for body in (b'[]', b'{"cmd":"pin"}', b'{"cmd":"pin","pin":{},"level":0}',
                      b'{"cmd":"speed","value":"bad"}'):
@@ -711,6 +722,12 @@ class GuiTests(unittest.TestCase):
     def test_network_option_values(self):
         self.assertEqual(server.net_forward('8080:80'), (8080, 80))
         self.assertEqual(server.net_host('Broker.example.test=10.0.2.2'), 'Broker.example.test=10.0.2.2')
+        self.assertEqual(server.gui_host('emu.lan'), 'emu.lan')
+        self.assertEqual(server.gui_host('192.168.1.20'), '192.168.1.20')
+        self.assertEqual(server.gui_host('[::1]'), '[::1]')
+        for text in ('', 'bad host', 'http://emu.lan', 'emu.lan:8276', '[bad]'):
+            with self.subTest(gui_host=text), self.assertRaises(server.argparse.ArgumentTypeError):
+                server.gui_host(text)
         for text in ('8080', '0:80', '8080:65536', '8080:80:1', 'a:80'):
             with self.subTest(forward=text), self.assertRaises(server.argparse.ArgumentTypeError):
                 server.net_forward(text)
