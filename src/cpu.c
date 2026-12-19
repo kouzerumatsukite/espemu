@@ -103,6 +103,7 @@ void cpu_reset(void)
     C.vecbase = ROM_BASE;
     C.pc = 0x40000080;
     E.irq_req = 0;
+    ic_prof_unwind_stack();
     wasm_jit_invalidate_all();
 }
 
@@ -229,6 +230,7 @@ static inline void dbg_prof_hit(uint32_t pc)
 {
     if (__builtin_expect(g_prof.active, 0)) {
         g_prof.total_hits++;
+        ic_prof_cpu_hit(pc);
         uint32_t key = pc & ~3u;
         uint32_t h = (key * 2654435761u) >> (32 - 15);
         for (uint32_t k = 0; k < 8; k++) {
@@ -962,7 +964,10 @@ int cpu_run(uint32_t stop_pc)
         uint32_t pc = C.pc;
         if (pc - ROM_BASE < ROM_SIZE) {
             if (pc == stop_pc) { E.fault_jmp = prev; return STOP_RET; }
+            uint32_t ra = C.a[0];
+            if (pc < 0x4000FC00u) dbg_prof_hit(pc);
             rom_hle(pc);
+            ic_prof_after_rom(pc, ra, C.pc, C.a[0]);
             E.cycles += 16;
             E.tick += cyc_to_ticks(16);
             continue;

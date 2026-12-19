@@ -350,13 +350,14 @@ static void emit_profilers(void)
     if (!cpu_on && !ic_on) return;
 
     fputs("{\"t\":\"prof\"", stdout);
-    printf(",\"cpu_on\":%s,\"ic_on\":%s,\"sym_cnt\":%d",
-           cpu_on ? "true" : "false", ic_on ? "true" : "false", emu_sym_count());
+    printf(",\"cpu_on\":%s,\"ic_on\":%s,\"sym_cnt\":%d,\"vt_us\":%llu,\"cycles\":%llu",
+           cpu_on ? "true" : "false", ic_on ? "true" : "false", emu_sym_count(),
+           (unsigned long long)now_us(), (unsigned long long)E.cycles);
 
     if (cpu_on) {
-        prof_entry_t top[12];
+        static prof_entry_t top[256];
         uint64_t total = 0;
-        int n = emu_prof_top(top, 12, &total);
+        int n = emu_prof_top(top, 256, &total);
         printf(",\"cpu\":{\"total\":%llu,\"rows\":[", (unsigned long long)total);
         for (int i = 0; i < n; i++) {
             char esc_nm[128];
@@ -369,9 +370,9 @@ static void emit_profilers(void)
     }
 
     if (ic_on) {
-        ic_prof_entry_t top[12];
+        static ic_prof_entry_t top[256];
         ic_prof_summary_t sum;
-        int n = ic_prof_top(top, 12, &sum);
+        int n = ic_prof_top(top, 256, &sum);
         printf(",\"ic\":{\"hits\":%llu,\"misses\":%llu,\"dmiss\":%llu,\"depth\":%d,\"gh\":[",
                (unsigned long long)sum.total_hits,
                (unsigned long long)sum.total_misses,
@@ -391,24 +392,49 @@ static void emit_profilers(void)
             char esc_nm[128];
             json_escape(esc_nm, sizeof esc_nm, top[i].name);
             if (i) fputc(',', stdout);
-            printf("{\"addr\":%u,\"name\":\"%s\",\"sh\":%llu,\"sm\":%llu,\"ih\":%llu,\"im\":%llu,\"hh\":[",
+            printf("{\"addr\":%u,\"name\":\"%s\",\"sh\":%llu,\"sm\":%llu,\"ih\":%llu,\"im\":%llu",
                    top[i].addr, esc_nm,
                    (unsigned long long)top[i].self_hits,
                    (unsigned long long)top[i].self_misses,
                    (unsigned long long)top[i].incl_hits,
                    (unsigned long long)top[i].incl_misses);
-            for (int b = 0; b < IC_PROF_HIST; b++) {
-                if (b) fputc(',', stdout);
-                printf("%u", top[i].hist_hits[b]);
+            if (i < 12) {
+                fputs(",\"hh\":[", stdout);
+                for (int b = 0; b < IC_PROF_HIST; b++) {
+                    if (b) fputc(',', stdout);
+                    printf("%u", top[i].hist_hits[b]);
+                }
+                fputs("],\"hm\":[", stdout);
+                for (int b = 0; b < IC_PROF_HIST; b++) {
+                    if (b) fputc(',', stdout);
+                    printf("%u", top[i].hist_misses[b]);
+                }
+                fputc(']', stdout);
             }
-            fputs("],\"hm\":[", stdout);
-            for (int b = 0; b < IC_PROF_HIST; b++) {
-                if (b) fputc(',', stdout);
-                printf("%u", top[i].hist_misses[b]);
-            }
-            fputs("]}", stdout);
+            fputc('}', stdout);
         }
         fputs("]}", stdout);
+    }
+
+    {
+        static ic_prof_tree_node_t tnodes[IC_PROF_TREE_MAX];
+        int nt = ic_prof_tree_snapshot(tnodes, 1024);
+        fputs(",\"tree\":[", stdout);
+        for (int i = 0; i < nt; i++) {
+            char esc_nm[128];
+            json_escape(esc_nm, sizeof esc_nm, tnodes[i].name);
+            if (i) fputc(',', stdout);
+            printf("[%u,%u,%u,\"%s\",%llu,%llu,%llu,%llu]",
+                   (unsigned)tnodes[i].id,
+                   (unsigned)tnodes[i].parent,
+                   tnodes[i].addr,
+                   esc_nm,
+                   (unsigned long long)tnodes[i].calls,
+                   (unsigned long long)tnodes[i].cpu_self,
+                   (unsigned long long)tnodes[i].ic_self_hits,
+                   (unsigned long long)tnodes[i].ic_self_misses);
+        }
+        fputc(']', stdout);
     }
     fputs("}\n", stdout);
 }
@@ -769,7 +795,7 @@ static void handle_command(char *line)
             } else if (!strcmp(sub, "icache")) {
                 ic_prof_set_active(atoi(arg) != 0);
             } else if (!strcmp(sub, "reset")) {
-                if (!strcmp(arg, "icache")) ic_prof_reset();
+                if (!strcmp(arg, "icache")) ic_prof_reset_icache();
                 else if (!strcmp(arg, "all")) { emu_prof_reset(); ic_prof_reset(); }
                 else emu_prof_reset();
             }
@@ -1502,6 +1528,14 @@ int emu_sym_count(void)
     return g_sym_cnt;
 }
 
+static int sym_mem_region(uint32_t a)
+{
+    if (a < 0x40000000u) return 0;
+    if (a < 0x40100000u) return 1;
+    if (a < 0x40200000u) return 2;
+    return 3;
+}
+
 const char *emu_sym_lookup(uint32_t addr, uint32_t *sym_addr_out)
 {
     if (addr - ROM_BASE < ROM_SIZE) {
@@ -1515,7 +1549,8 @@ const char *emu_sym_lookup(uint32_t addr, uint32_t *sym_addr_out)
         if (g_syms[mid].addr <= addr) { best = mid; lo = mid + 1; }
         else hi = mid - 1;
     }
-    if (best >= 0 && (addr - g_syms[best].addr) < 0x10000u) {
+    if (best >= 0 && (addr - g_syms[best].addr) < 0x10000u &&
+        sym_mem_region(addr) == sym_mem_region(g_syms[best].addr)) {
         if (sym_addr_out) *sym_addr_out = g_syms[best].addr;
         return g_syms[best].name;
     }
@@ -1604,13 +1639,18 @@ int emu_sym_load_map(const char *path, char *err, size_t err_cap)
     return g_sym_cnt;
 }
 
-void emu_prof_set_active(bool on) { g_prof.active = on; }
+void emu_prof_set_active(bool on)
+{
+    g_prof.active = on;
+    ic_prof_set_cpu_active(on);
+}
 bool emu_prof_is_active(void)     { return g_prof.active; }
 void emu_prof_reset(void)
 {
     bool was = g_prof.active;
     memset(&g_prof, 0, sizeof g_prof);
     g_prof.active = was;
+    ic_prof_reset_cpu();
 }
 
 static int prof_cmp_desc(const void *a, const void *b)
