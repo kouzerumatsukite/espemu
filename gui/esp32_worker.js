@@ -338,9 +338,11 @@ const st = {
     const logH = mv ? this.w : this.h;
     const ox = mv ? this.yOff : this.xOff;
     const oy = mv ? this.xOff : this.yOff;
-    const dx = this.px - ox;
-    const dy = this.py - oy;
+    let dx = this.px - ox;
+    let dy = this.py - oy;
     if (dx >= 0 && dx < logW && dy >= 0 && dy < logH) {
+      if (this.madctl & 0x40) dx = logW - 1 - dx;
+      if (this.madctl & 0x80) dy = logH - 1 - dy;
       this.fb[dy * logW + dx] = c565;
     }
     this.px++;
