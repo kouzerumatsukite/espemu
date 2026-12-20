@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-20 06:05 UTC by `tools/gen_code_map.py` (fingerprint `b9f4e362f8a8`). Read this first, then open only the target file or line range.
+Generated 2026-12-20 18:14 UTC by `tools/gen_code_map.py` (fingerprint `b17a7c73f2c5`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -32,14 +32,14 @@ Generated 2026-12-20 06:05 UTC by `tools/gen_code_map.py` (fingerprint `b9f4e362
 
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
-| `.github/workflows/wasm-pages.yml` | 72 | 1.9 | CI build & deploy to GitHub Pages (build/site + esp-emu). |
+| `.github/workflows/wasm-pages.yml` | 77 | 2.1 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
 | `Makefile` | 197 | 11.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 1891 | 85.5 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 1925 | 87.1 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6071 | 303.1 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/server.py` | 1478 | 66.9 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
@@ -149,4 +149,8 @@ Generated 2026-12-20 06:05 UTC by `tools/gen_code_map.py` (fingerprint `b9f4e362
 | `tests/test_tools.py` | 412 | 24.1 | Test / example / support file. |
 | `tests/test_vkz_csv.c` | 43 | 2.1 | Test / example / support file. |
 | `tests/tft_spi.c` | 350 | 14.0 | SPI TFT full-GRAM tests: rotations/offsets, follow vs fixed window, RAMWRC, 12-bit, scroll, modes, flip, backlight. |
+| `tests/tft_web.mjs` | 35 | 3.4 | Node check of the ESP32 web worker's TFT model against the same cases. |
+| `tests/vkz_web.mjs` | 46 | 2.9 | Test / example / support file. |
+| `tests/wasm_jit_test.mjs` | 246 | 10.9 | Test / example / support file. |
+| `tests/wasm_site_smoke.mjs` | 79 | 3.5 | Test / example / support file. |
 | `tests/watchdog.c` | 155 | 4.8 | Test / example / support file. |

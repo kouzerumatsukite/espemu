@@ -26,6 +26,30 @@ with watchdog cause 4. Run that final check separately with:
 python3 -I scripts/watchdog_check.py --out /tmp/watchdog-hang.json
 ```
 
+## WebAssembly CI and Pages
+
+The [WASM workflow](../.github/workflows/wasm-pages.yml) builds the ESP8266
+worker and the VKZ analyzer from source using Emscripten 3.1.74. It also
+downloads the pinned Espressif ESP32 release and virtual parts; these are
+upstream binaries, not compiled from this checkout. Pull requests and manual
+runs produce a downloadable site artifact without deploying it. Pushes to
+the publishing branch send that same tested directory to GitHub Pages.
+
+To reproduce the web checks after activating the SDK:
+
+```sh
+make -j2 wasm
+bash scripts/fetch_esp_emu.sh build/site/esp32
+node tests/wasm_site_smoke.mjs build/site
+node tests/vkz_web.mjs build/site
+node tests/wasm_jit_test.mjs
+node tests/tft_web.mjs
+```
+
+The smoke test opens the packaged worker, boots the bundled Minespclone
+example, verifies UART output, and validates every bundled WASM file.
+The ESP32 check validates the packaged binaries; it does not boot ESP32 firmware.
+
 ## Your own firmware fixtures
 
 Firmware-level regression is optional. You supply the flash images, matching
