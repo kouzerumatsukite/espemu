@@ -8,50 +8,51 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: espemu-wasm-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node for the WASM smoke tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Setup Emscripten SDK
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: latest
+          version: 3.1.74
           actions-cache-folder: emsdk-cache
 
-      - name: Build WebAssembly site
-        run: make wasm
+      - name: Build ESP8266 core and VKZ WebAssembly from source
+        run: make -j2 wasm
 
-      - name: Bundle Espressif esp-emu (ESP32 family WASM) under /esp32
-        run: |
-          chmod +x scripts/fetch_esp_emu.sh
-          ./scripts/fetch_esp_emu.sh build/site/esp32
+      - name: Bundle the pinned Espressif ESP32 release under /esp32
+        run: bash scripts/fetch_esp_emu.sh build/site/esp32
 
-      - name: Verify build output
+      - name: Smoke-test the staged WASM site
         run: |
-          ls -la build/site
-          test -f build/site/index.html
-          test -f build/site/wasm_worker.js
-          test -f build/site/esp32_worker.js
-          test -f build/site/esp8266emu.js
-          test -f build/site/esp8266emu.wasm
-          test -f build/site/esp32/index.html
-          test -f build/site/esp32/pkg/esp_emu_bg.wasm
+          node tests/wasm_site_smoke.mjs build/site
+          node tests/vkz_web.mjs build/site
+          node tests/wasm_jit_test.mjs
+          node tests/tft_web.mjs
 
       - name: Upload WASM site artifact
         uses: actions/upload-artifact@v4
         with:
           name: esp8266emu-wasm-site
           path: build/site
+          if-no-files-found: error
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
@@ -62,6 +63,10 @@ jobs:
   deploy:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

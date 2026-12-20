@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "MAP.md")
 
 INDEX_DIRS = ["src", "src/components", "gui", "scripts", "tests", "examples/tft_scroller"]
-INDEX_EXTS = {".c", ".h", ".js", ".py", ".sh", ".html", ".cpp"}
+INDEX_EXTS = {".c", ".h", ".js", ".mjs", ".py", ".sh", ".html", ".cpp"}
 EXTRA_FILES = ["Makefile", ".github/workflows/wasm-pages.yml"]
 
 PURPOSES = {
@@ -72,7 +72,7 @@ PURPOSES = {
     "gui/flasher.html": "Web Serial ROM-SLIP flasher (synced from Minespclone).",
     "scripts/fetch_esp_emu.sh": "Fetches esp-emu WASM runtime & virtual modules into build/site/esp32.",
     "Makefile": "Native (make, make gui, make network), check, and WASM (make wasm) build.",
-    ".github/workflows/wasm-pages.yml": "CI build & deploy to GitHub Pages (build/site + esp-emu).",
+    ".github/workflows/wasm-pages.yml": "CI builds, smoke-tests, and deploys build/site (including pinned esp-emu).",
 }
 
 WHERE_TO_LOOK = [
