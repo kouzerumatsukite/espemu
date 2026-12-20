@@ -304,6 +304,7 @@
         <a class="nav-link" href="/">&larr; Emulator</a>
         <a class="nav-link active" aria-current="page" href="/flasher.html">Flasher</a>
       </nav>
+      <button id="localBridgeToggle" type="button" class="nav-link" aria-pressed="false" title="Probe local build bridge at http://127.0.0.1:8266 (disabled by default on HTTPS to avoid mixed-content and local-network prompts)">Local Builder: Off</button>
       <span id="statusPill" class="pill">Disconnected</span>
     </div>
   </header>
@@ -1354,6 +1355,7 @@
 
 
   // ---- Optional Local Web Builder Bridge (tools/builder_server.py) ----
+  const localBridgeToggle = $('localBridgeToggle');
   const builderCard    = $('builderCard');
   const builderEnvPill = $('builderEnvPill');
   const buildTargetSel = $('buildTarget');
@@ -1625,12 +1627,14 @@
     } catch (e) { /* IndexedDB unavailable */ }
   })();
 
-  async function probeLocalBuilder() {
-    if (location.protocol === 'file:') return;
-    const candidates = [''];
-    if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
-      candidates.push('http://127.0.0.1:8266');
-    }
+  const isLocalHost = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+  if (isLocalHost && localBridgeToggle) localBridgeToggle.style.display = 'none';
+
+  async function probeLocalBuilder(allowHttp = false) {
+    if (location.protocol === 'file:') return false;
+    const candidates = [];
+    if (isLocalHost) candidates.push('');
+    if (allowHttp && !isLocalHost) candidates.push('http://127.0.0.1:8266');
     for (const base of candidates) {
       try {
         const r = await fetch(`${base}/api/env`, { cache: 'no-store' });
@@ -1653,10 +1657,40 @@
           }
         }
         updateBuilderUi();
+        if (localBridgeToggle && !isLocalHost) {
+          localBridgeToggle.textContent = 'Local Builder: On';
+          localBridgeToggle.classList.add('active');
+          localBridgeToggle.setAttribute('aria-pressed', 'true');
+        }
         log(`[BUILDER] Connected to local build bridge (${envData.os}${base ? ' via ' + base : ''}).`);
-        return;
+        return true;
       } catch (_) {}
     }
+    return false;
+  }
+
+  if (localBridgeToggle) {
+    localBridgeToggle.addEventListener('click', async () => {
+      if (envData) {
+        envData = null;
+        apiBase = '';
+        builderCard.style.display = 'none';
+        localBridgeToggle.textContent = 'Local Builder: Off';
+        localBridgeToggle.classList.remove('active');
+        localBridgeToggle.setAttribute('aria-pressed', 'false');
+        return;
+      }
+      localBridgeToggle.disabled = true;
+      localBridgeToggle.textContent = 'Local Builder: Checking...';
+      const ok = await probeLocalBuilder(true);
+      localBridgeToggle.disabled = false;
+      if (!ok) {
+        localBridgeToggle.textContent = 'Local Builder: Off';
+        localBridgeToggle.classList.remove('active');
+        localBridgeToggle.setAttribute('aria-pressed', 'false');
+        log('[BUILDER] Local bridge not found at http://127.0.0.1:8266.');
+      }
+    });
   }
 
   buildTargetSel.addEventListener('change', updateBuilderUi);
@@ -1697,7 +1731,7 @@
         setStatus('Toolchain ready', 'ok');
         setTermState('Ready', 'ok');
       }
-      await probeLocalBuilder();
+      await probeLocalBuilder(!!apiBase);
     } catch (e) {
       log(`[ERR] ${e.message}`);
       setStatus('Install error', 'err');
@@ -1818,7 +1852,7 @@
       }
       setStatus(st.exit_code === 0 ? 'HSPI Emulator ready' : 'Emulator build failed', st.exit_code === 0 ? 'ok' : 'err');
       setTermState(st.exit_code === 0 ? 'Ready' : 'Failed', st.exit_code === 0 ? 'ok' : 'err');
-      await probeLocalBuilder();
+      await probeLocalBuilder(!!apiBase);
     } catch (e) {
       log(`[ERR] ${e.message}`);
       setStatus('Emulator error', 'err');
@@ -1884,7 +1918,7 @@
 
   updateButtons();
   probePrebuiltManifest();
-  probeLocalBuilder();
+  probeLocalBuilder(false);
 })();
 </script>
 </body>
