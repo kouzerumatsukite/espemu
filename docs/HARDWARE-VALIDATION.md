@@ -32,7 +32,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 3 | HSPI (clock, 8/32/64 bit, CPOL/CPHA, duplex) | yes (no CS/MISO) | Bytes and clock exact; busy time and duplex clocks differ (section 4) |
 | 4, 9, 13 | Sigma-delta (targets, prescalers, matrix) | yes | Exact |
 | 5 | FRC1/FRC2 counting rates (/1, /16, /256) | yes (8 MS/s) | Matches within 0.5..1 us per step |
-| 6 | iCache on instruction fetch (IRAM vs flash cold/warm) | no | Low priority; 10/15 cover the cache |
+| 6 | iCache on instruction fetch (IRAM vs flash cold/warm) | yes (80 MHz, 8 MS/s) | Warm flash = IRAM (76.75 us); cold miss penalty 456.6 us real vs 486.4 us emu (store timing differs per item 4) |
 | 7, 8 | Clock sweep / stress sweep (52, 80, 115, 160, 173, 231, 320 MHz) | via 14 | See clock tree |
 | 10, 15 | iCache layout probes with flash CS as extra channel | yes | Layout and replacement verified, flash clock found |
 | 11 | I2S TX from the CPU FIFO (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | yes (80 MHz, 8 MS/s) | Done, I2S TX pins + pipeline/underrun modelled; decode with `decode11.py` |
@@ -49,7 +49,8 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
   software reset**: an image that resets while at 320 MHz hangs on the next boot, so every sweep image restores 80 MHz first.
 - **Sigma-delta**: target is unsigned (density = t/256); modulator clock = APB / (prescaler + 1).
 - **iCache**: 32 KB, 2 ways x 512 sets x 32 B lines. Replacement is FIFO/alternating, hits do not update it. `Cache_Read_Enable` flushes it. Reads beyond the
-  1 MB flash window hit without a flash access (not modelled).
+  1 MB flash window hit without a flash access (not modelled). `hwtest6` (80 MHz, 23 frames): 1024 straight-line GPIO4 stores take 76.75 us in IRAM and
+  76.75 us in warm flash (12.79 us in emulator, due to peripheral store latency); cold flash takes 533.38 us (456.63 us miss penalty vs 486.40 us in emulator).
 - **Flash refill**: with a header of 40m DIO the chip refills a 32 B line in 152 flash clocks at **APB/4** (7.58 us CS-low at APB 80 = 20 MHz, 11.7 us at APB 52).
   SCLK probing at 24 MS/s confirmed 20 MHz. A hit is 167..208 ns.
 - **Flash clock registers (hwtest16, 2026-12-19, 80 MHz image)**: after the ROM boot (header 40m DIO) SPI_CTRL = `0x00E8A313` and SPI_CLOCK = `0x00003043`
@@ -96,7 +97,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 
 ## 5. Open items (what is left)
 
-1. **Captures wanted from the user**: hwtest6 (low priority).
+1. **Captures wanted from the user**: none from the existing `hwtest` 0..17 set (all captured).
 2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15, UART TX lines (decoded bytes only), I2S RX pins (GPIO12/14/13). These block direct
    waveform comparison with captures.
 3. **HSPI timing differences (hwtest3)**: duplex transfers (USR_MOSI + USR_MISO + DOUTDIN) clock 32 times on the real chip (MOSI phase then MISO phase) but 16 in
