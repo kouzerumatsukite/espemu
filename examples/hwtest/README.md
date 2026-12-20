@@ -60,3 +60,6 @@ format (default `5:0,4:1,11:2,6:6`), so the emulator and the chip go through the
 `decode11.py CAPTURE.sr` decodes a hwtest11 sigrok capture (D0 = GPIO5, D1 = GPIO4, D2 = GPIO15 BCK, D3 = GPIO2 WS, D4 = GPIO3 DATA), verifying BCK/WS
 rates, BCK-falling edge alignment, startup pipeline (64 zero rises cold, `L:0000 H:0000` before word 0), all 16 words, and underrun repeat. Use
 `emu2sr.py emu.csv emu.sr 5:0,4:1,15:2,2:3,3:4` for emulator CSV output.
+
+`decode12.py [--strict] CAPTURE.sr` decodes a hwtest12 sigrok capture (same wiring), checking DMA completion vs timeout pulses, BCK/WS rates, alignment,
+words (`--strict` fails on any word mismatch), and underrun repeat.

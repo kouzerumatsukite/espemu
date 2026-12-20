@@ -36,7 +36,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 7, 8 | Clock sweep / stress sweep (52, 80, 115, 160, 173, 231, 320 MHz) | via 14 | See clock tree |
 | 10, 15 | iCache layout probes with flash CS as extra channel | yes | Layout and replacement verified, flash clock found |
 | 11 | I2S TX from the CPU FIFO (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | yes (80 MHz, 8 MS/s) | Done, I2S TX pins + pipeline/underrun modelled; decode with `decode11.py` |
-| 12 | I2S TX via SLC DMA (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | **no** | SLC DMA capture pending |
+| 12 | I2S TX via SLC DMA (GPIO15 BCK, GPIO2 WS, GPIO3 DATA) | yes (80 MHz, 8 MS/s) | Verified (`SLC_RX_DONE` immediate, no timeouts); decode with `decode12.py`; `w[4..5]` anomaly open (section 5) |
 | 14 | Sigma-delta at every clock step | yes | Exact; gave the APB per clock step |
 | 16 | Does SPI0_CLOCK (0x60000218) set the flash clock, or only SPI_CTRL? Prints the original SPI_CTRL/SPI_CLOCK words on GPIO4 | yes (80 MHz, 24 MS/s) | Done, emulator fixed; decode with `decode16.py` |
 | 17 | Timer interrupts polled via INTERRUPT: CCOMPARE0, FRC1 reload/one-shot, FRC2 alarm; phases 4..7 probe DPORT EDGE_INT_ENABLE bits | yes (v1..v4) | Done, emulator fixed |
@@ -70,6 +70,11 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
   (`0xA5A50F34`) repeats continuously until `TX_START` is cleared. Clearing `TX_START` freezes the BCK-domain serializer mid-word; pulsing `I2S_CONF = 0xF`
   while stopped clears the FIFO and 1-word holding latch (`0`) without resetting the stopped 32-bit shift register (64 zero `BCK` rises before word 0 on cold
   boot, `leftover 0..32 bits + 32 zero rises` on restarts).
+- **I2S TX via SLC DMA (hwtest12, 2026-12-20, 80 MHz image, 8 MS/s, 27 frames / 81 bursts)**: confirms `0x60000B00` SLC DMA register layout
+  (`SLC_CONF0` `0x00` reset + mode `1 << 12`, `SLC_INT_RAW` `0x04` bit 16 `SLC_RX_DONE`, `SLC_INT_CLR` `0x10`, `SLC_INT_ENA` `0x0C`, `SLC_RX_LINK` `0x24`
+  bit 29 start + 20-bit descriptor address, `I2S_FIFO_CONF` `0x20` bit 12 `DSCR_EN`) and the 3-word descriptor format (`[31] owner`, `[30] eof`,
+  `[23:12] datalen`, `[11:0] blocksize`, `buf`, `next`). All 81 bursts completed DMA immediately (`status = 1` pulse, `0` timeouts, `0.12..0.62 us` after
+  `BCK` start, matching the emulator), with exact BCK/WS clocks, falling-edge alignment, `L:0000 H:0000` pre-word, and `0xA5A50F34` underrun repeat.
 - **ROM boot log** (74880 baud on both GPIO1 and GPIO2): `ets Jan  8 2013,rst cause:2, boot mode:(3,7)`, then `load 0x40100000, len 608, room 16`,
   `tail 0`, `chksum 0xc1`, `load 0x3ffe8000, len 8, room 8`, `tail 0`, `chksum 0x90`, `csum 0x90`.
 
@@ -91,7 +96,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 
 ## 5. Open items (what is left)
 
-1. **Captures wanted from the user**: hwtest12 (I2S via SLC DMA), hwtest6.
+1. **Captures wanted from the user**: hwtest6 (low priority).
 2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15, UART TX lines (decoded bytes only), I2S RX pins (GPIO12/14/13). These block direct
    waveform comparison with captures.
 3. **HSPI timing differences (hwtest3)**: duplex transfers (USR_MOSI + USR_MISO + DOUTDIN) clock 32 times on the real chip (MOSI phase then MISO phase) but 16 in
@@ -101,12 +106,12 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
    +70..120 ns; peripheral stores with `memw` are faster on hardware than in the emulator. Not tuned.
 5. **UART**: with inverted TX the real UART0 idles low for ~6 ms until reconfiguration, the emulator differs slightly (hwtest2 leftover).
 6. **ROM boot log**: the emulator prints `rst cause:1, boot mode:(3,6)` and `room 16 / tail 8` for the 8-byte segment; real prints `rst cause:2, boot mode:(3,7)` and
-   `room 8 / tail 0`. A 3rd data point on `D7` in `hwtest11` showed `load 0x40100000, len 760, room 16, tail 8, chksum 0x44` and
-   `load 0x3ffe8000, len 84, room 0, tail 4, chksum 0x8f`. Rule guess: `room = min(len,16)`, `tail = 0` for len < 16 (needs checking for `len = 84 -> room 0`). The user said to note it only. Code: `src/rom.c` ~905..926.
+   `room 8 / tail 0`. Additional data points on `D7`: `hwtest11` (`len 760 -> room 16, tail 8`, `len 84 -> room 0, tail 4`) and `hwtest12` (`len 952 -> room 16, tail 8`,
+   `len 84 -> room 0, tail 4`). Rule guess: `room = min(len,16)`, `tail = 0` for len < 16 (needs checking for `len = 84 -> room 0`). The user said to note it only. Code: `src/rom.c` ~905..926.
 7. **INTERRUPT bit 2** is pending on the real chip in the hwtest17 timeout dumps (and bit 6 stays from CCOMPARE0); the emulator shows only bit 6. Source unknown, no
    effect on the timers.
 8. **Unverified inferences**: PLL register pairs (0xC8, 0x11) and (0xC8, 0xA1) (231 and 346 MHz bases), the 346 MHz and 189 MHz steps (not in the table),
-   SLC DMA hardware behaviour (`hwtest12`), I2S `RIGHT_FIRST`/`MSB_RIGHT`/`TRANS_MSB_SHIFT` bits (inferred from `pvvx/esp8266web` `include/hw/i2s_reg.h`), I2S RX pins,
+   I2S `RIGHT_FIRST`/`MSB_RIGHT`/`TRANS_MSB_SHIFT` bits (inferred from `pvvx/esp8266web` `include/hw/i2s_reg.h`), I2S RX pins, SLC TX link (peripheral -> memory),
    reads past the 1 MB flash window, whether SDK images reprogram the flash divider (the APB/4 default might slow them).
 9. **Minespclone**: the bundled V64ae image boots strict and identically at either reset clock. Minespclone PR 53 (flash frequency change) is a reason to
    re-run the flash-clock tests with other `FLASH_MHZ` builds; the user mentioned it but asked for nothing.
@@ -114,6 +119,8 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
     (it was `esp-emu-gui`); API writes need the new name.
 11. **SPI0 CTRL vs CLOCK**: hwtest16 shows that the last write decides, but not whether a SPI_CTRL write rewrites the SPI_CLOCK word (a read-back
     after the CTRL write would tell). The reset SPI_CTRL bits 22 and 13 were only seen with a DIO header.
+12. **hwtest12 anomalies (2026-12-20)**: in all 81 bursts across all 27 frames (all 3 BCK speeds), `w[4]` transmitted as `0x5A5A0400` (expected `0x5A5A0434`) and
+    `w[5]` as `0xA5A50530` (expected `0xA5A50534`), while all other 14 words were exact; and Frame 0 Variant 1 had `lead = 34` instead of `64`. Cause unknown.
 
 ## 6. Gotchas for the next person
 

@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-19 22:26 UTC by `tools/gen_code_map.py` (fingerprint `fde60a95845b`). Read this first, then open only the target file or line range.
+Generated 2026-12-20 06:05 UTC by `tools/gen_code_map.py` (fingerprint `b9f4e362f8a8`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -33,15 +33,15 @@ Generated 2026-12-19 22:26 UTC by `tools/gen_code_map.py` (fingerprint `fde60a95
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 72 | 1.9 | CI build & deploy to GitHub Pages (build/site + esp-emu). |
-| `Makefile` | 192 | 11.1 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 197 | 11.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
 | `gui/flasher.html` | 1891 | 85.5 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
-| `gui/index.html` | 5504 | 277.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
-| `gui/server.py` | 1439 | 64.7 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
+| `gui/index.html` | 6071 | 303.1 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
+| `gui/server.py` | 1478 | 66.9 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
 | `gui/wasm_worker.js` | 521 | 16.4 | Web worker for native ESP8266 WASM build. |
@@ -115,13 +115,13 @@ Generated 2026-12-19 22:26 UTC by `tools/gen_code_map.py` (fingerprint `fde60a95
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 2827 | 119.6 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 2878 | 123.1 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
 | `src/net_profile.h` | 18 | 0.6 | Network profile API. |
 | `src/rom.c` | 994 | 41.4 | ROM HLE routines (Cache_Read_*, _UserExceptionVector, Flash/UART helpers). |
-| `src/soc.c` | 379 | 13.8 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
+| `src/soc.c` | 380 | 13.9 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
 | `src/soc_internal.h` | 15 | 0.8 | Internal SoC backing arrays/helpers shared with components. |
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
@@ -139,7 +139,7 @@ Generated 2026-12-19 22:26 UTC by `tools/gen_code_map.py` (fingerprint `fde60a95
 | `tests/spiflash.c` | 170 | 7.7 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 59 | 2.9 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
-| `tests/test_gui.py` | 913 | 46.8 | Test / example / support file. |
+| `tests/test_gui.py` | 1031 | 53.5 | Test / example / support file. |
 | `tests/test_icache_spi.c` | 208 | 8.1 | Test / example / support file. |
 | `tests/test_network_profile.py` | 189 | 8.6 | Test / example / support file. |
 | `tests/test_network_services.py` | 172 | 9.6 | Test / example / support file. |
