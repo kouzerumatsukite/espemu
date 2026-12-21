@@ -1595,7 +1595,7 @@ function renderBoot() {
 const HUES = ['#5aa8ff', '#39d98a', '#ffb547', '#b18cff', '#4fd1e0', '#ff7ab6', '#ff8c42', '#b5e853', '#f7d96b', '#7fd8b0', '#d49cff'];
 const WAVE_PINS = [...Array(17).keys()].filter(p => !FLASH_PINS.includes(p));   // the flash bus never toggles
 const SIG_KEY = 'esp8266-signals-v1';
-const W = { edges: [], last: [], show: new Set(), auto: 0, win: 1e6, boots: [], hover: null, mode: 'live', manual: false, names: {}, colors: {} };
+const W = { edges: Array.from({ length: 17 }, () => []), last: Array(17).fill(null), show: new Set(), auto: 0, win: 1e6, boots: [], hover: null, mode: 'live', manual: false, names: {}, colors: {} };
 try {
   const s = JSON.parse(localStorage.getItem(SIG_KEY) || 'null');
   if (s) {
