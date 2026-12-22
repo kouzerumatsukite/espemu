@@ -39,6 +39,11 @@ measurements.
 Reference: [Infineon AN99121, NOR flash endurance and data retention](https://www.infineon.com/assets/row/public/documents/10/42/infineon-an99121-practical-guide-to-endurance-and-data-retention-applicationnotes-en.pdf)
 and [Infineon NOR flash FAQ](https://community.infineon.com/t5/Knowledge-Base-Articles/NOR-Flash-FAQs/ta-p/255345).
 
+The first [HWTEST18 physical timing run](HWTEST18_FLASH_TIMING.md) now
+provides real ROM-call latency distributions for one NodeMCU flash device.
+Its bimodal erase times and FF/non-FF program difference are not evidence of
+wear by themselves; keep aging and fresh-device timing calibration separate.
+
 ## 3. Model per physical sector
 
 For common ESP8266 SPI NOR geometry, use 4 KiB physical erase sectors. Derive
