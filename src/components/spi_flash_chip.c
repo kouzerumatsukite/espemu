@@ -26,6 +26,7 @@ static void erase(flash_chip_t *c, uint32_t addr, uint32_t size)
     addr &= ~(size - 1);
     if (protected_range(c, addr, size)) return;
     spi_flash_erase(addr, size);
+    spi_flash_cut_check();
 }
 
 void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, int addr_lanes, int dummy,
@@ -85,9 +86,10 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         if (!c->wel) return;
         c->wel = false;
         // The page buffer is 256 bytes: a program running past the page end wraps to its start.
-        for (uint32_t i = 0; i < nmosi; i++) {
-            uint32_t a = (addr & ~0xFFu) | ((addr + i) & 0xFFu);
-            if (!protected_range(c, a, 1)) spi_flash_write(a, &mosi[i], 1);
+        // Protection is sector/block-aligned on the supported flash sizes.
+        if (!protected_range(c, addr & ~0xFFu, 256u)) {
+            spi_flash_write_page(addr, mosi, nmosi);
+            spi_flash_cut_check();
         }
         return;
     }
@@ -97,7 +99,10 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
     case 0xC7: case 0x60:
         if (!c->wel) return;
         c->wel = false;
-        if (((c->sr1 >> 2) & 7) == 0) spi_flash_erase(0, E.flash_size);
+        if (((c->sr1 >> 2) & 7) == 0) {
+            spi_flash_erase(0, E.flash_size);
+            spi_flash_cut_check();
+        }
         return;
     default: return;
     }

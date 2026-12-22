@@ -533,10 +533,12 @@ FN(r_spi_write) {
     if (!buf) { RET(1); return; }
     hle_read(A3, buf, n);
     uint32_t status = spi_flash_write(A2, buf, n);
-    free(buf); RET(status);
+    free(buf);
+    spi_flash_cut_check();  // never abandon a host allocation across reset
+    RET(status);
 }
-FN(r_spi_erase_sector) { if (A2 > UINT32_MAX / 0x1000u) { RET(1); return; } RET(spi_flash_erase(A2 * 0x1000u, 0x1000)); }
-FN(r_spi_erase_block)  { if (A2 > UINT32_MAX / 0x10000u) { RET(1); return; } RET(spi_flash_erase(A2 * 0x10000u, 0x10000)); }
+FN(r_spi_erase_sector) { if (A2 > UINT32_MAX / 0x1000u) { RET(1); return; } uint32_t status = spi_flash_erase(A2 * 0x1000u, 0x1000); spi_flash_cut_check(); RET(status); }
+FN(r_spi_erase_block)  { if (A2 > UINT32_MAX / 0x10000u) { RET(1); return; } uint32_t status = spi_flash_erase(A2 * 0x10000u, 0x10000); spi_flash_cut_check(); RET(status); }
 FN(r_spi_read_status)  { hle_wr32(0x60000200, 1u << 27); hle_wr32(A3, hle_rd32(0x60000210)); RET(0); }
 FN(r_spi_write_enable) { hle_wr32(0x60000200, 1u << 30); RET(0); }
 FN(r_spi_write_status) { hle_wr32(0x60000228, A3); hle_wr32(0x60000200, 1u << 26); RET(0); }

@@ -9,6 +9,13 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
   of the early commits in UTC+8; they are converted here.
 - Newest first within each section. PRs are in `kouzerumatsukite/esp-emu-gui`.
 
+## Unreleased
+
+- 2026-12-22 20:38 WITA (UTC+08:00), 12:38 UTC — CutieDot: one-shot flash
+  program/erase interruption in the ESP8266 emulator, CLI/HTTP/WASM controls,
+  cold reset with retained partial data, exact stop-before-recovery image,
+  and guest-firmware recovery tests. No ESP32 or electrical timing changes.
+
 ## Summary
 
 | # | Change | Merged (UTC) |

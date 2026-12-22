@@ -14,11 +14,11 @@ enum { CMD = 0, ADDR = 4, CTRL = 8, RDST = 0x10, USER = 0x1C, USER1 = 0x20, USER
 
 static void reset(uint8_t mode, bool strict)
 {
+    free(E.flash);
     memset(&E, 0, sizeof E);
     E.tpc = 2; E.tpc_fp = 2u<<16; E.cpu_khz = E.apb_khz = 80000; E.cpu_mhz = 80;
     E.slice_end = E.ccomp_tick = UINT64_MAX;
     E.flash_size = 0x100000;
-    free(E.flash);
     E.flash = malloc(E.flash_size);
     memset(E.flash, 0xFF, E.flash_size);
     E.flash[0] = 0xE9; E.flash[2] = mode; E.flash[3] = 0x00;
@@ -41,6 +41,71 @@ static void usr(uint8_t op, int has_addr, uint32_t addr, int dummy, int nmiso, u
     W(USER, user); W(USER1, user1); W(USER2, (7u << 28) | op);
     W(CMD, BIT(18));
     CHECK(R(CMD) == 0);
+}
+
+static void test_power_cut(void)
+{
+    const uint8_t data[] = { 0x11, 0x22, 0x33, 0x44 };
+    // Direct ROM calls and hardware page program use the same one-shot counter.
+    rom_init();
+    for (volatile uint32_t prefix = 0; prefix <= 5; ++prefix) {
+        reset(2, false);
+        E.flash_cut_remaining = 2;
+        E.flash_cut_bytes = prefix;
+        uint8_t b;
+        CHECK(spi_flash_read(0, &b, 1) == 0 && E.flash_cut_remaining == 2);
+        CHECK(spi_flash_write(UINT32_MAX, data, 4) != 0 && E.flash_cut_remaining == 2);
+        CHECK(spi_flash_write(0x4000, data, 0) == 0 && E.flash_cut_remaining == 2);
+        CHECK(spi_flash_write(0x4000, data, 4) == 0 && E.flash_cut_remaining == 1);
+        CHECK(!E.flash_cut_fired);
+        mem_st32(DRAM_BASE + 0x100, 0x44332211);
+        mem_st32(RTCMEM_BASE, 0x12345678);
+        mem_st32(0x60000730, 0xabcdef);
+        C.a[2] = 0x4004; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 4;
+        int code = setjmp(E.reset_jmp);
+        if (!code) {
+            rom_hle(0x40004a4c); // SPIWrite: frees its host buffer before unwinding
+            CHECK(false);
+        } else CHECK(code == RJ_FLASH_CUT);
+        CHECK(E.flash_cut_fired && E.flash_cut_remaining == 0);
+        CHECK(E.flash_cut_size == 4 && E.flash_cut_done == (prefix > 4 ? 4 : prefix));
+        for (uint32_t i = 0; i < 4; ++i) {
+            CHECK(E.flash[0x4000 + i] == data[i]);
+            CHECK(E.flash[0x4004 + i] == (i < prefix ? data[i] : 0xff));
+        }
+        CHECK(E.flash[0x4008] == 0xff);
+        E.flash_cut_fired = false;
+        soc_power_on();
+        CHECK(mem_ld32(DRAM_BASE + 0x100) == 0);
+        CHECK(mem_ld32(RTCMEM_BASE) == 0 && mem_ld32(0x60000730) == 0);
+        // Once consumed no second reset happens, and flash remains unchanged.
+        CHECK(spi_flash_write(0x4010, data, 4) == 0 && !E.flash_cut_fired);
+    }
+    // Erase is a single mutation with a partial prefix; neighboring sectors intact.
+    reset(2, false);
+    memset(E.flash + 0x5000, 0, 0x1001);
+    E.flash_cut_remaining = 1; E.flash_cut_bytes = 123;
+    C.a[2] = 5;
+    if (!setjmp(E.reset_jmp)) { rom_hle(0x40004a00); CHECK(false); }
+    CHECK(E.flash_cut_erase && E.flash_cut_done == 123 && E.flash_cut_addr == 0x5000);
+    for (uint32_t i = 0; i < 0x1001; ++i) CHECK(E.flash[0x5000 + i] == (i < 123 ? 0xff : 0));
+    // MMIO page program: WREN is required, and a wrapped request counts once.
+    reset(2, false);
+    E.flash_cut_remaining = 1; E.flash_cut_bytes = 3;
+    W(W0, 0x44332211u); W(ADDR, 0x60fe | (4u << 24)); W(CMD, BIT(25));
+    CHECK(E.flash_cut_remaining == 1 && E.flash[0x60fe] == 0xff);
+    W(CMD, BIT(30));
+    if (!setjmp(E.reset_jmp)) { W(CMD, BIT(25)); CHECK(false); }
+    CHECK(E.flash_cut_done == 3 && E.flash_cut_size == 4 && !E.flash_cut_erase);
+    CHECK(E.flash[0x60fe] == 0x11 && E.flash[0x60ff] == 0x22 &&
+          E.flash[0x6000] == 0x33 && E.flash[0x6001] == 0xff && E.flash[0x6100] == 0xff);
+    // A protected erase must not consume the countdown.
+    reset(2, false);
+    E.flash_cut_remaining = 1; E.flash_cut_bytes = 0;
+    W(CMD, BIT(30)); W(WRST, 0x1C); W(CMD, BIT(26));
+    W(ADDR, 0x2000); W(CMD, BIT(30)); W(CMD, BIT(24));
+    CHECK(E.flash_cut_remaining == 1 && E.flash[0x2001] == 1);
+    E.flash_cut_remaining = 0;
 }
 
 int main(void)
@@ -164,6 +229,9 @@ int main(void)
     icache_sync();
     CHECK(IC.miss_ticks == (8 + 24 + 8 + 128) * 2);
 
+    test_power_cut();
+    free(E.flash);
+    E.flash = NULL;
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
     puts("spiflash: ok");
     return 0;

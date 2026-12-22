@@ -77,3 +77,38 @@ for (let i = 0; i < 160 && !messages.some(m => m.ev?.t === 'console'); ++i) {
 assert(messages.some(m => m.ev?.t === 'console'), 'Bundled firmware produced no UART output');
 assert(!messages.some(m => m.ev?.t === 'halt'), 'ESP8266 worker halted during its smoke boot');
 console.log(`PASS: packaged ESP8266 worker booted the Minespclone example; ${wasmFiles.length} WASM binaries validated`);
+
+// Boot a compiler-free CALL0 guest; arm before its first timeslice. Reads do
+// not count, and the next boot must see the retained two-byte program prefix.
+const cutHex = readFileSync(new URL('./powercut_fixture.hex', import.meta.url), 'utf8')
+  .split(/\r?\n/).filter(line => !line.startsWith('#')).join('');
+const cutGuest = new Uint8Array(0x8000).fill(0xff);
+cutGuest.set(Buffer.from(cutHex, 'hex'));
+cutGuest.fill(0, 0x7000, 0x8000);
+const start = messages.length;
+await send({ type: 'boot', name: 'powercut.bin', bytes: cutGuest });
+await send({ type: 'cmd', cmd: { cmd: 'powercut', mode: 'arm', operations: 1, bytes: 2 } });
+assert(messages.slice(start).some(m => m.ev?.t === 'powercut' && m.ev?.state === 'armed'));
+for (let i = 0; i < 16 && !messages.slice(start).some(m =>
+     m.ev?.t === 'stages' && m.ev.list.some(s => s.boot === 2 && s.s === 'app')); ++i) {
+  const task = timers.entries().next();
+  if (task.done) break;
+  const [id, callback] = task.value;
+  timers.delete(id);
+  clock += 16;
+  callback();
+}
+const cutEvents = messages.slice(start).filter(m => m.ev?.t === 'powercut' && m.ev?.state === 'cut');
+assert.equal(cutEvents.length, 1, 'Expected exactly one flash interruption');
+assert.equal(cutEvents[0].ev.address, 0x6000);
+assert.equal(cutEvents[0].ev.done, 2);
+assert(messages.slice(start).some(m => m.ev?.t === 'stages' &&
+  m.ev.list.some(s => s.s === 'rom' && s.boot === 2 && s.reason === 1)), 'Expected cold reboot');
+assert(!messages.slice(start).some(m => m.ev?.t === 'halt'), 'Fault injection halted WASM');
+const retained = new Uint8Array((await send({ type: 'get_flash' })).bytes);
+assert.equal(Buffer.from(retained.slice(0x6000, 0x6004)).toString('hex'), '1122ffff');
+assert(retained.slice(0x7000, 0x8000).every(b => b === 0), 'Later erase should not run');
+await send({ type: 'cmd', cmd: { cmd: 'powercut', mode: 'arm', operations: 3, bytes: 'after' } });
+await send({ type: 'cmd', cmd: { cmd: 'powercut', mode: 'off' } });
+assert(messages.slice(start).some(m => m.ev?.t === 'powercut' && m.ev?.state === 'off'));
+console.log('PASS: packaged ESP8266 worker retained torn NOR data after an injected cold reset');
