@@ -1,0 +1,25 @@
+[BIN] Loaded hwtest18-patterns-160mhz-40m.bin (2560 B) at 0x0
+[SERIAL] Port opened at 115200 baud.
+[ROM] Sync attempt 1/6 (resetting into bootloader)...
+[ROM] Synced: ESP8266 (MAC 68:c6:3a:b3:b0:d4)
+[STUB] Uploading flasher stub...
+[STUB] Stub running.
+[ROM] Switching to 460800 baud for flashing...
+[ROM] Now at 460800 baud.
+[FLASH] Compressed hwtest18-patterns-160mhz-40m.bin: 2560 B -> 1999 B (78%) @ 0x0
+[DONE] Flashed 2.5 KiB in 0.1s. Rebooting board...
+--- Serial Monitor ON (115200) ---
+rll r$ n l b|    rb b nnlnnbbp $blrlp n lbn nll b  nn'l l` nnl l`nr   n  `` nnnl   nn'$`p n r bn n  b  nn'l l` nn$`nr   nll`r  nl,H H]QMQ18 OTA FLASH LATENCY
+JEDEC=0x0016405E CPU_MHz=160
+Pattern mode: FF,FE,AA,00 interleaved, rotated per sector
+Range 0x100000..0x1FFFFF WILL BE ERASED AND OVERWRITTEN.
+Arm: momentarily connect GPIO12 to GND then release. No automatic repeat.
+START in 500 ms
+ERASE count=256 min_cycles=4185077 mean_cycles=6811248 max_cycles=9917089
+PROGRAM count=4096 min_cycles=52448 mean_cycles=84634 max_cycles=98934
+PROGRAM_FF count=1024 min_cycles=52448 mean_cycles=52477 max_cycles=52511
+PROGRAM_FE count=1024 min_cycles=95038 mean_cycles=95097 max_cycles=95802
+PROGRAM_AA count=1024 min_cycles=95044 mean_cycles=95289 max_cycles=96998
+PROGRAM_00 count=1024 min_cycles=95052 mean_cycles=95675 max_cycles=98934
+READ_VERIFY count=4096 min_cycles=12513 mean_cycles=12513 max_cycles=12514
+PASS: verified every byte in 1 MiB; test pattern retained.
