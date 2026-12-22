@@ -1,5 +1,8 @@
 # HWTEST18: 1 MiB OTA flash timing target (bare metal, ESP8266)
 
+For a follow-up that balances pattern assignments across the same pages and
+sectors, see [HWTEST19 program controls](PROGRAM_CONTROLS.md).
+
 Created by CutieDot for Kouzy, 2026-12-22 21:20 WITA (UTC+08:00).
 This measures **actual blocking Boot ROM SPI calls on the board**, not
 emulator wall time. The generated image contains only IRAM code and DRAM
