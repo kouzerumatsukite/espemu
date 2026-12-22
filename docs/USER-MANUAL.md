@@ -710,6 +710,40 @@ a profiler hotspot.
 | Hardware watchdog | 4, watchdog | Kept | Cleared | Kept | Kept |
 | Deep sleep timer wake | 2, external (GPIO16 pulses RST) | Kept | Cleared | Released while asleep | Kept |
 
+### Measured ROM flash latency (ESP8266)
+
+The native `esp8266emu` CLI defaults to instant flash operations. To explore
+the two sector-erase populations in Kouzy's [HWTEST18 physical report](https://github.com/kouzerumatsukite/espemu/pull/65), choose either
+`--flash-latency hwtest18-28` or `--flash-latency hwtest18-59`.
+`--flash-latency off` explicitly selects the default. These are scenarios for
+one measured board, not a model of all flash devices or their wear.
+
+Only successful blocking ROM HLE calls are modeled: a 4 KiB sector erase is
+28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs; an
+aligned 256-byte write from word-aligned RAM is 328.11 µs for an all-FF
+buffer, 594.49 µs for all-FE, 595.69 µs for all-AA, or 598.10 µs for all-00.
+Mixed buffers, other sizes, block erases, direct SPI0 commands and iCache
+refills keep their existing timings. No data-dependent timing is inferred
+for unmeasured patterns or prior erase contents. No GUI or WASM selector is
+provided for these native CLI scenarios.
+
+Values cover the whole ROM call rather than a separate chip busy period.
+The added wait subtracts any virtual time already spent inside the HLE call
+and the normal ROM return charge; the SPI0 command path receives no second
+delay. Peripheral and watchdog events run while the guest CPU waits, and
+interrupts become pending for dispatch after the call. Reset or watchdog
+during a wait aborts the pending flash mutation. The separate `--power-cut`
+byte-prefix injector still applies its selected prefix at the mutation
+boundary; it does not model analog progress through the wait. The profile
+survives guest resets and is lost when the emulator process exits.
+
+The same fixed durations are used at other emulated clock settings; the
+calibration is from the reported 160 MHz CPU measurements and is not a
+clock-dependent flash model. These deterministic means exclude timing
+distributions, temperature, flash wear, physical WIP, and unsupported transfer
+shapes. Hardware measurements and end-to-end LittleFS timing are separate from
+this approximation.
+
 ### Deterministic power-cut tests (ESP8266)
 
 Use disposable copies of your flash saves: this intentionally corrupts a program

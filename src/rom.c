@@ -516,19 +516,68 @@ static void r_user_vector(void)
     else xtos_unhandled();
 }
 
+// HWTEST18 measures whole ROM calls, not chip WIP. Only charge the remaining
+// calibrated duration, including the 16 CPU cycles cpu_run adds on ROM return.
+// Run peripherals and host service at their scheduled boundaries while the
+// guest CPU is blocked. A reset can unwind here, before a mutation is applied.
+static void flash_rom_wait(uint64_t start, uint64_t target_ns)
+{
+    if (!E.flash_latency || !target_ns) return;
+    uint64_t total = (target_ns * 4u + 24u) / 25u; // 160 ticks/us
+    uint64_t return_ticks = cyc_to_ticks(16);
+    uint64_t deadline = start + (total > return_ticks ? total - return_ticks : 0);
+    while (E.tick < deadline) {
+        soc_schedule();
+        if (E.next_event <= E.tick) { soc_events(); continue; }
+        uint64_t next = E.next_event < deadline ? E.next_event : deadline;
+        uint64_t delta = next - E.tick;
+        E.tick = next;
+        E.cycles += ticks_to_cyc(delta);
+        if (E.tick >= E.next_event) soc_events();
+    }
+}
+
+static uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t addr, uint32_t n)
+{
+    if (!E.flash_latency || n != 256 || (addr & 255u)) return 0;
+    uint8_t value = buf[0];
+    if (value != 0xff && value != 0xfe && value != 0xaa && value != 0x00) return 0;
+    for (uint32_t i = 1; i < n; ++i) if (buf[i] != value) return 0;
+    switch (value) {
+    case 0xff: return 328110;
+    case 0xfe: return 594490;
+    case 0xaa: return 595690;
+    default: return 598100;
+    }
+}
+
 // flash
 FN(r_spi_read) {
     uint32_t n = A4;
     if (A2 > E.flash_size || n > E.flash_size - A2) { RET(1); return; }
+    uint64_t start = E.tick;
+    bool measured = n == 256 && !(A2 & 255u) && !(A3 & 3u);
     uint8_t *buf = malloc(n ? n : 1);
     if (!buf) { RET(1); return; }
     uint32_t status = spi_flash_read(A2, buf, n);
-    if (!status) hle_write(A3, buf, n);
-    free(buf); RET(status);
+    if (!status && n) hle_write(A3, buf, n);
+    free(buf);
+    if (!status && measured) flash_rom_wait(start, 78320);
+    RET(status);
 }
 FN(r_spi_write) {
     uint32_t n = A4;
     if (A2 > E.flash_size || n > E.flash_size - A2) { RET(1); return; }
+    if (E.flash_latency && n == 256 && !(A2 & 255u) && !(A3 & 3u)) {
+        uint8_t page[256];
+        uint64_t start = E.tick;
+        hle_read(A3, page, sizeof page);
+        uint64_t ns = flash_rom_write_ns(page, A2, n);
+        flash_rom_wait(start, ns);
+        uint32_t status = spi_flash_write(A2, page, n);
+        spi_flash_cut_check();
+        RET(status); return;
+    }
     uint8_t *buf = malloc(n ? n : 1);
     if (!buf) { RET(1); return; }
     hle_read(A3, buf, n);
@@ -537,7 +586,11 @@ FN(r_spi_write) {
     spi_flash_cut_check();  // never abandon a host allocation across reset
     RET(status);
 }
-FN(r_spi_erase_sector) { if (A2 > UINT32_MAX / 0x1000u) { RET(1); return; } uint32_t status = spi_flash_erase(A2 * 0x1000u, 0x1000); spi_flash_cut_check(); RET(status); }
+FN(r_spi_erase_sector) {
+    if (A2 > UINT32_MAX / 0x1000u || A2 * 0x1000u > E.flash_size || 0x1000u > E.flash_size - A2 * 0x1000u) { RET(1); return; }
+    flash_rom_wait(E.tick, E.flash_latency == 1 ? 28000000u : 59000000u);
+    uint32_t status = spi_flash_erase(A2 * 0x1000u, 0x1000); spi_flash_cut_check(); RET(status);
+}
 FN(r_spi_erase_block)  { if (A2 > UINT32_MAX / 0x10000u) { RET(1); return; } uint32_t status = spi_flash_erase(A2 * 0x10000u, 0x10000); spi_flash_cut_check(); RET(status); }
 FN(r_spi_read_status)  { hle_wr32(0x60000200, 1u << 27); hle_wr32(A3, hle_rd32(0x60000210)); RET(0); }
 FN(r_spi_write_enable) { hle_wr32(0x60000200, 1u << 30); RET(0); }

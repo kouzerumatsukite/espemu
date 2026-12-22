@@ -2289,6 +2289,7 @@ static void usage_exit(int code)
         "  --chip NAME            esp8266, esp12e, esp12f, esp8285, esp8285h16\n"
         "  --flash-size BYTES     set physical capacity (fixed for ESP8285 profiles)\n"
         "  --flash-id HEX         set the 24-bit JEDEC flash ID\n"
+        "  --flash-latency NAME   off (default), hwtest18-28 or hwtest18-59 ROM-call timing\n"
         "  --reset-clock N        CPU/APB clock before the guest programs the PLL: 52 (default, the chip's real reset clock) or 80 (for images that rely on the SDK having already set 80 MHz)\n"
         "  --flash-mhz N          flash clock 20, 26, 40 or 80 MHz instead of the image header's (a real NodeMCU read a 40m DIO image as ~20 MHz: 7.6 us per cache line)\n"
         "  --flash-qe MODE        ignore (default) or strict: with strict, quad reads/programs fail (bus reads 0xFF)\n"
@@ -2432,6 +2433,13 @@ int main(int argc, char **argv)
             if (!forced_id || forced_id > 0xffffffu) {
                 fprintf(stderr, "flash ID must be a nonzero 24-bit value\n"); return 2;
             }
+            i++;
+        }
+        else if (!strcmp(a, "--flash-latency") && v) {
+            if (!strcmp(v, "off")) E.flash_latency = 0;
+            else if (!strcmp(v, "hwtest18-28")) E.flash_latency = 1;
+            else if (!strcmp(v, "hwtest18-59")) E.flash_latency = 2;
+            else { fprintf(stderr, "--flash-latency takes off, hwtest18-28 or hwtest18-59\n"); return 2; }
             i++;
         }
         else if (!strcmp(a, "--reset-clock") && v) {

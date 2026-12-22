@@ -134,11 +134,13 @@ class PowerCutTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_cut(self, cut, stop=True, source=None):
+    def run_cut(self, cut, stop=True, source=None, latency=None):
         out = self.work / 'cut.flash'
         out.unlink(missing_ok=True)
         args = [str(EXE), '--flash', str(source or self.image),
-                '--flash-out', str(out), '--speed', '0', '--max-seconds', '0.02', '--no-stdin']
+                '--flash-out', str(out), '--speed', '0', '--max-seconds', '0.1' if latency else '0.02', '--no-stdin']
+        if latency:
+            args += ['--flash-latency', latency]
         if cut is not None:
             args += ['--power-cut', cut]
             if stop:
@@ -175,6 +177,16 @@ class PowerCutTests(unittest.TestCase):
         recovered = self.work / 'recovery.bin'; recovered.write_bytes(image)
         cuts, boots, changed = self.run_cut(None, source=recovered)
         self.assertEqual((cuts, boots, changed), ([], [1], None)) # no further flash write
+
+    def test_measured_profile_preserves_power_cut_prefix(self):
+        for latency in ('hwtest18-28', 'hwtest18-59'):
+            with self.subTest(latency=latency):
+                cuts, boots, image = self.run_cut('2:123', latency=latency)
+                self.assertEqual(boots, [1])
+                self.assertEqual(len(cuts), 1)
+                self.assertEqual((cuts[0]['operation'], cuts[0]['address'], cuts[0]['done']),
+                                 ('erase', 0x7000, 123))
+                self.assertEqual(image[0x7000:0x8000], b'\xff' * 123 + bytes(4096-123))
 
     def test_automatic_power_cycle_is_one_shot(self):
         cuts, boots, image = self.run_cut('1:2', stop=False)
