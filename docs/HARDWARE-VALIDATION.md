@@ -40,6 +40,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 14 | Sigma-delta at every clock step | yes | Exact; gave the APB per clock step |
 | 16 | Does SPI0_CLOCK (0x60000218) set the flash clock, or only SPI_CTRL? Prints the original SPI_CTRL/SPI_CLOCK words on GPIO4 | yes (80 MHz, 24 MS/s) | Done, emulator fixed; decode with `decode16.py` |
 | 17 | Timer interrupts polled via INTERRUPT: CCOMPARE0, FRC1 reload/one-shot, FRC2 alarm; phases 4..7 probe DPORT EDGE_INT_ENABLE bits | yes (v1..v4) | Done, emulator fixed |
+| 18 | 1 MiB OTA flash erase, four program bit-density patterns, 256 B readback | yes (160 MHz, 6 MS/s) | PASS: all 8,448 operation pulses and UART agree; [physical timing report](HWTEST18_FLASH_TIMING.md). Timing model not yet implemented. |
 
 ## 3. Verified facts (measured on the real chip)
 

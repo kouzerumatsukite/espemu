@@ -128,6 +128,12 @@ range was previously blank or programmed. We will use the trace to
 estimate an opt-in ESPemu timing profile, not claim any particular
 vendor's timing without the real hardware result.
 
+## First physical results
+
+The [2026-12-23 NodeMCU hardware report](../../docs/HWTEST18_FLASH_TIMING.md)
+contains exact UART counts, decoded LA pulse timings, the two erase-latency
+populations, and preliminary emulator calibration guidance.
+
 ## Emulator safety/functional tests
 
 ```sh
