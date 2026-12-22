@@ -12,9 +12,28 @@ uint32_t spi_flash_read(uint32_t addr, void *dst, uint32_t n)
     return 0;
 }
 
+// Count successful non-empty mutation requests, not reads or rejected commands.
+// The prefix is a reproducible fault model, not an analog model of flash cells.
+static uint32_t flash_cut_prefix(uint32_t addr, uint32_t n, bool erase)
+{
+    if (!n || !E.flash_cut_remaining || --E.flash_cut_remaining) return n;
+    E.flash_cut_addr = addr;
+    E.flash_cut_size = n;
+    E.flash_cut_done = E.flash_cut_bytes < n ? E.flash_cut_bytes : n;
+    E.flash_cut_erase = erase;
+    E.flash_cut_fired = true;
+    return E.flash_cut_done;
+}
+
+void spi_flash_cut_check(void)
+{
+    if (E.flash_cut_fired) longjmp(E.reset_jmp, RJ_FLASH_CUT);
+}
+
 uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n)
 {
     if (addr > E.flash_size || n > E.flash_size - addr) return 1;
+    n = flash_cut_prefix(addr, n, false);
     const uint8_t *s = src;
     for (uint32_t i = 0; i < n; i++)
         E.flash[addr + i] &= s[i];   // NOR: program clears bits only
@@ -22,9 +41,24 @@ uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n)
     return 0;
 }
 
+uint32_t spi_flash_write_page(uint32_t addr, const void *src, uint32_t n)
+{
+    // The SPI chip's 256-byte buffer wraps at the page boundary. Treat the
+    // transfer as ONE program operation, including wrapped bytes.
+    uint32_t page = addr & ~0xFFu;
+    if (page > E.flash_size || 256u > E.flash_size - page) return 1;
+    n = flash_cut_prefix(addr, n, false);
+    const uint8_t *s = src;
+    for (uint32_t i = 0; i < n; i++)
+        E.flash[page | ((addr + i) & 0xFFu)] &= s[i];
+    E.flash_dirty = true;
+    return 0;
+}
+
 uint32_t spi_flash_erase(uint32_t addr, uint32_t n)
 {
     if (addr > E.flash_size || n > E.flash_size - addr) return 1;
+    n = flash_cut_prefix(addr, n, true);
     memset(E.flash + addr, 0xFF, n);
     E.flash_dirty = true;
     return 0;

@@ -333,6 +333,8 @@ virtual network: on for a .bin dropped with its .elf (Arduino core 3.1.2/lwIP2);
 | `--port N` | `8266` | Port on 127.0.0.1 |
 | `--listen ADDRESS` | `127.0.0.1` | Interface address to bind; use `0.0.0.0` for LAN/container access |
 | `--allow-host HOST` | loopback names | Add an allowed browser hostname/IP (repeatable); required for non-loopback URLs |
+| `--power-cut N:BYTES` | off | One-shot program/erase cut after a byte prefix, or use `N:after` for the whole operation |
+| `--power-cut-stop` | off | Stop before recovery; requires `--flash-out`. |
 | `--speed X` | `1` | Initial speed: `1` real time, `0` as fast as possible. Networked images run at `1` or slower. |
 | `--workdir DIR` | `~/.cache/esp8266-emulator` | Where uploaded images and saved flash are kept |
 | `--offline` | off | Never use the virtual network |
@@ -703,9 +705,54 @@ a profiler hotspot.
 | --- | --- | --- | --- | --- | --- |
 | Reset button or `reset` command | 2, external | Kept | Cleared | Kept | Kept |
 | Power cycle button or `power` command | 1, power on | Cleared | Cleared | Released | Kept |
+| Armed power-cut test (one-shot) | 1, power on | Cleared | Cleared | Released | Keeps the selected partially applied flash operation |
 | Erase flash button | 1, power on | Cleared | Cleared | Released | Rewritten from the image |
 | Hardware watchdog | 4, watchdog | Kept | Cleared | Kept | Kept |
 | Deep sleep timer wake | 2, external (GPIO16 pulses RST) | Kept | Cleared | Released while asleep | Kept |
+
+### Deterministic power-cut tests (ESP8266)
+
+Use disposable copies of your flash saves: this intentionally corrupts a program
+or erase operation. In the web Board card (local server or ESP8266 WASM),
+expand **Power-cut test**, enter a positive operation number and the number of
+bytes to apply, then click **Arm cut**. **Cancel** disarms it. For example, 1 and
+128 interrupts the next accepted program/erase after its first 128 bytes.
+0 cuts before any byte changes; `after` applies the entire operation and cuts
+before the guest receives its return value. The cut event reports the operation,
+address, size, and number of bytes applied. RAM and RTC are discarded; the
+emulator cold-boots with precisely the remaining flash state.
+
+From CLI or a timed scenario, `powercut 2 128` arms the second operation,
+`powercut off` disarms, and `powercut status` reports the remaining count.
+The initial boot can also be armed using a CLI option:
+
+```sh
+# Cold-boot automatically after the cut:
+build/esp8266emu --flash disposable.bin --power-cut 2:128 --flash-out recovery.flash --speed 0 --max-seconds 10 --no-stdin
+# Alternatively stop at the cut, preserving the exact image before recovery runs:
+build/esp8266emu --flash disposable.bin --power-cut 2:128 --power-cut-stop --flash-out cut.flash --speed 0 --max-seconds 10 --no-stdin
+build/esp8266emu --flash cut.flash --flash-out recovered.flash --speed 0 --max-seconds 10 --no-stdin
+```
+
+The second form exits with status 2 if it never reaches the cut or cannot save
+the cut image. Inspect the JSON `powercut` event to confirm which operation
+was interrupted. The flash image is saved before reboot when `--flash-out`
+is provided; the normal periodic saves then resume. Browser downloads capture
+the live/recovered flash, not a separate frozen pre-recovery image.
+
+The countdown counts nonempty, accepted mutating requests: each ROM SPIWrite,
+SPIEraseSector/Block, SPI page-program or erase command, and the emulator
+`flashw` command's erase/program operations. Reads, WREN/status commands and
+rejected/protected operations do not count. A wrapped page program counts once.
+A ROM multi-page write is one HLE request. Programming only clears bits; erase
+sets the chosen prefix to 0xFF. The remainder is unchanged. A cut consumes the
+arm exactly once, even if recovery itself writes flash. New firmware loads
+discard any previous arm.
+
+This is a deterministic byte-prefix fault model, not a simulation of analog
+brownout, individual unstable cells, actual erase time, or an ESP32 feature.
+It is useful for replaying software recovery and LittleFS failures without
+firmware instrumentation. Physical power-cut tests still matter.
 
 Deep sleep (`ESP.deepSleep()`, `system_deep_sleep()`) powers the chip down: RAM,
 peripherals and pins are lost, while RTC memory, the RTC registers and the RTC

@@ -110,7 +110,7 @@ function handleEmuLine(line) {
     stages.push(e);
     if (stages.length > 40) stages = stages.slice(-40);
     emit({ t: 'stages', list: stages.slice() });
-  } else if (t === 'stat' || t === 'disp' || t === 'buzz' || t === 'la' || t === 'extgpio' || t === 'prof' || t === 'dbg' || t === 'halt') {
+  } else if (t === 'stat' || t === 'disp' || t === 'buzz' || t === 'la' || t === 'extgpio' || t === 'prof' || t === 'dbg' || t === 'halt' || t === 'powercut') {
     if (t === 'dbg') dbgPaused = !!e.paused;
     emit(e);
   } else if (t === 'log') {
@@ -329,6 +329,15 @@ async function handleCmd(c) {
       sendCCommand('power');
       if (!running && lastImage) startLoop();
       break;
+    case 'powercut': {
+      if (c.mode === 'off' || c.mode === 'status') sendCCommand('powercut ' + c.mode);
+      else if (c.mode === 'arm' && Number.isInteger(c.operations) && c.operations >= 1 &&
+               c.operations <= 0xFFFFFFFF && (c.bytes === 'after' ||
+               (Number.isInteger(c.bytes) && c.bytes >= 0 && c.bytes <= 0xFFFFFFFF))) {
+        sendCCommand(`powercut ${c.operations} ${c.bytes}`);
+      } else throw new Error('Invalid power-cut operation count or byte limit');
+      break;
+    }
     case 'speed': {
       const v = Number(c.value);
       curSpeed = Number.isFinite(v) && v >= 0 ? Math.min(4, v) : 1.0;

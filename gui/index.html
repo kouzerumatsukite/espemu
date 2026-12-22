@@ -568,6 +568,17 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         <button id="btnErase" class="small" title="rewrite flash from the original image (fresh chip: config gone) and power up">Erase flash</button>
         <button id="btnSaveFlash" class="small" disabled title="save the emulated flash, with everything the firmware stored, as a .flash file to drop again later with the .bin">Download flash</button>
       </span></h2>
+      <details id="powerCutControls" style="margin:8px 12px">
+        <summary title="One-shot flash interruption followed by a cold boot">Power-cut test <span id="powerCutState" aria-live="polite">· off</span></summary>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0">
+          <label>Flash operation <input id="cutOperations" type="number" min="1" max="4294967295" step="1" value="1" style="width:6em"></label>
+          <label title="0 = before operation; 128 = first 128 bytes; after = fully applied">
+            Bytes applied <input id="cutBytes" type="text" inputmode="text" value="128" style="width:6em"></label>
+          <button id="btnArmCut" class="small" disabled>Arm cut</button>
+          <button id="btnCancelCut" class="small" disabled>Cancel</button>
+        </div>
+        <small>Use a disposable flash image. The selected program/erase applies only the requested prefix, then the ESP8266 cold-boots. Type “after” for a complete operation.</small>
+      </details>
       <div class="board">
         <div class="empty" id="empty">
           <b>Drop firmware.bin + firmware.elf/.map/.zip here</b>
@@ -2114,6 +2125,25 @@ function sendRx() { const v = $('rx').value; if (!v) return; cmd({ cmd: 'rx', te
 // ---------------------------------------------------------------- controls
 $('btnReset').onclick = () => cmd({ cmd: 'reset' });
 $('btnPower').onclick = () => cmd({ cmd: 'power' });
+async function setPowerCut(mode) {
+  if (!S.image || ACTIVE_CHIP !== 'esp8266') return;
+  const request = { cmd: 'powercut', mode };
+  if (mode === 'arm') {
+    const operations = $('cutOperations').value.trim(), bytes = $('cutBytes').value.trim().toLowerCase();
+    if (!/^\d+$/.test(operations) || Number(operations) < 1 || Number(operations) > 0xFFFFFFFF ||
+        (bytes !== 'after' && (!/^\d+$/.test(bytes) || Number(bytes) > 0xFFFFFFFF))) {
+      toast('Enter a positive operation number and 0–4294967295 bytes or after.');
+      return;
+    }
+    request.operations = Number(operations); request.bytes = bytes === 'after' ? bytes : Number(bytes);
+  }
+  try {
+    const res = await api('/api/cmd', request);
+    if (!res?.ok) toast('Power-cut command was not accepted.');
+  } catch (e) { toast(e.message); }
+}
+$('btnArmCut').onclick = () => setPowerCut('arm');
+$('btnCancelCut').onclick = () => setPowerCut('off');
 $('btnErase').onclick = () => { if (confirm('Rewrite the emulated flash from the original image? Saved config (Wi-Fi, keys) in the emulated flash is lost.')) cmd({ cmd: 'erase' }); };
 $('btnSaveFlash').onclick = async () => {    // fetched, not a plain link: an error becomes a toast, not a saved error page
   if (!S.image) return;
@@ -2155,6 +2185,7 @@ function onEvent(e) {
       S.image = e; $('imgname').textContent = e.name;
       $('imginfo').textContent = ` ${(e.size / 1024).toFixed(0)} KB · ${e.sha.slice(0, 8)} · flash ${e.flash_size / 1048576} MB${e.has_elf ? ' · +elf' : ''}${e.flash_persisted ? ' · saved flash' : ''}`;
       $('empty').style.display = 'none'; $('chipbox').classList.remove('nofw'); $('btnSaveFlash').disabled = false;
+      $('btnArmCut').disabled = ACTIVE_CHIP !== 'esp8266'; $('btnCancelCut').disabled = ACTIVE_CHIP !== 'esp8266';
       $('chipflash').textContent = `ESP8266EX · ${e.flash_size / 1048576} MB flash`;
       $('spdmax').classList.toggle('blocked', !!e.net);      // the network runner needs a positive speed
       $('spdmax').title = e.net ? 'Max is off while the virtual network runs: live networking needs a positive speed.' : 'as fast as the host can';
@@ -2164,6 +2195,7 @@ function onEvent(e) {
     case 'clear':      // a (re)started emulator process: everything below belongs to the previous one
       con.innerHTML = ''; lineEl = null; S.counts = Array(17).fill(0); S.halt = null; S.stages = []; S.hist = []; S.driven = {};
       lastDbgEvt = null; lastProfEvt = null;
+      $('powerCutState').textContent = '· off'; $('btnArmCut').disabled = true; $('btnCancelCut').disabled = true;
       S.speedSync = true;   // the server may have changed the speed for the new process (max -> 1x on the virtual network)
       S.spark = { ratio: [], mips: [] }; resetWave(); renderChip(); renderBoot(); setTimeout(syncAllModulesToEmu, 80); break;
     case 'backlog': e.lines.forEach(consoleEv); break;
@@ -2201,6 +2233,12 @@ function onEvent(e) {
     case 'la': onLaEvent(e); break;
     case 'prof': onProfEvent(e); break;
     case 'dbg': onDbgEvent(e); break;
+    case 'powercut':
+      $('powerCutState').textContent = e.state === 'cut'
+        ? `· cut: ${e.operation} 0x${e.address.toString(16)} (${e.done}/${e.size} B)`
+        : e.state === 'armed' ? `· armed for operation ${e.remaining}` : '· off';
+      if (e.state === 'cut') toast('Flash interrupted; cold reboot.');
+      break;
     case 'log': emuLine(e.m); break;
     case 'stopped': $('stagepill').textContent = 'stopped'; stopAllBuzzAudio(); break;
   }
@@ -5991,6 +6029,9 @@ function renderEsp32Parts(parts) {
 async function switchChipArch(arch) {
   ACTIVE_CHIP = arch || 'esp8266';
   const isEsp32 = ACTIVE_CHIP !== 'esp8266';
+  $('powerCutControls').style.display = isEsp32 ? 'none' : '';
+  $('btnArmCut').disabled = true; $('btnCancelCut').disabled = true;
+  $('powerCutState').textContent = '· off';
   if ($('secEsp32Mods')) $('secEsp32Mods').style.display = isEsp32 ? '' : 'none';
   if (wasmWorker) { try { wasmWorker.terminate(); } catch (_) {} wasmWorker = null; }
   wasmPending.clear();

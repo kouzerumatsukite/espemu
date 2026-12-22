@@ -75,6 +75,8 @@ static int pcf8574_sda = 4, pcf8574_scl = 5, pcf8574_addr = 0x20;
 static bool gui_enable = false;
 static int gui_scale = 4, gui_fps = 30, gui_mode = GUI_MODE_AUTO;
 static bool firmware_loaded = false;
+static bool power_cut_triggered = false;
+static bool power_cut_stop = false;  // headless: preserve the cut image and exit instead of rebooting
 static bool emu_paused = false;
 static char firmware_name[256] = "";
 static uint32_t g_forced_flash_size = 0, g_forced_flash_id = 0;
@@ -573,11 +575,16 @@ static void save_flash(void)
     char tmp[4096];
     snprintf(tmp, sizeof tmp, "%s.tmp", flash_out);
     FILE *f = fopen(tmp, "wb");
-    if (!f) return;
-    fwrite(E.flash, 1, E.flash_size, f);
-    fclose(f);
-    rename(tmp, flash_out);
-    E.flash_dirty = false;
+    if (!f) { ev_log("flash-out: cannot open temporary image"); return; }
+    bool ok = fwrite(E.flash, 1, E.flash_size, f) == E.flash_size;
+    if (fclose(f) != 0) ok = false;
+#ifdef _WIN32
+    if (ok) ok = MoveFileExA(tmp, flash_out, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    if (ok) ok = rename(tmp, flash_out) == 0;
+#endif
+    if (ok) E.flash_dirty = false;
+    else { remove(tmp); ev_log("flash-out: cannot persist image"); }
 }
 
 static void json_write_b64(const uint8_t *src, size_t n)
@@ -714,6 +721,48 @@ static void emit_la_snapshot(void)
 static void write_report(const char *why);
 static void handle_command(char *line);
 
+// Use the same strict decimal syntax for CLI, script and interactive commands.
+static bool cut_number(const char *s, uint32_t *value)
+{
+    if (!*s) return false;
+    uint32_t n = 0;
+    for (; *s; ++s) {
+        if (*s < '0' || *s > '9' || n > (UINT32_MAX - (uint32_t)(*s - '0')) / 10u) return false;
+        n = n * 10u + (uint32_t)(*s - '0');
+    }
+    *value = n;
+    return true;
+}
+
+static bool arm_power_cut(const char *operations, const char *bytes)
+{
+    uint32_t count, limit = UINT32_MAX;
+    if (!cut_number(operations, &count) || !count ||
+        (strcmp(bytes, "after") && !cut_number(bytes, &limit))) return false;
+    E.flash_cut_remaining = count;
+    E.flash_cut_bytes = limit;
+    E.flash_cut_fired = false;
+    return true;
+}
+
+static void emit_power_cut_status(void)
+{
+    ev_printf("{\"t\":\"powercut\",\"state\":\"%s\",\"remaining\":%u,\"bytes\":%u}",
+              E.flash_cut_remaining ? "armed" : "off", E.flash_cut_remaining, E.flash_cut_bytes);
+}
+
+static void report_power_cut(void)
+{
+    power_cut_triggered = true;
+    E.flash_cut_fired = false;  // consume before reboot (one-shot even if boot writes flash)
+    ev_printf("{\"t\":\"powercut\",\"state\":\"cut\",\"operation\":\"%s\",\"address\":%u,\"size\":%u,\"done\":%u}",
+              E.flash_cut_erase ? "erase" : "program", E.flash_cut_addr, E.flash_cut_size, E.flash_cut_done);
+    ev_log("power cut: %s at 0x%06x, %u/%u bytes applied", E.flash_cut_erase ? "erase" : "program",
+           E.flash_cut_addr, E.flash_cut_done, E.flash_cut_size);
+    save_flash();  // force the normal flash-out snapshot BEFORE executing any recovery code
+    fflush(stdout);
+}
+
 static void handle_command(char *line)
 {
     char cmd[32] = { 0 };
@@ -754,6 +803,17 @@ static void handle_command(char *line)
         longjmp(E.reset_jmp, RJ_EXT);
     } else if (!strcmp(cmd, "power")) {
         longjmp(E.reset_jmp, RJ_POWER);
+    } else if (!strcmp(cmd, "powercut")) {
+        char operations[32] = {0}, bytes[32] = {0}, extra[2];
+        int fields = sscanf(line, "%*s %31s %31s %1s", operations, bytes, extra);
+        if (fields == 1 && !strcmp(operations, "off")) {
+            E.flash_cut_remaining = 0;
+            emit_power_cut_status();
+        } else if (fields == 1 && !strcmp(operations, "status")) {
+            emit_power_cut_status();
+        } else if (fields == 2 && arm_power_cut(operations, bytes)) {
+            emit_power_cut_status();
+        } else ev_log("usage: powercut N BYTES|after; powercut off; powercut status");
     } else if (!strcmp(cmd, "quit")) {
         longjmp(E.reset_jmp, RJ_QUIT);
     } else if (!strcmp(cmd, "trace")) {
@@ -768,7 +828,9 @@ static void handle_command(char *line)
             size_t n = fread(buf, 1, sizeof buf, f);
             fclose(f);
             spi_flash_erase((uint32_t)addr & ~0xFFFu, (uint32_t)((n + (addr & 0xFFF) + 0xFFF) & ~0xFFFu));
+            spi_flash_cut_check();
             spi_flash_write((uint32_t)addr, buf, (uint32_t)n);
+            spi_flash_cut_check();
             ev_log("flashw: %lu bytes at 0x%06lx", (unsigned long)n, addr);
         }
     } else if (!strcmp(cmd, "rtcw")) {
@@ -1771,6 +1833,7 @@ bool emu_load_firmware(const char *path, uint32_t offset, bool keep_existing, ch
     }
     free(buf);
     if (ok) {
+        if (firmware_loaded) { E.flash_cut_remaining = 0; E.flash_cut_fired = false; }
         firmware_loaded = true;
         emu_paused = false;
         halt_msg[0] = 0;
@@ -1783,6 +1846,8 @@ bool emu_load_firmware(const char *path, uint32_t offset, bool keep_existing, ch
 
 void emu_close_firmware(void)
 {
+    E.flash_cut_remaining = 0;
+    E.flash_cut_fired = false;
     firmware_loaded = false;
     emu_paused = false;
     firmware_name[0] = 0;
@@ -2235,6 +2300,8 @@ static void usage_exit(int code)
         "  --net-local            keep the guest on this host: other names resolve to 10.0.2.2\n"
         "                         and packets for any other network are dropped\n"
         "  --flash-out FILE       persist flash writes (config, OTA) to FILE\n"
+        "  --power-cut N:BYTES    one-shot cut on the Nth program/erase, after BYTES (0=before, after=full)\n"
+        "  --power-cut-stop       exit at the cut, before cold reboot (use --flash-out for the image)\n"
         "  --speed X              1 = real time (default), 0 = as fast as possible\n"
         "  --max-seconds S        stop after S seconds of emulated time\n"
         "  --sym-setup ADDR --sym-loop ADDR   count setup()/loop() entries (from the ELF)\n"
@@ -2409,6 +2476,16 @@ int main(int argc, char **argv)
             forward_count++; i++;
         }
         else if (!strcmp(a, "--flash-out") && v) { flash_out = v; i++; }
+        else if (!strcmp(a, "--power-cut") && v) {
+            char operations[32], bytes[32], extra;
+            if (sscanf(v, "%31[^:]:%31s%c", operations, bytes, &extra) != 2 ||
+                !arm_power_cut(operations, bytes)) {
+                fprintf(stderr, "--power-cut requires N:BYTES (N >= 1, BYTES >= 0 or after)\n");
+                return 2;
+            }
+            i++;
+        }
+        else if (!strcmp(a, "--power-cut-stop")) power_cut_stop = true;
         else if (!strcmp(a, "--speed") && v) { speed = atof(v); i++; }
         else if (!strcmp(a, "--max-seconds") && v) { max_vsec = atof(v); i++; }
         else if (!strcmp(a, "--sym-setup") && v) { E.sym_setup = (uint32_t)strtoul(v, NULL, 0); i++; }
@@ -2535,6 +2612,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage_exit(0); }
         else usage();
     }
+    if (power_cut_stop && !flash_out) {
+        fprintf(stderr, "--power-cut-stop requires --flash-out FILE\n");
+        return 2;
+    }
     g_forced_flash_size = forced_size;
     g_forced_flash_id = forced_id;
 #ifdef HAVE_SDL2
@@ -2631,9 +2712,14 @@ int main(int argc, char **argv)
 
     int code = setjmp(E.reset_jmp);
     switch (code) {
-    case 0:
-        if (!firmware_loaded) { idle_gui_loop(); break; }
+    case RJ_FLASH_CUT:
+        report_power_cut();
+        if (power_cut_stop) {
+            if (flash_out && E.flash_dirty) return 2; // cut image could not be saved
+            longjmp(E.reset_jmp, RJ_QUIT);
+        }
         /* fall through */
+    case 0:
     case RJ_POWER:
         if (!firmware_loaded) { idle_gui_loop(); break; }
         E.reset_reason = 1; soc_power_on(); E.tick_epoch = E.tick; E.cycles = 0; break;
@@ -2681,6 +2767,10 @@ int main(int argc, char **argv)
 #endif
             net_profile_close();
             host_net_close();
+            if (power_cut_stop && !power_cut_triggered) {
+                fprintf(stderr, "power cut was not reached\n");
+                return 2;
+            }
             return failed ? 1 : 0;
         }
     }
@@ -2762,6 +2852,8 @@ int wasm_boot_mem(const uint8_t *data, uint32_t len, uint32_t forced_size)
     E.flash_id = 0xEFu | (0x40u << 8) | ((uint32_t)cap << 16);
     E.chip_profile = selected_chip ? selected_chip : chip_profile_find("esp8266");
     E.boot_count = 0;
+    E.flash_cut_remaining = 0;
+    E.flash_cut_fired = false;
     E.tick = 0;
     E.cycles = 0;
     E.loop_calls = 0;
@@ -2800,6 +2892,9 @@ int wasm_step(int max_slices)
     switch (code) {
     case 0:
         break;
+    case RJ_FLASH_CUT:
+        report_power_cut();
+        /* fall through */
     case RJ_POWER:
         wasm_do_boot(1);
         break;
@@ -2847,7 +2942,8 @@ void wasm_cmd(const char *line)
     int code = setjmp(E.reset_jmp);
     if (code == 0) {
         handle_command(buf);
-    } else if (code == RJ_POWER) {
+    } else if (code == RJ_POWER || code == RJ_FLASH_CUT) {
+        if (code == RJ_FLASH_CUT) report_power_cut();
         wasm_halted = 0;
         wasm_do_boot(1);
     } else if (code == RJ_EXT) {

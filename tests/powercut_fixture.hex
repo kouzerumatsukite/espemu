@@ -1,0 +1,14 @@
+# ESP8266 CALL0 fixture (little endian, no compiler dependency).
+# Read 4 bytes from 0x6000 into DRAM. If not all FF, idle (recovery).
+# Otherwise SPIWrite(0x6000, 11 22 33 44), SPIEraseSector(7),
+# SPIWrite(0x8000, 11 22 33 44), idle. Tests prefill sector 7 with zeroes.
+e9020220280010400000104070000000
+006000000490fe3f040000001c4b0040
+ffffffff0090fe3f4c4a004007000000
+004a00400080000021f6ff31f6ff41f6
+ff51f6ffc0050031f3ff62230071f4ff
+77962621efff31f3ff41efff51f3ffc0
+050021f2ff51f2ffc0050021f2ff31ed
+ff41e9ff51edffc0050006ffff000000
+0090fe3f080000001122334400000000
+000000000000000000000000000000bb

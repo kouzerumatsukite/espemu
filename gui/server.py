@@ -529,6 +529,8 @@ class Emulator:
                 self._publish(gen, e, key='prof')
             elif t == 'dbg':
                 self._publish(gen, e, key='dbg')
+            elif t == 'powercut':
+                self._publish(gen, e, key='powercut')
             elif t == 'halt':
                 self._publish(gen, e, key='halt')
                 if isinstance(fw.network, dict):
@@ -1139,6 +1141,17 @@ def make_handler(hub, emu, port, workdir, allow_hosts=()):
                 return emu.send('in %d %d' % (pin, lv))
         elif cmd in ('reset', 'power'):
             return emu.send(cmd)
+        elif cmd == 'powercut':
+            mode = c.get('mode')
+            if mode in ('off', 'status'):
+                return emu.send('powercut ' + mode)
+            if mode == 'arm':
+                count, limit = c.get('operations'), c.get('bytes')
+                if (type(count) is not int or not 1 <= count <= 0xFFFFFFFF or
+                    (limit != 'after' and (type(limit) is not int or not 0 <= limit <= 0xFFFFFFFF))):
+                    raise BodyError(400, 'Invalid power-cut operation count or byte limit')
+                return emu.send('powercut %d %s' % (count, limit))
+            raise BodyError(400, 'Invalid power-cut mode')
         elif cmd == 'speed':
             with emu.lock:
                 speed = max(0.0, min(float(c['value']), 4.0))

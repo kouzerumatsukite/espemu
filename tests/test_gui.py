@@ -449,6 +449,29 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(status,400)
                 self.assertIn('error',json.loads(data))
 
+    def test_power_cut_command_validation_and_event(self):
+        with patch.object(self.emu, 'send', return_value=True) as send:
+            for mode, extra, command in [
+                ('arm', {'operations': 2, 'bytes': 127}, 'powercut 2 127'),
+                ('arm', {'operations': 1, 'bytes': 'after'}, 'powercut 1 after'),
+                ('off', {}, 'powercut off'), ('status', {}, 'powercut status'),
+            ]:
+                status, data = self.request(json.dumps({'cmd': 'powercut', 'mode': mode, **extra}).encode())
+                self.assertEqual(status, 200)
+                self.assertTrue(json.loads(data)['ok'])
+                send.assert_called_with(command)
+            send.reset_mock()
+            for count, limit in [(0, 1), (-1, 0), (1.5, 0), (True, 0), (1, -1),
+                                 (1, 2**32), (1, 'after\nquit'), (2**32, 0)]:
+                status, _ = self.request(json.dumps({'cmd': 'powercut', 'mode': 'arm',
+                                                       'operations': count, 'bytes': limit}).encode())
+                self.assertEqual(status, 400)
+            send.assert_not_called()
+        event = {'t': 'powercut', 'state': 'cut', 'operation': 'program',
+                 'address': 0x6000, 'size': 4, 'done': 2}
+        self.read_uart_events([event])
+        self.assertIn(event, self.events)
+
     def test_old_reader_cannot_restore_stale_pins_after_restart(self):
         ready, release = threading.Event(), threading.Event()
         class Output:

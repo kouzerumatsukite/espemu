@@ -103,6 +103,10 @@ typedef struct {
     int flash_mhz;                   // --flash-mhz: override the image header's flash clock (20, 26, 40 or 80); 0 = use the header
     bool flash_qe_strict;            // --flash-qe strict: quad reads/programs fail unless the flash QE bit is set
     bool flash_dirty;
+    // Host-controlled, one-shot NOR fault injection (not guest RAM).
+    uint32_t flash_cut_remaining, flash_cut_bytes;
+    uint32_t flash_cut_addr, flash_cut_size, flash_cut_done;
+    bool flash_cut_fired, flash_cut_erase;
 
     int stage;
     int reset_reason;       // ROM rtc_get_reset_reason(): 1 power-on, 2 external, 4 watchdog, ... (see rom.c)
@@ -339,6 +343,8 @@ void        emu_console_clear(void);
 uint32_t spi_flash_read(uint32_t addr, void *dst, uint32_t n);
 uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n);
 uint32_t spi_flash_erase(uint32_t addr, uint32_t n);
+uint32_t spi_flash_write_page(uint32_t addr, const void *src, uint32_t n);
+void spi_flash_cut_check(void);  // unwind at a safe boundary, after temporary host buffers are freed
 bool soc_flash_qe(void);                    // flash status register 2 QE bit
 void soc_flash_set_qe(bool on);
 uint32_t soc_flash_status(void);            // SR1 | WEL<<1 | SR2<<8
@@ -367,7 +373,7 @@ void emu_halt(const char *fmt, ...) __attribute__((format(printf, 1, 2), noretur
 void emu_watchdog_reset(void) __attribute__((noreturn));
 
 // setjmp codes on E.reset_jmp (main.c's reset/boot dispatcher)
-enum { RJ_POWER = 1, RJ_EXT = 2, RJ_SOFT = 3, RJ_WDT = 4, RJ_DEEPSLEEP = 5, RJ_HALT = 9, RJ_QUIT = 10, RJ_IDLE = 11 };
+enum { RJ_POWER = 1, RJ_EXT = 2, RJ_SOFT = 3, RJ_WDT = 4, RJ_DEEPSLEEP = 5, RJ_HALT = 9, RJ_QUIT = 10, RJ_IDLE = 11, RJ_FLASH_CUT = 12 };
 
 // RTC block (soc.c)
 uint32_t soc_rtc_count(void);                 // RTC_COUNTER at 0x6000071C
