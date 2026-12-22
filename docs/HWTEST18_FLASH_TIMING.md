@@ -82,6 +82,8 @@ the flash device itself took a faster path; 6 MS/s cannot reliably decode
 a flash bus running at tens of MHz. The FF value is the measured total
 API call time, not proven zero-data WIP time.
 
+![Measured erase and program latency distributions](../evidence/hwtest18/hwtest18-physical-timing.png)
+
 ### Erase timing is bimodal
 
 Mean 42.572 ms conceals two strong populations around 28 and 59 ms, with
@@ -128,6 +130,12 @@ Next controlled checks on the same test board:
   direct replacement for LittleFS end-to-end timings.
 
 ## Reproduction and evidence
+
+The [full per-pulse CSV](../evidence/hwtest18/hwtest18-physical-pulses.csv)
+contains the phase, per-phase operation index, flash address, pattern,
+rising/falling sample indices, and calculated duration in microseconds.
+The [timing chart](../evidence/hwtest18/hwtest18-physical-timing.png)
+shows the sector erase distribution and per-pattern program box plots.
 
 The [derived D6 pulse widths](../evidence/hwtest18/20261223-node-mcu-16405e-160mhz-40m-pulses.csv)
 are integers in 6 MHz analyzer samples, ordered by operation. No private

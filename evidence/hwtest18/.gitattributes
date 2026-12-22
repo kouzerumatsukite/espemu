@@ -1,0 +1,2 @@
+# Preserve the original exported CSV bytes (including CRLF).
+hwtest18-physical-pulses.csv -text
