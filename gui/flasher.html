@@ -104,6 +104,7 @@
   }
   button:hover:not(:disabled) { border-color: var(--border-hi); background: #243444; }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
   button.primary {
     background: var(--accent);
     color: #0b1219;
@@ -455,7 +456,6 @@
     <div class="row">
       <h2 style="margin-right:auto">3. Live Terminal &amp; Serial Monitor</h2>
       <span id="termStatePill" class="pill">Idle</span>
-      <label class="inline"><input id="autoScrollLog" type="checkbox" checked> Auto-scroll</label>
       <label class="inline">Monitor baud
         <select id="monitorBaud" title="Serial monitor speed. 74880 shows the ESP8266 ROM boot messages. Flashing always syncs at 115200 first.">
           <option value="9600">9600</option>
@@ -472,7 +472,14 @@
         </select>
       </label>
       <button id="monitorBtn" disabled>Start Monitor</button>
+    </div>
+    <div class="row">
       <button id="clearLogBtn">Clear Terminal</button>
+      <button id="copyLogBtn">Copy</button>
+      <button id="saveLogBtn">Save TXT</button>
+      <button id="timestampLog" aria-pressed="false" title="Add local HH:mm:ss.SSS to new log lines">Timestamp</button>
+      <button id="autoScrollLog" aria-pressed="true">Autoscroll</button>
+      <span id="logFeedback" class="muted" role="status"></span>
     </div>
     <div id="log" class="log"></div>
     <div class="row">
@@ -541,7 +548,11 @@
   const buildProgressBar  = $('buildProgressBar');
   const buildProgressText = $('buildProgressText');
   const termStatePill     = $('termStatePill');
-  const autoScrollLogChk  = $('autoScrollLog');
+  const autoScrollLogBtn  = $('autoScrollLog');
+  const timestampLogBtn   = $('timestampLog');
+  const copyLogBtn        = $('copyLogBtn');
+  const saveLogBtn        = $('saveLogBtn');
+  const logFeedback       = $('logFeedback');
   const logEl             = $('log');
   const monitorBtn     = $('monitorBtn');
   const clearLogBtn    = $('clearLogBtn');
@@ -565,10 +576,98 @@
     connectBtn.disabled = true;
   }
 
-  function log(msg, raw = false) {
-    logEl.textContent += raw ? msg : (msg + '\n');
-    if (autoScrollLogChk.checked) logEl.scrollTop = logEl.scrollHeight;
+  // Use one text node so appending UART chunks doesn't copy the entire log.
+  const logText = document.createTextNode('');
+  logEl.appendChild(logText);
+  let logStartedAt = new Date();
+  let logLineStart = true;
+  const padLog = (n, width = 2) => String(n).padStart(width, '0');
+  function logTime(d, sep = ':', msSep = '.') {
+    return padLog(d.getHours()) + sep + padLog(d.getMinutes()) + sep +
+      padLog(d.getSeconds()) + msSep + padLog(d.getMilliseconds(), 3);
   }
+  function logFilename(d = logStartedAt) {
+    return 'esplog_' + d.getFullYear() + padLog(d.getMonth() + 1) +
+      padLog(d.getDate()) + '_' + logTime(d, '', '_') + '.txt';
+  }
+  function updateLogFilename() {
+    saveLogBtn.textContent = 'Save ' + logFilename();
+  }
+  function log(msg, raw = false) {
+    const input = String(msg) + (raw ? '' : '\n');
+    if (!input) return;
+    // Prefix only at a logical line start, not each fragmented serial read.
+    // Preserve CR, LF and split CRLF exactly, even with timestamp enabled.
+    let output = '';
+    const stamp = timestampLogBtn.getAttribute('aria-pressed') === 'true'
+      ? '[' + logTime(new Date()) + '] ' : '';
+    for (const part of input.match(/[^\r\n]+|[\r\n]+/g)) {
+      if (part[0] === '\r' || part[0] === '\n') {
+        logLineStart = true;
+      } else {
+        if (logLineStart) output += stamp;
+        logLineStart = false;
+      }
+      output += part;
+    }
+    logText.appendData(output);
+    if (autoScrollLogBtn.getAttribute('aria-pressed') === 'true') {
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+  }
+  function toggleLogButton(btn) {
+    const enabled = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(enabled));
+    return enabled;
+  }
+  timestampLogBtn.addEventListener('click', () => toggleLogButton(timestampLogBtn));
+  autoScrollLogBtn.addEventListener('click', () => {
+    if (toggleLogButton(autoScrollLogBtn)) logEl.scrollTop = logEl.scrollHeight;
+  });
+  clearLogBtn.addEventListener('click', () => {
+    logText.data = '';
+    logStartedAt = new Date();
+    logLineStart = true;
+    updateLogFilename();
+    logFeedback.textContent = '';
+  });
+  copyLogBtn.addEventListener('click', async () => {
+    // Clipboard permissions may be unavailable on local HTTP; retain a
+    // selection-based fallback and keep status messages out of the UART log.
+    const content = logText.data;
+    try {
+      await navigator.clipboard.writeText(content);
+      logFeedback.textContent = 'Copied.';
+    } catch (_) {
+      const field = document.createElement('textarea');
+      field.value = content;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(field);
+      field.select();
+      try {
+        logFeedback.textContent = document.execCommand('copy')
+          ? 'Copied.' : 'Copy failed; select the log manually.';
+      } catch (_) {
+        logFeedback.textContent = 'Copy failed; select the log manually.';
+      } finally {
+        field.remove();
+        copyLogBtn.focus();
+      }
+    }
+  });
+  saveLogBtn.addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([logText.data], { type: 'text/plain;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = logFilename();
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    logFeedback.textContent = 'Saved log.';
+  });
+  updateLogFilename();
 
   function setStatus(text, cls = '') {
     statusPill.textContent = text;
@@ -1229,8 +1328,6 @@
     log(monitoring ? `--- Serial Monitor ON (${currentBaud}) ---` : '--- Serial Monitor OFF ---');
     updateButtons();
   });
-
-  clearLogBtn.addEventListener('click', () => { logEl.textContent = ''; });
 
   async function sendLine() {
     if (!writer || !monitoring) return;

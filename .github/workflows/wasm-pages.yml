@@ -46,6 +46,7 @@ jobs:
           node tests/vkz_web.mjs build/site
           node tests/wasm_jit_test.mjs
           node tests/tft_web.mjs
+          node tests/flasher_log.mjs
 
       - name: Upload WASM site artifact
         uses: actions/upload-artifact@v4

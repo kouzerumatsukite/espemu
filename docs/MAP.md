@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-22 13:21 UTC by `tools/gen_code_map.py` (fingerprint `9f2f4eb9748b`). Read this first, then open only the target file or line range.
+Generated 2026-12-22 22:48 UTC by `tools/gen_code_map.py` (fingerprint `85b89a040fec`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -32,14 +32,14 @@ Generated 2026-12-22 13:21 UTC by `tools/gen_code_map.py` (fingerprint `9f2f4eb9
 
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
-| `.github/workflows/wasm-pages.yml` | 77 | 2.1 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 197 | 11.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `.github/workflows/wasm-pages.yml` | 78 | 2.1 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
+| `Makefile` | 198 | 11.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 1925 | 87.1 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 2022 | 90.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
@@ -126,6 +126,7 @@ Generated 2026-12-22 13:21 UTC by `tools/gen_code_map.py` (fingerprint `9f2f4eb9
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
+| `tests/flasher_log.mjs` | 87 | 3.8 | Test / example / support file. |
 | `tests/host_dns.c` | 288 | 11.0 | Test / example / support file. |
 | `tests/host_net.c` | 61 | 1.9 | Test / example / support file. |
 | `tests/i2s_slc.c` | 257 | 10.5 | Test / example / support file. |
