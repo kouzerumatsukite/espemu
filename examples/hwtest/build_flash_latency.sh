@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 MHZ="${MHZ:-160}"
+PATTERNS="${PATTERNS:-1}"
+case "$PATTERNS" in
+  1) NAME=hwtest18-patterns ;;
+  0) NAME=hwtest18 ;;
+  *) echo "PATTERNS must be 0 or 1" >&2; exit 2 ;;
+esac
 OUT="${OUT:-$PWD/out-flash-latency}"
 mkdir -p "$OUT"
 CC="${CC:-xtensa-lx106-elf-gcc}"
@@ -14,12 +20,12 @@ PROVIDE ( SPIWrite = 0x40004a4c );
 PROVIDE ( SPIEraseSector = 0x40004a00 );
 LD
 "$CC" -Os -mlongcalls -mtext-section-literals -ffreestanding -fno-builtin -nostdlib -Wall -Wextra \
-  -DMHZ="$MHZ" -Wl,--gc-sections -T "$OUT/flash_latency_rom.ld" -T hwtest.ld \
-  flash_latency.c -lgcc -o "$OUT/hwtest18-${MHZ}mhz.elf"
+  -DMHZ="$MHZ" -DPATTERNS="$PATTERNS" -Wl,--gc-sections -T "$OUT/flash_latency_rom.ld" -T hwtest.ld \
+  flash_latency.c -lgcc -o "$OUT/${NAME}-${MHZ}mhz.elf"
 for freq in 40m 80m; do
-  stem="$OUT/hwtest18-${MHZ}mhz-${freq}"
+  stem="$OUT/${NAME}-${MHZ}mhz-${freq}"
   python3 -m esptool --chip esp8266 elf2image --flash_mode dio --flash_freq "$freq" --flash_size 4MB \
-    -o "$stem-" "$OUT/hwtest18-${MHZ}mhz.elf"
+    -o "$stem-" "$OUT/${NAME}-${MHZ}mhz.elf"
   # No IROM code: the image must be confined to the initial program region.
   test ! -s "$stem-0x10000.bin"
   mv "$stem-0x00000.bin" "$stem.bin"

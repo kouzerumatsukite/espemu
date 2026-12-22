@@ -24,6 +24,12 @@
 #define PAGE 256u
 #define SECTORS ((OTA_END - OTA_BEGIN) / SECTOR)
 #define PAGES ((OTA_END - OTA_BEGIN) / PAGE)
+#ifndef PATTERNS
+#define PATTERNS 1
+#endif
+#if PATTERNS != 0 && PATTERNS != 1
+#error "PATTERNS must be 0 or 1"
+#endif
 #ifndef MHZ
 #define MHZ 160u
 #endif
@@ -93,10 +99,23 @@ static void __attribute__((noreturn)) stop_error(const char *why, uint32_t addre
     high(PHASE); high(MARK);
     for (;;) __asm__ volatile("nop");
 }
+#if PATTERNS
+// Rotate FF, FE, AA, 00 by one position in each successive erase sector.
+// Each sector sees all four patterns four times; across the full 1 MiB each
+// pattern occurs exactly 1024 times and occupies every page offset equally.
+static unsigned pattern_index(uint32_t address) {
+    uint32_t offset = address - OTA_BEGIN;
+    return ((offset / PAGE) + (offset / SECTOR)) & 3u;
+}
+static const uint32_t fill_words[] = {0xffffffffu, 0xfefefefeu, 0xaaaaaaaau, 0x00000000u};
+static const char *const labels[] = {"PROGRAM_FF", "PROGRAM_FE", "PROGRAM_AA", "PROGRAM_00"};
+static uint32_t pattern(uint32_t address) { return fill_words[pattern_index(address)]; }
+#else
 static uint32_t pattern(uint32_t address) {
-    // Address-dependent deterministic data to detect aliasing, skipped pages and corruption.
+    // Address-dependent deterministic baseline to detect aliasing and corruption.
     return 0xa5a55a5au ^ ((address >> 2) * 0x9e3779b9u);
 }
+#endif
 static uint32_t read_jedec(void) {
     // ESP8266 SPI0 built-in RDID command (0x9f). Density byte 0x16 = 4 MiB.
     REG(SPI0) = 1u << 28;
@@ -145,6 +164,11 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
     uint32_t id = read_jedec();
     puts0("\r\nHWTEST18 OTA FLASH LATENCY\r\nJEDEC=0x"); hex(id);
     field(" CPU_MHz=", MHZ); newline();
+#if PATTERNS
+    puts0("Pattern mode: FF,FE,AA,00 interleaved, rotated per sector\r\n");
+#else
+    puts0("Pattern mode: address-dependent baseline\r\n");
+#endif
     if ((id >> 16) != 0x16u || !(id & 0xffu) || (id & 0xffu) == 0xffu)
         stop_error("requires JEDEC 4 MiB flash", 0, id);
     puts0("Range 0x100000..0x1FFFFF WILL BE ERASED AND OVERWRITTEN.\r\n");
@@ -157,6 +181,10 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
 
     struct stats erase = {UINT32_MAX, 0, 0}, write = {UINT32_MAX, 0, 0};
     struct stats read = {UINT32_MAX, 0, 0};
+#if PATTERNS
+    static struct stats by_pattern[4] = {{UINT32_MAX, 0, 0}, {UINT32_MAX, 0, 0},
+                                  {UINT32_MAX, 0, 0}, {UINT32_MAX, 0, 0}};
+#endif
     high(PHASE); // GPIO5 high = erase phase; GPIO4 = duration of one ROM operation
     for (uint32_t addr = OTA_BEGIN; addr < OTA_END; addr += SECTOR) {
         high(MARK); uint32_t begin = ccount();
@@ -169,6 +197,8 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
     low(PHASE); report("ERASE", &erase, SECTORS, 8); delay_ms(100);
 
     // Program one aligned 256-byte ROM request per page, exactly 4096 pages.
+    // Even FF pages call SPIWrite explicitly; a real ROM may skip no-op data.
+    // Probe the flash bus if distinguishing actual PP/WIP from API time.
     // GPIO5 stays low throughout the program phase.
     for (uint32_t addr = OTA_BEGIN; addr < OTA_END; addr += PAGE) {
         for (uint32_t i = 0; i < PAGE / 4; ++i) page[i] = pattern(addr + i * 4u);
@@ -176,9 +206,17 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
         int rc = SPIWrite(addr, page, PAGE);
         uint32_t dt = ccount() - begin; low(MARK);
         if (rc) stop_error("program", addr, (uint32_t)rc);
-        add(&write, dt); delay_us(20);
+        add(&write, dt);
+#if PATTERNS
+        add(&by_pattern[pattern_index(addr)], dt);
+#endif
+        delay_us(20);
     }
-    report("PROGRAM", &write, PAGES, 12); delay_ms(100);
+    report("PROGRAM", &write, PAGES, 12);
+#if PATTERNS
+    for (unsigned i = 0; i < 4; ++i) report(labels[i], &by_pattern[i], PAGES / 4, 10);
+#endif
+    delay_ms(100);
 
     // Verify every word of the full megabyte, measuring aligned 256-B reads.
     high(PHASE);

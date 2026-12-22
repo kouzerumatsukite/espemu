@@ -39,13 +39,15 @@ def main():
     p.add_argument('--emu', type=pathlib.Path, default=HERE.parents[1] / 'build/esp8266emu')
     p.add_argument('--images', type=pathlib.Path, default=HERE / 'out-flash-latency')
     p.add_argument('--mhz', type=int, default=160)
+    p.add_argument('--baseline', action='store_true', help='test original address-dependent pattern')
     args = p.parse_args()
+    name = 'hwtest18' if args.baseline else 'hwtest18-patterns'
     with tempfile.TemporaryDirectory(prefix='hwtest18-') as tmp:
         d = pathlib.Path(tmp)
         script = d / 'arm.txt'
         script.write_text('100 in 12 0\n200 in 12 -1\n')
         for freq in ('40m', '80m'):
-            binary = (args.images / f'hwtest18-{args.mhz}mhz-{freq}.bin').read_bytes()
+            binary = (args.images / f'{name}-{args.mhz}mhz-{freq}.bin').read_bytes()
             src = d / f'{freq}.bin'
             image = bytearray((i * 37 + 13) & 255 for i in range(FLASH_SIZE))
             image[:len(binary)] = binary
@@ -58,8 +60,21 @@ def main():
             assert len(data) == FLASH_SIZE
             assert data[:OTA_BEGIN] == image[:OTA_BEGIN] and data[OTA_END:] == image[OTA_END:]
             for addr in range(OTA_BEGIN, OTA_END, 4):
-                want = 0xa5a55a5a ^ (((addr >> 2) * 0x9e3779b9) & 0xffffffff)
+                if args.baseline:
+                    want = 0xa5a55a5a ^ (((addr >> 2) * 0x9e3779b9) & 0xffffffff)
+                else:
+                    offset = addr - OTA_BEGIN
+                    want = (0xffffffff, 0xfefefefe, 0xaaaaaaaa, 0)[(offset // 256 + offset // 4096) % 4]
                 assert struct.unpack_from('<I', data, addr)[0] == want, hex(addr)
+            if not args.baseline:
+                for pattern in ('FF', 'FE', 'AA', '00'):
+                    assert f'PROGRAM_{pattern} count=1024' in log, log
+                # Rotating sector order gives each pattern equal counts and equal page offsets.
+                for offset in range(16):
+                    counts = {v: 0 for v in (0xff, 0xfe, 0xaa, 0x00)}
+                    for sector in range(256):
+                        counts[data[OTA_BEGIN + sector * 4096 + offset * 256]] += 1
+                    assert set(counts.values()) == {64}, counts
             assert pulse_groups(pins) == [[1, 256], [0, 4096], [1, 4096]]
             print(freq, 'PASS: exact OTA bytes, canaries unaffected, marker counts')
         # Use 4 MiB image with a deliberately wrong density ID, or don't arm.

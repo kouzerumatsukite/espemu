@@ -30,10 +30,11 @@ retrying. A reset requires a fresh arm.
 # Requires xtensa-lx106-elf-gcc, binutils and esptool (tested 4.8.1).
 cd examples/hwtest
 ./build_flash_latency.sh
-# (Optional) MHZ=80 ./build_flash_latency.sh
+# Default: patterned probe. (Optional) MHZ=80 ./build_flash_latency.sh
 # 160 MHz CPU (80 MHz APB); choose the desired flash header DIO freq:
-esptool.py --chip esp8266 --port YOUR_PORT write_flash 0x0 out-flash-latency/hwtest18-160mhz-40m.bin
-# Then repeat with hwtest18-160mhz-80m.bin if desired.
+esptool.py --chip esp8266 --port YOUR_PORT write_flash 0x0 out-flash-latency/hwtest18-patterns-160mhz-40m.bin
+# Then repeat with hwtest18-patterns-160mhz-80m.bin if desired.
+# Optional original address-dependent baseline: PATTERNS=0 ./build_flash_latency.sh
 ```
 
 Both 40m and 80m are *header requests*. Actual SPI0 command clock should
@@ -84,8 +85,40 @@ to get microseconds. 1 ms GPIO5 reference independently checks CPU clock.
 Remember the 32-bit CCOUNT wraps; the probe uses per-call unsigned deltas
 and 64-bit sums, not endpoint subtraction over the whole 1 MiB phase.
 
-The pattern is address-dependent and verified word-for-word over the full
-range. The programmed data is left in OTA after success. A second
+### Bit-density timing test (default)
+
+Kouzy asked whether programming zeros versus ones takes a different time.
+Every page uses the same aligned 256-byte ROM SPIWrite request (including
+all-FF pages). Each sector gets four pages of each pattern:
+
+| Pattern | Bits intended to change per byte on freshly erased NOR | Pages per 1 MiB |
+| --- | ---: | ---: |
+| FF | 0 | 1024 |
+| FE | 1 | 1024 |
+| AA | 4 | 1024 |
+| 00 | 8 | 1024 |
+
+The sequence rotates by one pattern in each successive 4 KiB sector:
+sector 0 FF/FE/AA/00 (repeat four times), sector 1 FE/AA/00/FF, sector 2
+AA/00/FF/FE, sector 3 00/FF/FE/AA, then repeat. Hence each cell of the
+16-page sector receives every pattern equally over the 256 sectors;
+the benchmark does not confound a fixed pattern with a fixed page offset.
+
+For decoding individual GPIO4 pulses during the **program phase**,
+with zero-based program pulse ordinal p, group index =
+`(p + p // 16) % 4` (FF, FE, AA, 00). UART emits an aggregate PROGRAM
+row and four PROGRAM_FF/FE/AA/00 rows with count/min/mean/max cycles.
+A ROM implementation could skip an all-FF page; the logic analyzer
+flash CS/CLK/IO trace and busy-status polls can tell whether a physical
+page program actually occurred. Compare call latency and flash busy time
+separately. NOR charges and programs many cells in parallel: more zero
+bits do not imply a linear timing multiplier. See [Infineon's explanation
+of pattern-dependent page-program timing](https://community.infineon.com/t5/Nor-Flash/Writing-to-S25FL256S-slower-than-S25FL256L/td-p/107939).
+
+Every word is verified against its assigned page pattern over the full
+range. Unlike the optional address-dependent baseline, equally patterned
+pages cannot detect every possible same-pattern address alias. The
+programmed data is left in OTA after success. A second
 manually armed run measures erase time on a previously programmed area,
 which is more realistic than erasing a blank area.
 
@@ -100,12 +133,17 @@ vendor's timing without the real hardware result.
 ```sh
 # From repository root after make and building the firmware:
 python3 examples/hwtest/test_flash_latency.py
+# Optional original address-dependent baseline:
+# PATTERNS=0 examples/hwtest/build_flash_latency.sh
+# python3 examples/hwtest/test_flash_latency.py --baseline
 ```
 
 The test constructs disposable 4 MiB images with canary bytes in **all**
 non-OTA ranges, runs both binaries through ESPemu with GPIO12 scripting,
 and checks exact written data, all 3 MiB outside the range unchanged,
-and the 256/4096/4096 pulse counts. Extra runs verify no arm = no write and
+and the 256/4096/4096 pulse counts. In patterned mode the four UART groups
+must each report 1024 pages, and each pattern must have 64 occurrences
+at every physical page offset within the sector. Extra runs verify no arm = no write and
 wrong JEDEC size = no write. Current ESPemu flash calls are instant, so
 its timings are deliberately **not** used as real measurements.
 

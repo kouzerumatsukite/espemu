@@ -54,7 +54,9 @@ Notes
 **Optional HWTEST18**: [full 1 MiB OTA flash timing probe](FLASH_LATENCY.md) —
 separate one-shot, manually armed firmware built with `./build_flash_latency.sh`.
 It deliberately erases and writes only 0x100000–0x1FFFFF on the confirmed
-4 MiB Minespclone NoSDK layout. Capture GPIO4/GPIO5 for real ROM program/erase/read
+4 MiB Minespclone NoSDK layout. Default patterned mode compares FF/FE/AA/00
+writes (1024 pages each); PATTERNS=0 retains the address-dependent baseline.
+Capture GPIO4/GPIO5 for real ROM program/erase/read
 latencies; see the guide for safety and capture details.
 
 History, verified findings and open items: `docs/HARDWARE-VALIDATION.md`.
