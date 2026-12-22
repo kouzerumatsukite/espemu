@@ -51,6 +51,12 @@ Notes
 - MISO (GPIO12) is left floating in the duplex transfer, so the read-back value is meaningless.
 - Test 6 needs the flash image to be exactly the one built here (code at flash offset 0x10000).
 
+**Optional HWTEST18**: [full 1 MiB OTA flash timing probe](FLASH_LATENCY.md) —
+separate one-shot, manually armed firmware built with `./build_flash_latency.sh`.
+It deliberately erases and writes only 0x100000–0x1FFFFF on the confirmed
+4 MiB Minespclone NoSDK layout. Capture GPIO4/GPIO5 for real ROM program/erase/read
+latencies; see the guide for safety and capture details.
+
 History, verified findings and open items: `docs/HARDWARE-VALIDATION.md`.
 
 `decode16.py CAPTURE.sr` decodes a hwtest16 sigrok capture (D0 = GPIO5, D1 = GPIO4, D2 = flash CS, D6 = flash SCLK): the two register words and the

@@ -11,6 +11,8 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-22 21:20 WITA (UTC+08:00), 13:20 UTC — CutieDot: optional HWTEST18 bare-metal 1 MiB OTA erase/program/read timing probe and exact emulator canary tests; physical measurements pending.
+
 - 2026-12-22 20:38 WITA (UTC+08:00), 12:38 UTC — CutieDot: one-shot flash
   program/erase interruption in the ESP8266 emulator, CLI/HTTP/WASM controls,
   cold reset with retained partial data, exact stop-before-recovery image,
