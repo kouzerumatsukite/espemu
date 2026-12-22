@@ -41,7 +41,8 @@ def main():
     p.add_argument('--images', type=pathlib.Path, default=HERE / 'out-flash-latency')
     p.add_argument('--mhz', type=int, default=160)
     p.add_argument('--baseline', action='store_true', help='test original address-dependent pattern')
-    p.add_argument('--flash-latency', choices=('off', 'hwtest18-28', 'hwtest18-59'), default='off')
+    p.add_argument('--flash-latency', choices=('off', 'hwtest18-28', 'hwtest18-59'), default=None,
+                   help='omit to test the emulator default')
     args = p.parse_args()
     name = 'hwtest18' if args.baseline else 'hwtest18-patterns'
     with tempfile.TemporaryDirectory(prefix='hwtest18-') as tmp:
@@ -56,8 +57,8 @@ def main():
             src.write_bytes(image)
             out, uart, pins = d / f'{freq}-out.bin', d / f'{freq}.uart', d / f'{freq}.csv'
             seconds = 24 if args.flash_latency != 'off' else 3
-            log = run(args.emu, src, out, uart, script, pins,
-                      other=('--flash-latency', args.flash_latency), seconds=seconds)
+            options = ('--flash-latency', args.flash_latency) if args.flash_latency else ()
+            log = run(args.emu, src, out, uart, script, pins, other=options, seconds=seconds)
             assert 'PASS: verified every byte' in log, log
             assert 'ERASE count=256' in log and 'PROGRAM count=4096' in log and 'READ_VERIFY count=4096' in log
             data = out.read_bytes()
@@ -81,7 +82,7 @@ def main():
                     assert set(counts.values()) == {64}, counts
             assert pulse_groups(pins) == [[1, 256], [0, 4096], [1, 4096]]
             if args.flash_latency != 'off':
-                targets_ns = {'ERASE': 28000000 if args.flash_latency.endswith('28') else 59000000,
+                targets_ns = {'ERASE': 59000000 if args.flash_latency == 'hwtest18-59' else 28000000,
                               'PROGRAM_FF': 328110, 'PROGRAM_FE': 594490,
                               'PROGRAM_AA': 595690, 'PROGRAM_00': 598100,
                               'READ_VERIFY': 78320}

@@ -52,7 +52,7 @@ Know the limits before you start:
   on by itself for a `.bin` dropped with its `.elf`. By default the firmware
   reaches only your own computer.
 - **Idealized timing.** One instruction per cycle plus flash cache miss stalls,
-  ideal clocks and instant flash writes. It is a functional debugging tool, not a cycle-accurate or electrical
+  ideal clocks and selected measured ROM flash-call delays. It is a functional debugging tool, not a cycle-accurate or electrical
   board model.
 - **Partial compatibility.** ROM and SDK support was developed around Arduino core
   3.1.2 and the NONOS SDK. Other firmware may call something that is not
@@ -712,11 +712,14 @@ a profiler hotspot.
 
 ### Measured ROM flash latency (ESP8266)
 
-The native `esp8266emu` CLI defaults to instant flash operations. To explore
-the two sector-erase populations in Kouzy's [HWTEST18 physical report](https://github.com/kouzerumatsukite/espemu/pull/65), choose either
-`--flash-latency hwtest18-28` or `--flash-latency hwtest18-59`.
-`--flash-latency off` explicitly selects the default. These are scenarios for
-one measured board, not a model of all flash devices or their wear.
+The native `esp8266emu` CLI defaults to the `hwtest18-28` scenario. Use
+`--flash-latency hwtest18-59` for the slower erase population in Kouzy's
+[HWTEST18 physical report](https://github.com/kouzerumatsukite/espemu/pull/65),
+or `--flash-latency off` for instant flash. The 28 ms scenario represents the
+slightly more common fast population in that run; it does not reproduce its
+full bimodal distribution. These are scenarios for one measured board, not a
+model of all flash devices or their wear. The web/WASM runner retains instant
+flash.
 
 Only successful blocking ROM HLE calls are modeled: a 4 KiB sector erase is
 28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs; an

@@ -138,7 +138,7 @@ class PowerCutTests(unittest.TestCase):
         out = self.work / 'cut.flash'
         out.unlink(missing_ok=True)
         args = [str(EXE), '--flash', str(source or self.image),
-                '--flash-out', str(out), '--speed', '0', '--max-seconds', '0.1' if latency else '0.02', '--no-stdin']
+                '--flash-out', str(out), '--speed', '0', '--max-seconds', '0.1', '--no-stdin']
         if latency:
             args += ['--flash-latency', latency]
         if cut is not None:
