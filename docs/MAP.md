@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650efddc`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 09:20 UTC by `tools/gen_code_map.py` (fingerprint `8de86352ca51`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -34,15 +34,16 @@ Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650e
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 205 | 12.1 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 206 | 12.1 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 2114 | 96.5 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 2132 | 98.0 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
+| `gui/relocate.js` | 69 | 4.2 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -91,7 +92,7 @@ Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650e
 | `src/components/rtc.h` | 13 | 0.6 | RTC component hooks. |
 | `src/components/spi0_flash.c` | 362 | 16.5 | SPI0 flash controller & spi_flash_* helpers. |
 | `src/components/spi0_flash.h` | 17 | 1.0 | SPI0 flash controller API. |
-| `src/components/spi_flash_chip.c` | 221 | 9.0 | SPI flash chip model (commands, status/QE/WEL, USR path). |
+| `src/components/spi_flash_chip.c` | 242 | 10.1 | SPI flash chip model (commands, status/QE/WEL, USR path). |
 | `src/components/spi_flash_chip.h` | 31 | 1.7 | SPI flash chip API. |
 | `src/components/ssd1306.c` | 530 | 19.0 | I2C/SPI/bit-bang SSD1306 OLED with 1/2/3/4-bit mixing. |
 | `src/components/ssd1306.h` | 9 | 0.3 | SSD1306 component hooks. |
@@ -112,13 +113,13 @@ Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650e
 | `src/cpu.c` | 993 | 41.8 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
 | `src/crypto.c` | 195 | 8.6 | Minimal crypto stubs for SDK Wi-Fi/TLS. |
 | `src/crypto.h` | 15 | 1.0 | Test / example / support file. |
-| `src/emu.h` | 490 | 23.9 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
+| `src/emu.h` | 491 | 24.0 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
 | `src/gui_sdl.c` | 4021 | 194.7 | Native SDL2 GUI, audio mixer, 9-tab debugger, serial KB/mouse capture. |
 | `src/host_dns.c` | 313 | 10.7 | Local DNS responder for virtual network. |
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3011 | 129.5 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3012 | 129.6 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
@@ -140,9 +141,10 @@ Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650e
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
 | `tests/peripherals.c` | 468 | 19.4 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.2 | Test / example / support file. |
+| `tests/relocate_boot.mjs` | 37 | 2.4 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/rtc.c` | 88 | 3.7 | Test / example / support file. |
 | `tests/scheduler.c` | 75 | 2.7 | Test / example / support file. |
-| `tests/spiflash.c` | 406 | 19.8 | Test / example / support file. |
+| `tests/spiflash.c` | 418 | 20.7 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1054 | 54.8 | Test / example / support file. |

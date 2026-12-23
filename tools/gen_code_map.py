@@ -72,6 +72,8 @@ PURPOSES = {
     "gui/flasher.html": "Web Serial ROM-SLIP flasher (synced from Minespclone).",
     "gui/lzma_enc.js": "LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB).",
     "gui/xz_stub.js": "Generated: base64 of the ESP8266 xz flasher stub (tools/xzstub/embed.py).",
+    "gui/relocate.js": "Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs).",
+    "tests/relocate_boot.mjs": "Boots the tft scroller with a destroyed rodata sector, original vs relocated frame.",
     "tools/xzstub/xzstub.c": "ESP8266 RAM stub: SLIP over UART, LZMA decode, sector-wise flash write with skip/block erase, CRC-32.",
     "tools/xzstub/lzma_dec.c": "Streaming LZMA1 decoder used by the stub (one symbol per call).",
     "tools/xzstub/host_test.c": "Host test for the decoder against `xz --format=lzma`.",
