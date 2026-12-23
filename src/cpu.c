@@ -293,7 +293,7 @@ static int force_br(uint32_t tgt, int cond)
 {
     uint32_t o = tgt - 0x40200000u;
     if (o >= 0x100000u) return cond;
-    return !(E.xtrace[o >> 4] & (1u << ((o >> 1) & 7)));
+    return !(E.xtrace[o >> 3] & (1u << (o & 7)));
 }
 #define FB(c) (__builtin_expect(E.fbr != NULL, 0) ? force_br(imm, (c)) : (c))
 #define FBT(tg, c) (__builtin_expect(E.fbr != NULL, 0) ? force_br((tg), (c)) : (c))
@@ -832,8 +832,8 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
     if(__builtin_expect(observe, 0)) { \
         if(E.dbg_hook && E.dbg_hook(pc)) return; \
         if(E.entry_hook && E.entry_hook(pc)) { E.cycles+=16; E.tick+=cyc_to_ticks(16); return; } \
-        if(E.xtrace && pc-0x40200000u<0x100000u) { uint32_t xo=pc-0x40200000u; uint8_t xb=(uint8_t)(1u<<((xo>>1)&7)); \
-            if(!(E.xtrace[xo>>4]&xb)) { E.xtrace[xo>>4]|=xb; if(E.xfrom) E.xfrom[xo>>1]=xtrace_prev; } } \
+        if(E.xtrace && pc-0x40200000u<0x100000u) { uint32_t xo=pc-0x40200000u; uint8_t xb=(uint8_t)(1u<<(xo&7)); \
+            if(!(E.xtrace[xo>>3]&xb)) { E.xtrace[xo>>3]|=xb; if(E.xfrom) E.xfrom[xo]=xtrace_prev; } } \
         xtrace_prev=pc; \
         if(pc==E.sym_setup || pc==E.sym_loop || (E.watch_any && watch_test(pc))) watch_hit(pc); \
     } \

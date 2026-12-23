@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 14:19 UTC by `tools/gen_code_map.py` (fingerprint `3faa5fdc9ea1`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 14:40 UTC by `tools/gen_code_map.py` (fingerprint `0a6f40646939`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -43,7 +43,7 @@ Generated 2026-12-23 14:19 UTC by `tools/gen_code_map.py` (fingerprint `3faa5fdc
 | `gui/flasher.html` | 2132 | 98.0 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
-| `gui/relocate.js` | 385 | 23.7 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
+| `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -141,7 +141,7 @@ Generated 2026-12-23 14:19 UTC by `tools/gen_code_map.py` (fingerprint `3faa5fdc
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
 | `tests/peripherals.c` | 468 | 19.4 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.2 | Test / example / support file. |
-| `tests/relocate_boot.mjs` | 51 | 3.7 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
+| `tests/relocate_boot.mjs` | 55 | 4.2 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
 | `tests/rtc.c` | 88 | 3.7 | Test / example / support file. |
 | `tests/scheduler.c` | 75 | 2.7 | Test / example / support file. |

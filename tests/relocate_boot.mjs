@@ -35,15 +35,19 @@ const same = Buffer.compare(ref, fixed) === 0, brokenSame = Buffer.compare(ref, 
 {
   const xt = join(tmp, 'x.txt'), binx = join(tmp, 'x.bin'); writeFileSync(binx, orig);
   spawnSync(emu, ['--flash', binx, '--flash-size', '4194304', '--tft-controller', 'ili9341', '--st7735-size', '320x240', '--st7735-dc', '5',
-    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--no-stdin', '--exec-trace', xt], { timeout: 120000, stdio: 'ignore' });
+    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--no-stdin', '--exec-trace', xt, '--flash-read-trace', join(tmp, 'reads.txt')], { timeout: 120000, stdio: 'ignore' });
   const exec = readFileSync(xt, 'utf8').split(/\s+/).filter(Boolean).map(x => parseInt(x, 16));
   const { shift } = createRequire(import.meta.url)(join(root, 'gui/relocate.js'));
-  const sbad = [0x59000];                       // const data the frame depends on
-  const sr = shift(orig, sbad, { exec });
-  const d2 = Uint8Array.from(sr.image); for (const s of sbad) d2.fill(0xA5, s, s + 0x1000);
-  const sh = frame('shifted', d2), brokenFrame = frame('broken2', (() => { const c = Uint8Array.from(orig); c.fill(0xA5, 0x59000, 0x5a000); return c; })());
-  console.log(`relocate_boot shift: destroyed sector ${Buffer.compare(ref, brokenFrame) === 0 ? 'identical (insensitive!)' : 'differs'}; shifted image ${Buffer.compare(ref, sh) === 0 ? 'identical' : 'DIFFERS'}`);
-  assert(Buffer.compare(ref, sh) === 0, 'shifted image renders differently');
+  const objectStarts = [...new Set(readFileSync(join(tmp, 'reads.txt'), 'utf8').split('\n').filter(Boolean).map(l => parseInt(l.split(' ')[2], 16))
+    .filter(v => v >= 0x40210000 && v < 0x4025a000 && !(v & 1)).map(v => v - 0x40200000))];
+  for (const sbad of [[0x59000], [0x40000], [0x14000]]) {   // const data, tileset data, a sector of code
+    const sr = shift(orig, sbad, { exec, execPrimary: exec, objectStarts });
+    const d2 = Uint8Array.from(sr.image); for (const s of sbad) d2.fill(0xA5, s, s + 0x1000);
+    const sh = frame('shifted', d2), brokenFrame = frame('broken2', (() => { const c = Uint8Array.from(orig); for (const s of sbad) c.fill(0xA5, s, s + 0x1000); return c; })());
+    const sensitive = Buffer.compare(ref, brokenFrame) !== 0, same = Buffer.compare(ref, sh) === 0;
+    console.log(`relocate_boot shift 0x${sbad[0].toString(16)}: destroying the sector ${sensitive ? 'changes the frame' : 'changes nothing'}; shifted image ${same ? 'identical' : 'DIFFERS'}`);
+    assert(same, `shifted image (bad sector 0x${sbad[0].toString(16)}) renders differently`);
+  }
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log(`relocate_boot: original vs destroyed sectors: ${brokenSame ? 'identical (test is not sensitive!)' : 'differ'}; original vs relocated: ${same ? 'identical' : 'DIFFER'}`);

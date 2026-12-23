@@ -305,15 +305,16 @@
     // Where each hole starts: at the beginning of the object (function, table) that may straddle the bad sector, so that nothing
     // is cut in two. Object starts are guessed from pointer targets and CALL0/J targets; without a candidate the sector start is used.
     const cand = new Set();
-    for (let i = 0; i + 4 <= L; i += 4) { const v = new DataView(image.buffer, image.byteOffset, image.byteLength).getUint32(i, true); if (v >= WINDOW && v < WINDOW + L && !((v - WINDOW) & 3)) cand.add(v - WINDOW); }
-    for (const p of opts.exec || []) { const ins = decode(image, p); if (ins.kind === 'call0' && ins.target < L) cand.add(ins.target); }
+    if (!opts.objectStarts) for (let i = 0; i + 4 <= L; i += 4) { const v = new DataView(image.buffer, image.byteOffset, image.byteLength).getUint32(i, true); if (v >= WINDOW && v < WINDOW + L && !((v - WINDOW) & 3)) cand.add(v - WINDOW); }
+    if (!opts.objectStarts) for (const p of opts.exec || []) { const ins = decode(image, p); if (ins.kind === 'call0' && ins.target < L) cand.add(ins.target); }
     for (const e of opts.entries || []) cand.add(e & ~3);
+    for (const e of opts.objectStarts || []) cand.add(e);          // base pointers the program was seen loading (--flash-read-trace)
     const sorted = [...cand].sort((a, b) => a - b);
     // Holes are a multiple of 16 KiB by default: the flash cache maps 16 KiB per way, so everything behind a hole keeps its cache sets
     // and the program's timing, which matters (a moved image otherwise animates differently). opts.align = 4 keeps the hole minimal.
     const align = opts.align === undefined ? 0x4000 : opts.align;
     const hl = [];                                   // {at, size} in original coordinates
-    let floor = 0;
+    let floor = CODE_FROM;
     for (const h of holes) {
       let at = h;
       if (opts.objects) {                         // exact object bounds (ELF symbols): start at the first object that reaches into the sector,
@@ -323,8 +324,12 @@
             if (o.func) for (let p = o.addr; p + 3 <= o.addr + o.size;) { const i = decode(image, p); if (i.kind === 'l32r' && i.target >= floor && i.target < at) at = i.target & ~3; p += i.len; }
           }
         }
-      } else if (opts.guessStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
+      } else if (opts.guessStarts || opts.objectStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
       at &= ~3;
+      if (opts.exec && at !== h) {                // a function's literals sit in front of it: pull the hole start down to them
+        const ins = (opts.exec || []).map(p => [p, decode(image, p)]).filter(([p, i]) => i.kind === 'l32r' && p >= at && p < h + SECTOR);
+        for (let again = true; again;) { again = false; for (const [p, i] of ins) if (i.target < at && i.target >= floor && i.target > at - 0x4000) { at = i.target & ~3; again = true; } }
+      }
       hl.push({ at, size: align ? Math.ceil((h + SECTOR - at) / align) * align : (h + SECTOR - at + 3) & ~3, early: at !== h });
       floor = h + SECTOR;
     }
@@ -360,9 +365,12 @@
     };
     if (starts) {
       // forced-branch runs can start "instructions" in the middle of real ones: drop a start that lies inside another start's bytes
-      const interior = new Set();
-      for (const p of starts) { const l = decode(image, p).len; for (let k = 1; k < l; k++) interior.add(p + k); }
-      for (const p of starts) if (!interior.has(p)) visit(p);
+      const interior = new Set(), prim = new Set(opts.execPrimary || []);
+      const mark = p => { const l = decode(image, p).len; for (let k = 1; k < l; k++) interior.add(p + k); };
+      for (const p of prim) mark(p);                       // starts seen in the ordinary run win over forced-branch ones
+      const rest = starts.filter(p => !prim.has(p) && !interior.has(p));
+      for (const p of rest) mark(p);
+      for (const p of starts) if (prim.has(p) || !interior.has(p)) visit(p);
     }
     else if (opts.objects) {                          // ELF: decode only inside function symbols, skipping their literal pools
       for (const o of opts.objects) {
