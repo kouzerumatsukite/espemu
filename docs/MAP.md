@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7042d`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 08:48 UTC by `tools/gen_code_map.py` (fingerprint `85de650efddc`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -40,14 +40,14 @@ Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 2088 | 94.7 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 2114 | 96.5 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
 | `gui/wasm_worker.js` | 530 | 16.9 | Web worker for native ESP8266 WASM build. |
-| `gui/xz_stub.js` | 7 | 5.2 | Generated: base64 of the ESP8266 xz flasher stub (tools/xzstub/embed.py). |
+| `gui/xz_stub.js` | 7 | 6.2 | Generated: base64 of the ESP8266 xz flasher stub (tools/xzstub/embed.py). |
 | `scripts/build_reference.py` | 314 | 13.7 | Test / example / support file. |
 | `scripts/elfsyms.py` | 36 | 1.5 | Test / example / support file. |
 | `scripts/evidence.py` | 140 | 6.2 | Test / example / support file. |
@@ -91,8 +91,8 @@ Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7
 | `src/components/rtc.h` | 13 | 0.6 | RTC component hooks. |
 | `src/components/spi0_flash.c` | 362 | 16.5 | SPI0 flash controller & spi_flash_* helpers. |
 | `src/components/spi0_flash.h` | 17 | 1.0 | SPI0 flash controller API. |
-| `src/components/spi_flash_chip.c` | 192 | 7.7 | SPI flash chip model (commands, status/QE/WEL, USR path). |
-| `src/components/spi_flash_chip.h` | 26 | 1.3 | SPI flash chip API. |
+| `src/components/spi_flash_chip.c` | 221 | 9.0 | SPI flash chip model (commands, status/QE/WEL, USR path). |
+| `src/components/spi_flash_chip.h` | 31 | 1.7 | SPI flash chip API. |
 | `src/components/ssd1306.c` | 530 | 19.0 | I2C/SPI/bit-bang SSD1306 OLED with 1/2/3/4-bit mixing. |
 | `src/components/ssd1306.h` | 9 | 0.3 | SSD1306 component hooks. |
 | `src/components/tft_spi.c` | 591 | 22.2 | MIPI DBI SPI TFT (ST7735/ST7789/ILI9341/ILI9488/GC9A01/ST7796): full GRAM, MADCTL MV/MX/MY, glass window, scroll/partial/idle/sleep, 12/16/18-bit, flip, backlight. |
@@ -118,7 +118,7 @@ Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3003 | 128.9 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3011 | 129.5 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
@@ -130,7 +130,7 @@ Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
 | `tests/flasher_log.mjs` | 87 | 3.8 | Test / example / support file. |
-| `tests/flasher_xz.mjs` | 131 | 7.1 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
+| `tests/flasher_xz.mjs` | 157 | 8.7 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
 | `tests/host_dns.c` | 288 | 11.0 | Test / example / support file. |
 | `tests/host_net.c` | 61 | 1.9 | Test / example / support file. |
 | `tests/i2s_slc.c` | 257 | 10.5 | Test / example / support file. |
@@ -169,4 +169,4 @@ Generated 2026-12-23 07:48 UTC by `tools/gen_code_map.py` (fingerprint `331f9af7
 | `tools/xzstub/host_test.c` | 60 | 2.2 | Host test for the decoder against `xz --format=lzma`. |
 | `tools/xzstub/lzma_dec.c` | 168 | 6.0 | Streaming LZMA1 decoder used by the stub (one symbol per call). |
 | `tools/xzstub/lzma_dec.h` | 34 | 1.8 | Test / example / support file. |
-| `tools/xzstub/xzstub.c` | 334 | 13.2 | ESP8266 RAM stub: SLIP over UART, LZMA decode, sector-wise flash write with skip/block erase, CRC-32. |
+| `tools/xzstub/xzstub.c` | 440 | 17.6 | ESP8266 RAM stub: SLIP over UART, LZMA decode, sector-wise flash write with skip/block erase, CRC-32. |

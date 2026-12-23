@@ -452,6 +452,10 @@
           <option value="1500000">1500000</option>
         </select>
       </label>
+      <label class="inline" title="xz mode only: a sector that times out, never erases or does not read back correctly is skipped and listed instead of aborting the flash."><input id="keepGoingChk" type="checkbox" checked> Skip bad sectors</label>
+      <label class="inline" title="xz mode only: hex flash addresses (4 KiB sectors) that must never be written, comma separated, e.g. 0x3FB000, 0x3FC000. Their data is dropped.">Avoid
+        <input id="avoidSectors" type="text" size="16" placeholder="0x3FB000,...">
+      </label>
       <label class="inline"><input id="autoMonitor" type="checkbox" checked> Open serial monitor after flash</label>
     </div>
     <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
@@ -1072,6 +1076,10 @@
 
   const flashBaudSel = $('flashBaud');
   const compressMode = $('compressMode');
+  const keepGoingChk = $('keepGoingChk');
+  const avoidSectors = $('avoidSectors');
+  const ESP_XZ_BADLIST = 0xDB, ESP_XZ_SKIP = 0xDC;
+  let xzBad = [];
   let stubRunning = false;
   let currentBaud = 115200;
   const monitorBaudSel = $('monitorBaud');
@@ -1209,10 +1217,11 @@
     const comp = LzmaEnc.encode(data);
     const numBlocks = Math.ceil(comp.length / FLASH_WRITE_SIZE);
     log(`[FLASH] xz ${seg.name}: ${data.length} B -> ${comp.length} B (${(100 * comp.length / data.length).toFixed(0)}%, ${Math.round(performance.now() - t0)} ms) @ 0x${seg.offset.toString(16)}`);
-    const begin = new Uint8Array(16);
+    const begin = new Uint8Array(20);
     const bv = new DataView(begin.buffer);
     bv.setUint32(0, seg.offset, true); bv.setUint32(4, data.length, true); bv.setUint32(8, comp.length, true);
     bv.setUint32(12, LzmaEnc.PROPS | (LzmaEnc.DICT_BITS << 8), true);
+    bv.setUint32(16, keepGoingChk.checked ? 1 : 0, true);
     await sendCommand(ESP_XZ_BEGIN, begin, 0, 5000);
     const t1 = performance.now();
     for (let seq = 0; seq < numBlocks; ++seq) {
@@ -1229,6 +1238,13 @@
     const end = await sendCommand(ESP_XZ_END, new Uint8Array(0), 0, 30000);
     const want = crc32(data);
     if (end.val !== want) throw new Error(`CRC mismatch after writing ${seg.name}: stub ${end.val.toString(16)}, expected ${want.toString(16)}`);
+    if (keepGoingChk.checked) {
+      const bl = await sendCommand(ESP_XZ_BADLIST, new Uint8Array(0), 0, 3000);
+      const dv = new DataView(bl.body.buffer, bl.body.byteOffset, bl.body.byteLength);
+      const cnt = dv.getUint32(0, true);
+      for (let i = 0; i < cnt; ++i) xzBad.push(dv.getUint32(4 + 4 * i, true));
+      if (cnt) log(`[WARN] ${seg.name}: ${cnt} sector(s) could not be written and were skipped: ${xzBad.slice(-cnt).map(a => '0x' + a.toString(16)).join(', ')}`);
+    }
     log(`[VERIFY] ${seg.name}: CRC-32 ${want.toString(16).padStart(8, '0')} confirmed by the stub`);
   }
 
@@ -1446,7 +1462,16 @@
       if (canXz && detectedChip === 'esp8266' && segments.some(s => s.offset % 4096)) {
         log('[WARN] A segment is not 4 KiB aligned; the xz stub works on whole sectors, using zlib.');
       } else if (canXz && detectedChip === 'esp8266') {
-        try { await startStub(XZ_STUB); useXz = true; }
+        try {
+          await startStub(XZ_STUB); useXz = true;
+          const avoid = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16)).filter(v => v >= 0).map(v => v & ~0xFFF);
+          if (avoid.length) {
+            const ap = new Uint8Array(4 * avoid.length), av = new DataView(ap.buffer);
+            avoid.forEach((v, i) => av.setUint32(4 * i, v, true));
+            await sendCommand(ESP_XZ_SKIP, ap, 0, 3000);
+            log(`[FLASH] Leaving untouched: ${avoid.map(a => '0x' + a.toString(16)).join(', ')}`);
+          }
+        }
         catch (e) {
           log(`[WARN] xz stub start failed (${e.message}); trying the esptool stub.`);
           stubRunning = false;
@@ -1479,6 +1504,7 @@
       const totalBytes = segments.reduce((a, s) => a + s.data.length, 0);
       let doneBytes = 0;
       const tStart = performance.now();
+      xzBad = [];
       for (const seg of segments) {
         const span = (seg.data.length / totalBytes) * 100;
         if (useXz) await flashSegmentXz(seg, (doneBytes / totalBytes) * 100, span);
@@ -1493,7 +1519,7 @@
       try { await sendCommand(useDefl ? ESP_FLASH_DEFL_END : ESP_FLASH_END, endPkt, 0, 1000); } catch (_) {}
 
       const secs = ((performance.now() - tStart) / 1000).toFixed(1);
-      setProgress(100, `Done! Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s.`);
+      setProgress(100, `Done! Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s.` + (xzBad.length ? ` ${xzBad.length} bad sector(s) skipped, see the log.` : ''));
       log(`[DONE] Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s. Rebooting board...`);
       setStatus('Flashed OK', 'ok');
       setTermState(autoMonitorChk.checked ? 'Monitor ON' : 'Flashed OK', 'ok');

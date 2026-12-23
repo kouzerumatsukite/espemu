@@ -2296,6 +2296,7 @@ static void usage_exit(int code)
         "  --ram-fill MODE        DRAM/IRAM after reset: random (default, seeded garbage like real RAM), random:SEED, or a byte such as 0 or 0xA5\n"
         "  --reset-clock N        CPU/APB clock before the guest programs the PLL: 52 (default, the chip's real reset clock) or 80 (for images that rely on the SDK having already set 80 MHz)\n"
         "  --flash-mhz N          flash clock 20, 26, 40 or 80 MHz instead of the image header's (a real NodeMCU read a 40m DIO image as ~20 MHz: 7.6 us per cache line)\n"
+        "  --flash-bad-sector A[:ignore|:stuck]  test fault: the sector at A ignores erase/program (stuck: also stays busy 1 s); repeatable\n"
         "  --flash-qe MODE        ignore (default) or strict: with strict, quad reads/programs fail (bus reads 0xFF)\n"
         "                         unless the guest has set the flash QE bit, as on chips that need it\n"
         "  --net-profile FILE     opt-in image-bound Arduino 3.1.2 virtual station\n"
@@ -2470,6 +2471,13 @@ int main(int argc, char **argv)
             int mhz = atoi(v);
             if (mhz != 20 && mhz != 26 && mhz != 40 && mhz != 80) { fprintf(stderr, "--flash-mhz takes 20, 26, 40 or 80\n"); return 2; }
             E.flash_mhz = mhz;
+            i++;
+        }
+        else if (!strcmp(a, "--flash-bad-sector") && v) {
+            char *end; uint32_t addr = (uint32_t)strtoul(v, &end, 0);
+            bool stuck = *end == ':' && !strcmp(end + 1, "stuck");
+            if (*end && !(*end == ':' && (stuck || !strcmp(end + 1, "ignore")))) { fprintf(stderr, "--flash-bad-sector expects ADDR[:ignore|:stuck]\n"); return 2; }
+            if (flash_chip_add_bad_sector(addr, stuck)) { fprintf(stderr, "too many --flash-bad-sector\n"); return 2; }
             i++;
         }
         else if (!strcmp(a, "--flash-qe") && v) {

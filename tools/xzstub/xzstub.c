@@ -7,6 +7,9 @@
 //   0xD8 XZ_BEGIN  u32 flash_offset, u32 out_size, u32 in_size, u32 props|dict_log2<<8
 //   0xD9 XZ_DATA   u32 seq, then up to 1024 bytes of the stream (checksum field covers the stream bytes)
 //   0xDA XZ_END    response val = CRC-32 of the data that was written
+//   0xDB XZ_BADLIST reply data: u32 count + that many sector addresses that could not be written (tolerant mode)
+//   0xDC XZ_SKIP   list of u32 sector addresses never to touch (their data is dropped)
+//   XZ_BEGIN may carry a fifth word: bit 0 = keep going past sectors that fail or time out
 //
 // Other supported commands: SPI_SET_PARAMS (0x0B), FLASH_END (0x04), READ_REG (0x0A), CHANGE_BAUD (0x0F).
 // Decoded data is written to flash one 4 KiB sector at a time.  A sector that already holds the new data
@@ -48,6 +51,8 @@ extern int  SPIRead(uint32_t addr, void *dst, uint32_t len);
 #define CMD_XZ_BEGIN     0xD8
 #define CMD_XZ_DATA      0xD9
 #define CMD_XZ_END       0xDA
+#define CMD_XZ_BADLIST   0xDB
+#define CMD_XZ_SKIP      0xDC
 
 #define ERR_INVALID_CMD  0x05
 #define ERR_CHECKSUM     0x07
@@ -58,11 +63,29 @@ extern int  SPIRead(uint32_t addr, void *dst, uint32_t len);
 #define ERR_STATE        0x23
 #define ERR_OVERFLOW     0x24
 #define ERR_TRUNCATED    0x25
+#define ERR_TOO_MANY_BAD 0x26
 
 #define DICT_SIZE   32768u
 #define SECTOR      4096u
 #define BLOCK       65536u
 #define PAGE        256u
+// SPI0 (flash) registers.  Erase and program are driven directly so every wait can have a timeout; the ROM
+// functions poll the status register forever when a sector never finishes.
+#define SPI_CMD        0x60000200u
+#define SPI_ADDR       0x60000204u
+#define SPI_STATUS     0x60000210u
+#define SPI_W0         0x60000240u
+#define SPI_CMD_WREN   (1u << 30)
+#define SPI_CMD_RDSR   (1u << 27)
+#define SPI_CMD_PP     (1u << 25)
+#define SPI_CMD_SE     (1u << 24)
+#define SPI_CMD_BE     (1u << 23)
+#define T_SECTOR_US    1500000u    // datasheet maximum is 0.4 s
+#define T_BLOCK_US     4000000u    // datasheet maximum is 2 s
+#define T_PAGE_US      50000u      // datasheet maximum is 3 ms
+#define MAX_BAD        16
+#define MAX_SKIP       32
+
 #define RING_SIZE   4096u
 #define PKT_MAX     1100u
 #define BLOCK_MAX   1024u
@@ -84,8 +107,11 @@ static struct {
     int active, started;
     uint32_t base, out_size, in_size, in_got, seq;
     uint32_t in_pos, in_have, flushed, crc, erased_end;
-    int error;
+    int error, tolerant, nbad;
+    uint32_t bad[MAX_BAD];
 } job;
+static uint32_t skip_list[MAX_SKIP];
+static uint32_t nskip;
 
 // The lx106 core has no divide instruction and the toolchain's libgcc lacks the helpers, so provide them.
 // (Used only for lc/lp/pb parsing and the baud calculation; speed does not matter.)
@@ -156,6 +182,16 @@ static void respond(uint8_t cmd, uint32_t val, uint8_t status, uint8_t err)
     tx_byte(0xC0);
 }
 
+static void respond_data(uint8_t cmd, const uint8_t *d, uint32_t n)
+{
+    uint8_t h[8] = { 1, cmd, (uint8_t)(n + 2), (uint8_t)((n + 2) >> 8), 0, 0, 0, 0 };
+    tx_byte(0xC0);
+    for (int i = 0; i < 8; ++i) tx_slip(h[i]);
+    for (uint32_t i = 0; i < n; ++i) tx_slip(d[i]);
+    tx_slip(0); tx_slip(0);
+    tx_byte(0xC0);
+}
+
 // Returns the length of the next SLIP frame in pkt[], or -1 for an oversized one.
 static int read_frame(void)
 {
@@ -173,16 +209,46 @@ static int read_frame(void)
 }
 
 // ---- flash ----
-static int flush_sector(void)
-{
-    uint32_t n = job.out_size - job.flushed;
-    if (n > SECTOR) n = SECTOR;
-    uint32_t addr = job.base + job.flushed;
-    uint8_t *src = dict + (job.flushed & (DICT_SIZE - 1));
-    uint32_t n4 = (n + 3) & ~3u;
-    for (uint32_t i = n; i < n4; ++i) src[i] = 0xFF;
-    job.crc = crc32_update(job.crc, src, n);
+static void spi_run(uint32_t cmd) { REG(SPI_CMD) = cmd; while (REG(SPI_CMD) & 0x7FFFFFFFu) { } }
 
+// Waits for the write-in-progress bit to clear.  Returns 0, or -1 when the chip is still busy after `us`.
+static int flash_wait_idle(uint32_t us)
+{
+    for (uint32_t t = 0; ; t += 20) {
+        spi_run(SPI_CMD_RDSR);
+        if (!(REG(SPI_STATUS) & 1)) return 0;
+        if (t >= us) return -1;
+        ets_delay_us(20);
+    }
+}
+
+static int flash_erase(uint32_t addr, int block)
+{
+    if (flash_wait_idle(T_BLOCK_US)) return -1;      // generous: the previous sector may still be finishing
+    spi_run(SPI_CMD_WREN);
+    REG(SPI_ADDR) = addr & 0xFFFFFFu;
+    spi_run(block ? SPI_CMD_BE : SPI_CMD_SE);
+    return flash_wait_idle(block ? T_BLOCK_US : T_SECTOR_US);
+}
+
+// Programs up to one page (len a multiple of 4, not crossing a page boundary), 64 bytes per command.
+static int flash_program(uint32_t addr, const uint8_t *src, uint32_t len)
+{
+    while (len) {
+        uint32_t n = len > 64 ? 64 : len;
+        if (flash_wait_idle(T_SECTOR_US)) return -1;
+        for (uint32_t i = 0; i < n; i += 4) REG(SPI_W0 + i) = *(const uint32_t *)(src + i);
+        spi_run(SPI_CMD_WREN);
+        REG(SPI_ADDR) = (addr & 0xFFFFFFu) | (n << 24);
+        spi_run(SPI_CMD_PP);
+        if (flash_wait_idle(T_PAGE_US)) return -1;
+        addr += n; src += n; len -= n;
+    }
+    return 0;
+}
+// Writes one output sector.  Returns 0, or an error code for a sector that could not be written or read back.
+static int write_sector(uint32_t addr, const uint8_t *src, uint32_t n4)
+{
     int need_erase = 0;
     if (addr < job.erased_end) {                 // inside a 64 KiB block that was just erased
         for (uint32_t i = 0; i < n4; ++i) cmp[i] = 0xFF;
@@ -193,15 +259,16 @@ static int flush_sector(void)
             uint32_t o = *(uint32_t *)(cmp + i), w = *(uint32_t *)(src + i);
             if (o != w) { same = 0; if ((o & w) != w) { need_erase = 1; break; } }
         }
-        if (same) { job.flushed += n; return 0; }
+        if (same) return 0;
     }
     if (need_erase) {
         // A 64 KiB block erase is about 3x faster than 16 sector erases, so use it whenever a whole
-        // aligned block will be overwritten anyway.
+        // aligned block will be overwritten anyway.  If it fails, retry sector by sector to find the bad one.
+        int done = 0;
         if (!(addr & (BLOCK - 1)) && job.base + job.out_size - addr >= BLOCK) {
-            if (SPIEraseBlock(addr / BLOCK) != 0) return ERR_FLASH_WRITE;
-            job.erased_end = addr + BLOCK;
-        } else if (SPIEraseSector(addr / SECTOR) != 0) return ERR_FLASH_WRITE;
+            if (flash_erase(addr, 1) == 0) { job.erased_end = addr + BLOCK; done = 1; }
+        }
+        if (!done && flash_erase(addr, 0) != 0) return ERR_FLASH_WRITE;
         for (uint32_t i = 0; i < n4; ++i) cmp[i] = 0xFF;
     }
     for (uint32_t off = 0; off < n4; off += PAGE) {
@@ -209,10 +276,34 @@ static int flush_sector(void)
         int diff = 0;
         for (uint32_t i = 0; i < len; i += 4)
             if (*(uint32_t *)(cmp + off + i) != *(uint32_t *)(src + off + i)) { diff = 1; break; }
-        if (diff && SPIWrite(addr + off, src + off, len) != 0) return ERR_FLASH_WRITE;
+        if (diff && flash_program(addr + off, src + off, len) != 0) return ERR_FLASH_WRITE;
     }
-    job.flushed += n;
+    if (SPIRead(addr, cmp, n4) != 0) return ERR_FLASH_WRITE;     // read back: a sector can accept the commands and still not hold the data
+    for (uint32_t i = 0; i < n4; i += 4)
+        if (*(uint32_t *)(cmp + i) != *(uint32_t *)(src + i)) return ERR_FLASH_WRITE;
     return 0;
+}
+
+static int flush_sector(void)
+{
+    uint32_t n = job.out_size - job.flushed;
+    if (n > SECTOR) n = SECTOR;
+    uint32_t addr = job.base + job.flushed;
+    uint8_t *src = dict + (job.flushed & (DICT_SIZE - 1));
+    uint32_t n4 = (n + 3) & ~3u;
+    for (uint32_t i = n; i < n4; ++i) src[i] = 0xFF;
+    job.crc = crc32_update(job.crc, src, n);
+    job.flushed += n;
+    for (uint32_t i = 0; i < nskip; ++i)
+        if (skip_list[i] == addr) return 0;      // the user asked for this sector to stay untouched
+    int e = write_sector(addr, src, n4);
+    if (e && job.tolerant) {
+        if (job.nbad >= MAX_BAD) return ERR_TOO_MANY_BAD;
+        job.bad[job.nbad++] = addr;
+        job.erased_end = 0;
+        return 0;                                 // carry on with the next sector
+    }
+    return e;
 }
 
 // Decodes everything that is safely available.  `final` is set once every stream byte has arrived.
@@ -253,6 +344,8 @@ static void cmd_begin(const uint8_t *d, uint32_t len)
     }
     if (lzma_init(&dec, props, dict, DICT_SIZE, probs) != 0) { respond(CMD_XZ_BEGIN, 0, 1, ERR_BAD_PARAM); return; }
     SPIUnlock();
+    job.tolerant = len >= 20 && (le32(d + 16) & 1);
+    job.nbad = 0;
     job.active = 1; job.started = 0; job.base = off; job.out_size = out; job.in_size = in;
     job.in_got = 0; job.seq = 0; job.in_pos = job.in_have = 0; job.flushed = 0; job.crc = 0; job.error = 0; job.erased_end = 0;
     respond(CMD_XZ_BEGIN, 0, 0, 0);
@@ -322,6 +415,19 @@ __attribute__((section(".text.entry"), noreturn)) void stub_main(void)
         case CMD_XZ_BEGIN:    cmd_begin(d, len); break;
         case CMD_XZ_DATA:     cmd_data(d, len, chk); break;
         case CMD_XZ_END:      cmd_end(); break;
+        case CMD_XZ_BADLIST: {
+            uint8_t b[4 + 4 * MAX_BAD];
+            uint32_t c = (uint32_t)job.nbad;
+            for (int k = 0; k < 4; ++k) b[k] = (uint8_t)(c >> (8 * k));
+            for (uint32_t i = 0; i < c; ++i) for (int k = 0; k < 4; ++k) b[4 + 4 * i + k] = (uint8_t)(job.bad[i] >> (8 * k));
+            respond_data(cmd, b, 4 + 4 * c);
+            break;
+        }
+        case CMD_XZ_SKIP:
+            nskip = 0;
+            for (uint32_t i = 0; i + 4 <= len && nskip < MAX_SKIP; i += 4) skip_list[nskip++] = le32(d + i);
+            respond(cmd, nskip, 0, 0);
+            break;
         case CMD_CHANGE_BAUD: cmd_baud(d, len); break;
         case CMD_READ_REG:    respond(cmd, len >= 4 ? REG(le32(d)) : 0, 0, 0); break;
         case CMD_SET_PARAMS:
