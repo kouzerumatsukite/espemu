@@ -17,6 +17,7 @@ void soc_hspi_stats(uint64_t *tx_bytes, uint64_t *pixels)
 }
 
 static void hspi_done(void);
+static bool hspi_sck_too_fast(void);
 // ---- HSPI master engine ----
 // Register map and bit meanings follow pvvx/esp8266web include/hw/spi_register.h. A USR transaction runs
 // COMMAND -> ADDR -> DUMMY -> (MOSI then MISO, or MOSI+MISO together with DOUTDIN). Command and address go out
@@ -124,7 +125,7 @@ void soc_hspi_command(uint32_t cmd)
     uint32_t user1 = peri[SPI1 + H_USER1];
     uint32_t user2 = peri[SPI1 + H_USER2];
     int st_dc = 1;
-    bool st_active = tft_spi_hspi_active(gpio_out, &st_dc);
+    bool st_active = tft_spi_hspi_active(gpio_out, &st_dc) && !hspi_sck_too_fast();
     extern bool ssd_hspi_active_check(int *dc_out);
     int ssd_dc_val = 1;
     bool ssd_active = ssd_hspi_active_check(&ssd_dc_val);
@@ -201,7 +202,35 @@ static void hspi_done(void)
     if (peri[SPI1 + H_SLAVE] & (1u << 9)) irq_raise_edge(INUM_SPI);   // SPI_TRANS_DONE_EN
 }
 
-void hspi_reset(void) { hspi_busy_until = 0; }
+// HSPI registers as the boot ROM leaves them: measured on a real ESP8266 (Minespclone TFT probe v1, read before anything touched HSPI).
+// CLOCK = 0x80003043: the sysclk bit is set, so the bus runs at 80 MHz until firmware writes the register.
+static bool hspi_clock_untouched;
+static const struct { uint32_t off, v; } hspi_rom_regs[] = {
+    { 0x08, 0x28b313 }, { 0x0c, 0x5fff0120 }, { 0x14, 0x11 }, { 0x18, 0x80003043 }, { 0x1c, 0x80000044 }, { 0x20, 0x5c000000 },
+    { 0x24, 0x70000000 }, { 0x2c, 0x1e }, { 0x30, 0x200 }, { 0x34, 0x2000000 },
+};
+void hspi_reset(void)
+{
+    hspi_busy_until = 0;
+    hspi_clock_untouched = false;
+    if (E.lax_hspi) return;
+    for (unsigned i = 0; i < sizeof hspi_rom_regs / sizeof hspi_rom_regs[0]; i++) peri[(0x100 + hspi_rom_regs[i].off) / 4] = hspi_rom_regs[i].v;
+    hspi_clock_untouched = true;
+}
+
+// INFERRED, not proven: on the board every step that went from the ROM's HSPI registers straight to 40 MHz failed, the CLOCK register read back 0
+// (80 MHz) afterwards, and a first write at 1 MHz with CS high fixed it. So the first write to CLOCK after reset is stored as 0.
+// Returns the value to keep.
+uint32_t hspi_clock_write(uint32_t v)
+{
+    if (!hspi_clock_untouched) return v;
+    hspi_clock_untouched = false;
+    return 0;
+}
+
+// The ST7735 model has no speed limit of its own; the board showed 40 MHz works and a full 80 MHz clock gives a white screen (nothing in
+// between was measured), so bytes sent at sysclk are not accepted by it.
+static bool hspi_sck_too_fast(void) { return !E.lax_hspi && hspi_clk_apb() == 1; }
 
 // SPI1 CMD as read: SPI_USR while the transfer is clocking.
 uint32_t hspi_read_cmd(uint32_t backing)

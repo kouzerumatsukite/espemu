@@ -7,6 +7,7 @@
 extern uint64_t hspi_tx_bytes;               // bytes shifted out by HSPI and the bit-bang SPI step
 
 void     hspi_reset(void);
+uint32_t hspi_clock_write(uint32_t v);   // value kept for a write to HSPI CLOCK (first write after reset is lost, inferred)
 uint32_t hspi_read_cmd(uint32_t backing);    // SPI1 CMD as read: SPI_USR while the transfer is clocking
 uint64_t hspi_due(void);                     // end of the running transfer (UINT64_MAX: idle)
 void     hspi_event(uint64_t now);

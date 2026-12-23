@@ -327,6 +327,8 @@ static void gpio(void)
     soc_set_input(16, 1); CHECK(mem_ld32(0x6000078c) == 1);
     soc_set_input(16, -1); CHECK(mem_ld32(0x6000078c) == 0);
     mem_st32(0x60000774, 1); mem_st32(0x60000768, 1);
+    CHECK(mem_ld32(0x6000078c) == 0);                                       // pad function not GPIO (measured on a real board): the pin reads 0
+    mem_st32(0x600007a0, 1);                                                // Arduino pinMode(16): GPF16 = GPIO
     CHECK(mem_ld32(0x6000078c) == 1);
     mem_st32(0x60000768, 0); CHECK(mem_ld32(0x6000078c) == 0);
 
@@ -398,6 +400,11 @@ static void hspi_read_and_timing(void)
     soc_hspi_set_slave(hspi_slave, NULL);
     CHECK(mem_ld32(0x60000800u) & (1u << 9));                               // reset value 0x205 (read on a real board): HSPI sysclk bit set
     mem_st32(0x60000800u, mem_ld32(0x60000800u) & ~(1u << 9));              // firmware that wants a divider clears it (Arduino setClockDivider)
+    CHECK(mem_ld32(H(0x18)) == 0x80003043u);                                // boot ROM value, measured on a real board
+    mem_st32(H(0x18), 0x1001u);                                             // first write after reset is lost (inferred from the board)
+    CHECK(mem_ld32(H(0x18)) == 0);
+    mem_st32(H(0x18), 0x1001u);
+    CHECK(mem_ld32(H(0x18)) == 0x1001u);
     // 8-bit command + 24-bit address + 8 dummy + 32-bit MISO read, 20 MHz (pre=1,N=1 -> div 4)
     mem_st32(H(0x18), (1u << 18) | (1u << 12) | (0u << 6) | 0u);          // CLKDIV_PRE=1, N=1(cnt 2): div (1+1)*(1+1)=4
     mem_st32(H(0x24), (7u << 28) | 0x9F);

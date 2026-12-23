@@ -408,6 +408,8 @@ class Emulator:
                 cmd.append('--lax-non32')
             if self.lax_flash80 or image.get('name') in LAX_FLASH80_IMAGES:
                 cmd.append('--lax-flash-80')
+            if image.get('name') in LAX_FLASH80_IMAGES:
+                cmd += ['--lax-hspi', '--lax-gpio16']   # same old image: its HSPI clock and GPIO16 setup also predate the board findings
             if image.get('elf'):
                 try:
                     st, lp = arduino_hooks(image['elf'])
