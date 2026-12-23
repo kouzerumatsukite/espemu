@@ -1,13 +1,11 @@
 # HWTEST22: block erase and direct SPI0 command timing
 
-HWTEST18-21 measured whole ROM `SPIWrite`, `SPIRead` and `SPIEraseSector` calls. Two flash paths had no
-measurement, so the emulator's timing for them is a **provisional estimate** until this probe is run:
+HWTEST18-21 measured whole ROM `SPIWrite`, `SPIRead` and `SPIEraseSector` calls. HWTEST22 measures the paths that
+had no data: the ROM 64 KB `SPIEraseBlock` call, and direct SPI0 commands that skip the ROM (sector erase, block
+erase, 64-byte page program), where the chip holds the status register WIP bit while busy.
 
-- the ROM 64 KB `SPIEraseBlock` call (modelled as six times the sector erase time);
-- direct SPI0 commands that skip the ROM (sector erase, block erase, 64-byte page program), where the chip holds
-  the status register WIP bit while busy and ignores a second program or erase until it clears (page program uses
-  the ROM page time, sector erase the sector model, block erase six sectors; a status write is 10 ms; chip erase
-  16 s per 4 MiB, never measured).
+> **Status:** run on hardware 2026-12-23 (248 records, 160 MHz). Results are in
+> [HARDWARE-VALIDATION.md](../../docs/HARDWARE-VALIDATION.md) and drive the emulator model.
 
 The probe never writes the status register and never issues a chip erase.
 
@@ -49,6 +47,6 @@ log is lost.
 
 ## Limits
 
-Whole-operation times at 160 MHz on one board at one temperature; direct times include the RDSR polling
+The emulator model after this run: block erase 195.5 ms to 125.5 ms by all-00 page share, direct sector erase 0.6 ms under the ROM call, direct 64-byte program 67/134 us. Whole-operation times at 160 MHz on one board at one temperature; direct times include the RDSR polling
 interval (a few microseconds). Run the emulator check with `python3 test_flash_paths_probe.py` (about 3 minutes per
 image; not part of `make check`; the validator runs in `tests/test_hwtest22.py`).

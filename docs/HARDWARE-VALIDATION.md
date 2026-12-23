@@ -105,6 +105,21 @@ The shipped image kept its record counter in `.bss` without initializing it. The
 - **C, partial programming (1-16 pages per sector, ascending):** mostly fast (28.8-33 ms mean; 0-5 of 32 slow per density). Fast-mode time falls from about 33 ms at 1 page to about 29 ms at 16 pages. The same ascending run structure is visible.
 - **Reading:** erase time depends on a chip-wide quantity, such as how much programmed data remains in the range, and not on the sector. A few programmed sectors erase fast (about 22 ms, faster than a blank 28 ms erase), and a mostly programmed range erases slowly at first. The cause is not identified. This ties HWTEST18's and HWTEST20's pass-to-pass shifts to the changing amount of programmed data. The emulator's erase model uses the programmed page count of the flash (see the HWTEST20 emulator-impact note above).
 
+### HWTEST22 results (160 MHz, 40m header; 248 records from the UART log, capture agrees)
+
+Log `esplog_20261223_152003_389.txt` plus a 6 MS/s capture (252 GPIO4 pulses, 56 s run). All verified; no failure.
+Times are from issuing the command to the call returning (ROM) or WIP clearing (direct, RDSR polled).
+
+- **64 KB block erase (ROM `SPIEraseBlock`):** blank 197.4 ms (188-211), all-FE 196.7, all-AA 195.4, only page 0 programmed
+  190.3, **all-00 125.6 ms (116-140)**. The same block repeated: 117 ms. Block erase is not 16 sector erases: it is about
+  7 blank sector times, and only 00 content speeds it up (about 36%).
+- **Direct block erase (0xD8):** blank 194.6 ms, all-00 126.1 ms: the ROM call adds about 2.8 ms.
+- **Direct sector erase (0x20), WIP:** blank 26.8 ms (25.2-29.2), all-00 22.4 ms (20.7-24.8); about 1.0 and 0.2 ms under
+  the ROM call. Levels cluster at about 21/22/25 and 25/26/29 ms.
+- **Direct page program (0x02), 64 bytes:** WIP lasts 67 us for all FF and 133-137 us for 00, 55 and random data, counted
+  from the command. The command register stays busy about 28 us (data transfer); for erase commands 2.3 us.
+- Not measured (never issued): chip erase and status register writes.
+
 ## 3. Verified facts (measured on the real chip)
 
 - **Clock tree.** Reset clock is 52 MHz (CPU = APB). PLL is programmed with `rom_i2c_writeReg(0x67, 4, reg, val)`: (reg1 0x88, reg2 0x91) = 80 MHz,

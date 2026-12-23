@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-23 08:00 UTC — Claude: replace the provisional block-erase and direct-command timings with the physical HWTEST22 results (64 KB block erase 195.5 ms, 125.5 ms when all-00; direct sector erase 0.6 ms under the ROM call; direct 64-byte program 67/134 us); record them in `docs/HARDWARE-VALIDATION.md`.
 - 2026-12-23 07:00 UTC — Claude: time the remaining flash paths under the single `--flash-latency` switch (on by default): the ROM 64 KB block erase and direct SPI0 commands (sector/block/chip erase, page program, status write), with the status-register WIP bit held while busy and write/erase commands ignored until it clears. Values are provisional estimates; add HWTEST22 (`examples/hwtest/flash_paths_probe.c`) to measure them on hardware.
 - 2026-12-23 03:00 UTC — Claude: data-aware sector erase timing from HWTEST18/20/21 (mean grows with programmed pages left in the flash; fully programmed sectors split into fast/slow groups), on by default; `--flash-latency` is now just `on` (default) or `off`, replacing `hwtest18-28`/`hwtest18-59`.
 - 2026-12-23 02:40 UTC — Claude: power-on and reset RAM is now seeded pseudo-random garbage by default (native CLI and WASM), like real hardware; `--ram-fill` takes `random`, `random:SEED` or a byte.
