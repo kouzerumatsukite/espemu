@@ -286,6 +286,16 @@ static inline void st16(uint32_t a, uint32_t v)
 
 #define ILLEGAL() do { cpu_exception(EXC_ILLEGAL, 0, pc); return; } while (0)
 
+// --force-branches: every conditional branch in flash code is taken on its 1st, 3rd... execution and falls through on its
+// 2nd, 4th..., regardless of the condition, so a run walks both sides of each branch (and loops still exit). For code mapping only.
+static int force_br(uint32_t pc, int cond)
+{
+    uint32_t o = pc - 0x40200000u;
+    if (o >= 0x100000u) return cond;
+    return ++E.fbr[o >> 1] & 1;
+}
+#define FB(c) (__builtin_expect(E.fbr != NULL, 0) ? force_br(pc, (c)) : (c))
+
 static inline int take_irq(void)
 {
     uint32_t req = E.irq_req;
@@ -335,7 +345,7 @@ static void step_slow(void)
             } else {                                                           // BEQZ.N / BNEZ.N
                 uint32_t imm6 = ((t & 3) << 4) | r;
                 int take = (t & 4) ? (A[s] != 0) : (A[s] == 0);
-                if (take) npc = pc + 4 + imm6;
+                if (FB(take)) npc = pc + 4 + imm6;
             }
             break;
         case 13:
@@ -544,14 +554,14 @@ static void step_slow(void)
             uint32_t tg = pc + 4 + sext(insn >> 12, 12);
             int32_t v = (int32_t)A[s];
             int take = m == 0 ? v == 0 : m == 1 ? v != 0 : m == 2 ? v < 0 : v >= 0;
-            if (take) npc = tg;
+            if (FB(take)) npc = tg;
             break;
         }
         case 2: {                                                              // BI0
             uint32_t tg = pc + 4 + sext(insn >> 16, 8);
             int32_t v = (int32_t)A[s], c = B4CONST[r];
             int take = m == 0 ? v == c : m == 1 ? v != c : m == 2 ? v < c : v >= c;
-            if (take) npc = tg;
+            if (FB(take)) npc = tg;
             break;
         }
         case 3: {                                                              // BI1
@@ -583,7 +593,7 @@ static void step_slow(void)
         case 13: take = (as >> (at & 31)) & 1; break;                          // BBS
         default: take = (as >> (((r & 1) << 4) | t)) & 1; break;               // BBSI
         }
-        if (take) npc = tg;
+        if (FB(take)) npc = tg;
         break;
     }
 
@@ -851,8 +861,8 @@ OP(D_S32IN): OP(D_S32I): { st32(A[s]+imm,A[t]); } if(A[s]+imm-DRAM_BASE<DRAM_SIZ
 OP(D_ADDN): OP(D_ADD): { A[r]=A[s]+A[t]; } NEXT();
 OP(D_ADDIN): { A[r]=A[s]+imm; } NEXT();
 OP(D_MOVIN): { A[s]=imm; } NEXT();
-OP(D_BEQZN): OP(D_BEQZ): { if(A[s]==0) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BNEZN): OP(D_BNEZ): { if(A[s]!=0) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BEQZN): OP(D_BEQZ): { if(FB(A[s]==0)) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BNEZN): OP(D_BNEZ): { if(FB(A[s]!=0)) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
 OP(D_MOVN): { A[t]=A[s]; } NEXT();
 OP(D_RETN): { npc=A[0]; pc_ring[pc_ring_i++&63]=pc; ic_prof_ret(A[0]); } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
 OP(D_NOPN): {  } NEXT();
@@ -876,28 +886,28 @@ OP(D_SUBX8): { A[r]=(A[s]<<3)-A[t]; } NEXT();
 OP(D_MULL): { A[r]=A[s]*A[t]; } NEXT();
 OP(D_J): { npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
 OP(D_CALL0): { A[0]=pc+3; npc=imm; pc_ring[pc_ring_i++&63]=pc; ic_prof_call(npc, pc+3); if(E.ctrace) ctrace_log(pc,npc); } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BLTZ): { if((int32_t)A[s]<0) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BGEZ): { if((int32_t)A[s]>=0) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BEQI): { if((int32_t)A[s]==B4CONST[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BNEI): { if((int32_t)A[s]!=B4CONST[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BLTI): { if((int32_t)A[s]<B4CONST[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BGEI): { if((int32_t)A[s]>=B4CONST[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BLTUI): { if(A[s]<B4CONSTU[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BGEUI): { if(A[s]>=B4CONSTU[r]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BNONE): { if(!(A[s]&A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BEQ): { if(A[s]==A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BLT): { if((int32_t)A[s]<(int32_t)A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BLTU): { if(A[s]<A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BALL): { if(!(~A[s]&A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BBC): { if(!(A[s]&(1u<<(A[t]&31)))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BBCI): { if(!(A[s]&(1u<<t))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BANY): { if(A[s]&A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BNE): { if(A[s]!=A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BGE): { if((int32_t)A[s]>=(int32_t)A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BGEU): { if(A[s]>=A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BNALL): { if(~A[s]&A[t]) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BBS): { if(A[s]&(1u<<(A[t]&31))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_BBSI): { if(A[s]&(1u<<t)) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BLTZ): { if(FB((int32_t)A[s]<0)) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BGEZ): { if(FB((int32_t)A[s]>=0)) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BEQI): { if(FB((int32_t)A[s]==B4CONST[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BNEI): { if(FB((int32_t)A[s]!=B4CONST[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BLTI): { if(FB((int32_t)A[s]<B4CONST[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BGEI): { if(FB((int32_t)A[s]>=B4CONST[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BLTUI): { if(FB(A[s]<B4CONSTU[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BGEUI): { if(FB(A[s]>=B4CONSTU[r])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BNONE): { if(FB(!(A[s]&A[t]))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BEQ): { if(FB(A[s]==A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BLT): { if(FB((int32_t)A[s]<(int32_t)A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BLTU): { if(FB(A[s]<A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BALL): { if(FB(!(~A[s]&A[t]))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BBC): { if(FB(!(A[s]&(1u<<(A[t]&31))))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BBCI): { if(FB(!(A[s]&(1u<<t)))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BANY): { if(FB(A[s]&A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BNE): { if(FB(A[s]!=A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BGE): { if(FB((int32_t)A[s]>=(int32_t)A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BGEU): { if(FB(A[s]>=A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BNALL): { if(FB(~A[s]&A[t])) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BBS): { if(FB(A[s]&(1u<<(A[t]&31)))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_BBSI): { if(FB(A[s]&(1u<<t))) npc=imm; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
 OP(D_EXTUI): { A[r]=(A[t]>>s)&imm; } NEXT();
 OP(D_SLLI): { A[r]=imm>=32?0:A[s]<<imm; } NEXT();
 OP(D_SRAI): { A[r]=(uint32_t)((int32_t)A[t]>>imm); } NEXT();
