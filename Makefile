@@ -193,6 +193,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	python3 -I tests/test_runner.py
 	python3 -I tests/test_hwtest19.py
 	python3 -I tests/test_hwtest20.py
+	python3 -I tests/test_hwtest21.py
 
 check: $(OUT) test
 	python3 -I scripts/watchdog_check.py --out build/watchdog-check.json
