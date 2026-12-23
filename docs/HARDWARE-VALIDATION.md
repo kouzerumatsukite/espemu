@@ -40,7 +40,8 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 14 | Sigma-delta at every clock step | yes | Exact; gave the APB per clock step |
 | 16 | Does SPI0_CLOCK (0x60000218) set the flash clock, or only SPI_CTRL? Prints the original SPI_CTRL/SPI_CLOCK words on GPIO4 | yes (80 MHz, 24 MS/s) | Done, emulator fixed; decode with `decode16.py` |
 | 17 | Timer interrupts polled via INTERRUPT: CCOMPARE0, FRC1 reload/one-shot, FRC2 alarm; phases 4..7 probe DPORT EDGE_INT_ENABLE bits | yes (v1..v4) | Done, emulator fixed |
-| 18 | 1 MiB OTA flash erase, four program bit-density patterns, 256 B readback | yes (160 MHz, 6 MS/s) | PASS: all 8,448 operation pulses and UART agree; [physical timing report](HWTEST18_FLASH_TIMING.md). Timing model not yet implemented. |
+| 18 | 1 MiB OTA flash erase, four program bit-density patterns, 256 B readback | yes (160 MHz, 6 MS/s) | PASS: all 8,448 operation pulses and UART agree; [physical timing report](HWTEST18_FLASH_TIMING.md). Program/erase/read ROM-call timing is modelled (`--flash-latency`, default `hwtest18-28`). |
+| 19 | Balanced page-program probe: 16 sectors x 8 rounds, FF/FE/AA/00 at every page position, ascending then descending ([PROGRAM_CONTROLS.md](../examples/hwtest/PROGRAM_CONTROLS.md)) | yes (160 MHz CPU, 40m header, 6 MS/s LA, UART log) | PASS, 2,048 records. Program time depends on the data pattern only: FF 328.0 us, FE 594.4 us, AA 595.9 us, 00 599.5 us. No page-parity, sector-parity or direction effect (<=1.3 us mean, one 00 cell ~1.8 us). HWTEST18's parity pattern was an artifact of its pattern rotation. Emulator constants (328.11/594.49/595.69/598.10 us) already agree within 1.5 us, so no model change. |
 
 ## 3. Verified facts (measured on the real chip)
 

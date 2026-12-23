@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-23 00:45 UTC — Claude: record the physical HWTEST19 result (page-program time depends on data pattern only; no parity or direction effect) in `docs/HARDWARE-VALIDATION.md`; existing emulator timing constants already match.
 - 2026-12-23 07:54 WITA (UTC+08:00), 23:54 UTC Dec 22 — Terra: add manually armed HWTEST19 program-timing controls with balanced page/sector patterns, per-call UART records and emulator canary checks.
 
 - 2026-12-23 07:22 WITA (UTC+08:00), 23:22 UTC Dec 22 — Terra: add HWTEST18 28/59 ms ROM-call flash latency scenarios; native CLI defaults to 28 ms, with instant flash selectable; preserve scheduler events and deterministic power-cut tests.
