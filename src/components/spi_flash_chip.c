@@ -1,6 +1,7 @@
 #include "spi_flash_chip.h"
 #include "emu.h"
 #include <string.h>
+#include <stdbool.h>
 
 void flash_chip_reset(flash_chip_t *c, bool qe)
 {
@@ -19,13 +20,22 @@ static bool protected_range(const flash_chip_t *c, uint32_t addr, uint32_t n)
     return addr + n > E.flash_size - sz;
 }
 
+static bool chip_busy(const flash_chip_t *c) { return c->busy_until > E.tick; }
+
+static void chip_start(flash_chip_t *c, uint64_t ns)
+{
+    c->busy_until = ns ? E.tick + (ns * 4u + 24u) / 25u : 0;   // 160 ticks per microsecond
+}
+
 static void erase(flash_chip_t *c, uint32_t addr, uint32_t size)
 {
     if (!c->wel) return;
     c->wel = false;
     addr &= ~(size - 1);
     if (protected_range(c, addr, size)) return;
+    uint64_t ns = (E.flash && addr < E.flash_size) ? (size == 0x1000 ? flash_erase_ns(addr >> 12) : flash_block_erase_ns(addr >> 12, size)) : 0;
     spi_flash_erase(addr, size);
+    chip_start(c, ns);
     spi_flash_cut_check();
 }
 
@@ -38,11 +48,17 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         return;
     }
     addr &= 0xFFFFFF;
+    if (chip_busy(c)) {                        // a busy chip only answers the status reads (and WREN/WRDI, which it also ignores)
+        switch (op) {
+        case 0x01: case 0x31: case 0x02: case 0x32: case 0x20: case 0x52: case 0xD8: case 0xC7: case 0x60: return;
+        default: break;
+        }
+    }
     int clocks = addr_lanes ? (addr_bits + addr_lanes - 1) / addr_lanes + dummy : dummy;
     switch (op) {
     case 0x06: case 0x50: c->wel = true; return;
     case 0x04: c->wel = false; return;
-    case 0x05: if (nmiso) { miso[0] = c->sr1 | (c->wel ? 2 : 0); for (uint32_t i = 1; i < nmiso; i++) miso[i] = miso[0]; } return;
+    case 0x05: if (nmiso) { miso[0] = c->sr1 | (c->wel ? 2 : 0) | (chip_busy(c) ? 1 : 0); for (uint32_t i = 1; i < nmiso; i++) miso[i] = miso[0]; } return;
     case 0x35: for (uint32_t i = 0; i < nmiso; i++) miso[i] = c->sr2; return;
     case 0x15: for (uint32_t i = 0; i < nmiso; i++) miso[i] = 0; return;
     case 0x01:
@@ -50,7 +66,7 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
             c->sr1 = mosi[0] & 0xFC;
             if (nmosi > 1) c->sr2 = mosi[1];
         }
-        c->wel = false; return;
+        c->wel = false; chip_start(c, E.flash_latency ? 10000000u : 0); return;   // status write ~10 ms (provisional)
     case 0x31:
         if (c->wel && nmosi) c->sr2 = mosi[0];
         c->wel = false; return;
@@ -88,6 +104,7 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         // The page buffer is 256 bytes: a program running past the page end wraps to its start.
         // Protection is sector/block-aligned on the supported flash sizes.
         if (!protected_range(c, addr & ~0xFFu, 256u)) {
+            chip_start(c, flash_rom_write_ns(mosi, nmosi));
             spi_flash_write_page(addr, mosi, nmosi);
             spi_flash_cut_check();
         }
@@ -101,9 +118,75 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         c->wel = false;
         if (((c->sr1 >> 2) & 7) == 0) {
             spi_flash_erase(0, E.flash_size);
+            chip_start(c, flash_chip_erase_ns());
             spi_flash_cut_check();
         }
         return;
     default: return;
     }
+}
+
+// ---- Flash busy-time model (HWTEST18..21). Used by the ROM calls and by direct SPI0 commands.
+uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t n)
+{
+    if (!E.flash_latency || !n) return 0;
+    uint32_t zeros = 0;
+    for (uint32_t i = 0; i < n; ++i) zeros += (uint32_t)__builtin_popcount((uint8_t)~buf[i]);
+    double t;
+    if (!zeros) {
+        t = 328110.0;
+    } else {
+        double d = (double)zeros / n; // zero bits per byte, 0..8
+        if (d <= 1.0) t = 594490.0;
+        else if (d <= 4.0) t = 594490.0 + (d - 1.0) * (595690.0 - 594490.0) / 3.0;
+        else t = 595690.0 + (d - 4.0) * (598100.0 - 595690.0) / 4.0;
+    }
+    return (uint64_t)(t * n / 256.0 + 0.5);
+}
+
+uint64_t flash_erase_ns(uint32_t sector)
+{
+    if (!E.flash_latency) return 0;
+    static const double knot_w[8] = {256, 768, 1280, 1792, 2304, 2816, 3328, 3840};
+    static const double knot_p[8] = {.010, .042, .076, .222, .538, .830, .913, .976};
+    static const double knot_f[8] = {24.27, 27.56, 30.60, 33.37, 33.69, 31.07, 29.39, 29.09};
+    static const double knot_s[8] = {50.01, 52.63, 52.63, 47.50, 45.18, 46.40, 49.53, 53.16};
+    double W = flash_programmed_pages();
+    if (W > 4300.0) W = 4300.0;
+    const uint8_t *sec = E.flash + (size_t)sector * 0x1000u;
+    unsigned d = 0; bool odd = false;
+    for (unsigned pg = 0; pg < 16; ++pg) {
+        bool used = false;
+        for (unsigned i = 0; i < 256; ++i) {
+            uint8_t b = sec[pg * 256u + i];
+            if (b != 0xFF) { used = true; if (b != 0x00) odd = true; }
+        }
+        d += used;
+    }
+    double ms = 27.8 - 0.31 * d + 0.00755 * W;
+    if (d == 16 && W >= knot_w[0]) {   // below the first knot the smooth mean applies (HWTEST21 phase A/B)
+        unsigned k = 0;
+        if (W <= knot_w[0]) k = 0; else if (W >= knot_w[7]) k = 6; else while (W > knot_w[k + 1]) ++k;
+        double t = (W - knot_w[k]) / (knot_w[k + 1] - knot_w[k]);
+        if (t < 0) t = 0; if (t > 1) t = 1;
+        double p = knot_p[k] + t * (knot_p[k + 1] - knot_p[k]);
+        E.erase_dither += p;
+        if (E.erase_dither >= 1.0) { E.erase_dither -= 1.0; ms = knot_s[k] + t * (knot_s[k + 1] - knot_s[k]); }
+        else ms = knot_f[k] + t * (knot_f[k + 1] - knot_f[k]);
+    }
+    if (odd) ms *= 1.10;
+    return (uint64_t)(ms * 1e6 + 0.5);
+}
+
+// 64 KB block erase. PROVISIONAL (no HWTEST22 data yet): six times the sector time of its first sector.
+uint64_t flash_block_erase_ns(uint32_t first_sector, uint32_t size)
+{
+    if (!E.flash_latency) return 0;
+    uint64_t t = flash_erase_ns(first_sector);
+    return size >= 0x10000 ? t * 6 : size >= 0x8000 ? t * 7 / 2 : t;
+}
+// Chip erase. PROVISIONAL: 16 s per 4 MiB.
+uint64_t flash_chip_erase_ns(void)
+{
+    return E.flash_latency ? (uint64_t)(16.0e9 * ((double)E.flash_size / 4194304.0)) : 0;
 }

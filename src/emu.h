@@ -348,6 +348,10 @@ uint32_t spi_flash_read(uint32_t addr, void *dst, uint32_t n);
 uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n);
 uint32_t spi_flash_erase(uint32_t addr, uint32_t n);
 uint32_t spi_flash_write_page(uint32_t addr, const void *src, uint32_t n);
+uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t n);   // busy time of a program of n bytes (ns; 0 when latency is off)
+uint64_t flash_erase_ns(uint32_t sector);                       // busy time of a 4 KB sector erase, from the flash contents
+uint64_t flash_block_erase_ns(uint32_t first_sector, uint32_t size);   // 32/64 KB block erase (provisional)
+uint64_t flash_chip_erase_ns(void);                              // whole-chip erase (provisional)
 uint32_t flash_programmed_pages(void);      // 256 B pages holding any non-0xFF byte (erase-time model input)
 void flash_pages_invalidate(void);          // call after rewriting E.flash directly
 void spi_flash_cut_check(void);  // unwind at a safe boundary, after temporary host buffers are freed

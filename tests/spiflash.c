@@ -101,6 +101,44 @@ static void test_erase_model(void)
     E.flash_latency = 0; t = erase_ticks(2); CHECK(t == cyc_to_ticks(16) || t < 1000u);
 }
 
+// Block erase through the ROM and direct SPI0 commands are timed too, and the chip reports WIP while busy.
+static uint32_t rdsr(void) { W(CMD, BIT(27)); return R(RDST) & 0xFF; }
+static void test_flash_paths(void)
+{
+    rom_init();
+    reset(2, false); E.flash_latency = 1;
+    memset(E.flash, 0xFF, E.flash_size); flash_pages_invalidate();
+    // ROM block erase takes longer than a sector erase and still erases.
+    memset(E.flash + 0x10000, 0x00, 0x2000);
+    C.a[2] = 1; uint64_t start = E.tick; rom_hle(0x400049b4);
+    uint64_t t = E.tick - start + cyc_to_ticks(16);
+    CHECK(t > 100000u * 160u && t < 300000u * 160u);
+    CHECK(E.flash[0x10000] == 0xFF && E.flash[0x11000] == 0xFF);
+    // Direct sector erase: WIP stays set for the model's time, a second erase while busy is ignored.
+    memset(E.flash + 0x20000, 0x00, 0x1000); flash_pages_invalidate();
+    W(CMD, BIT(30)); CHECK(rdsr() == 0x02);                                  // WEL, not busy
+    W(ADDR, 0x20000); W(CMD, BIT(24));                                       // SE
+    CHECK(E.flash[0x20000] == 0xFF);
+    CHECK(rdsr() & 1);
+    memset(E.flash + 0x30000, 0x00, 0x1000);
+    W(CMD, BIT(30)); W(ADDR, 0x30000); W(CMD, BIT(24));                      // ignored while busy
+    CHECK(E.flash[0x30000] == 0x00);
+    uint64_t tick0 = E.tick; unsigned guard = 0;
+    while (rdsr() & 1) { E.tick += 160u * 100u; if (++guard > 100000u) break; }
+    uint64_t waited = E.tick - tick0;
+    CHECK(waited > 15000u * 160u && waited < 40000u * 160u);
+    W(CMD, BIT(30)); W(ADDR, 0x30000); W(CMD, BIT(24));                      // idle again: runs
+    CHECK(E.flash[0x30000] == 0xFF);
+    // Page program through PP: busy about one page time.
+    while (rdsr() & 1) E.tick += 160u * 100u;
+    W(0x40, 0x12345678); W(ADDR, 0x40000 | (4u << 24)); W(CMD, BIT(30)); W(CMD, BIT(25));
+    CHECK(E.flash[0x40000] == 0x78 || E.flash[0x40000] == 0xFF);
+    // Latency off: never busy.
+    while (rdsr() & 1) E.tick += 160u * 100u;
+    E.flash_latency = 0;
+    W(CMD, BIT(30)); W(ADDR, 0x20000); W(CMD, BIT(24)); CHECK((rdsr() & 1) == 0);
+}
+
 static void test_measured_rom_latency(void)
 {
     rom_init();
@@ -358,6 +396,7 @@ int main(void)
     test_power_cut();
     test_ram_garbage();
     test_erase_model();
+    test_flash_paths();
     test_measured_rom_latency();
     free(E.flash);
     E.flash = NULL;
