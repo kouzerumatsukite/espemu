@@ -396,6 +396,8 @@ static void hspi_read_and_timing(void)
 {
     reset();
     soc_hspi_set_slave(hspi_slave, NULL);
+    CHECK(mem_ld32(0x60000800u) & (1u << 9));                               // reset value 0x205 (read on a real board): HSPI sysclk bit set
+    mem_st32(0x60000800u, mem_ld32(0x60000800u) & ~(1u << 9));              // firmware that wants a divider clears it (Arduino setClockDivider)
     // 8-bit command + 24-bit address + 8 dummy + 32-bit MISO read, 20 MHz (pre=1,N=1 -> div 4)
     mem_st32(H(0x18), (1u << 18) | (1u << 12) | (0u << 6) | 0u);          // CLKDIV_PRE=1, N=1(cnt 2): div (1+1)*(1+1)=4
     mem_st32(H(0x24), (7u << 28) | 0x9F);

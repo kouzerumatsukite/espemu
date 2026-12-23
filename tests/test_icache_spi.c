@@ -186,6 +186,7 @@ static void test_spi0_clock_register(void)
     assert(spi0_clock_div() == 4);                                        // CTRL divider 3: 20 MHz
     peri[SPI0_CLOCK_REG] = 0; spi0_clock_written(0x218);
     assert(spi0_clock_div() == 1);                                        // same registers, CLOCK written last: 80 MHz
+    peri[IOMUX_CONF_REG] |= IOMUX_CONF_SPI0_SYSCLK;                      // /1 reads right only with IO_MUX_CONF bit 8 (test_80mhz_needs_iomux_bit8)
     // Flash reads work at every divider, and a refill takes longer at a slower clock.
     peri[SPI0_CLOCK_REG] = 0x80000000u; icache_sync(); icache_flush();
     int ok = 1; uint64_t t0 = E.tick;
@@ -212,13 +213,13 @@ static uint32_t first_word_after_clock(uint32_t clock, uint32_t iomux, bool lax)
 static void test_80mhz_needs_iomux_bit8(void)
 {
     const uint32_t good = 0x13121110u;
-    assert(first_word_after_clock(0x3043, 0x005, false) == good);              // ROM /4
-    assert(first_word_after_clock(0x1001, 0x005, false) == good);              // /2 (40 MHz)
-    assert(first_word_after_clock(0x80000000u, 0x005, false) != good);         // /1, bit 8 missing: wrong
-    assert(first_word_after_clock(0x80000000u, 0x105, false) == good);         // /1 + bit 8
-    assert(first_word_after_clock(0x80000000u, 0x005, true) == good);          // --lax-flash-80
+    assert(first_word_after_clock(0x3043, 0x205, false) == good);              // ROM /4
+    assert(first_word_after_clock(0x1001, 0x205, false) == good);              // /2 (40 MHz)
+    assert(first_word_after_clock(0x80000000u, 0x205, false) != good);         // /1, bit 8 missing: wrong
+    assert(first_word_after_clock(0x80000000u, 0x305, false) == good);         // /1 + bit 8
+    assert(first_word_after_clock(0x80000000u, 0x205, true) == good);          // --lax-flash-80
     setup_flash(2, false);
-    assert(!(peri[IOMUX_CONF_REG] & 0x100));                                   // 40 MHz header: bit 8 clear
+    assert(peri[IOMUX_CONF_REG] == 0x205);                                     // 40 MHz header: as read on the board
 }
 
 int main(void)

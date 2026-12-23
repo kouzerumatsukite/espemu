@@ -141,8 +141,11 @@ static void spi0_init_from_header(void)
     ctrl |= f == 1 ? 0x1000u : (((f - 1) << 8) + f + (((f >> 1) - 1) << 4) - 1);
     peri[SPI0_CTRL_REG] = ctrl;
     peri[SPI0_CLOCK_REG] = f == 1 ? 0x80000000u : ((f - 1) << 12) | (((f >> 1) - 1) << 6) | (f - 1);   // /4 = 0x3043 (measured)
-    // A real board read 0x205 here after the ROM (header 40m). Only bit 8 is modelled: bit 9 already means HSPI /1 in hspi.c and its effect at 0x205 is untested, so it stays 0. The ROM is assumed to set bit 8 for an 80 MHz header.
-    peri[IOMUX_CONF_REG] = f == 1 ? IOMUX_CONF_SPI0_SYSCLK : 0;
+    // A real board (Minespclone power-cut probe, nosdk8266 build) read IO_MUX_CONF = 0x205 here with a 40m header: bits 0 and 2 plus bit 9.
+    // Bit 9 is the HSPI sysclk bit (Arduino SPI.cpp setClockDivider sets/clears it, MicroPython hspi.c "Set bit 9 if 80MHz sysclock required"),
+    // so firmware that never clears it runs HSPI at /1 whatever its divider says (hspi.c models that). Bit 8 is the SPI0 (flash) sysclk bit;
+    // the ROM is assumed to set it itself for an 80 MHz header.
+    peri[IOMUX_CONF_REG] = (E.iomux_conf_set ? E.iomux_conf_reset : 0x205u) | (f == 1 ? IOMUX_CONF_SPI0_SYSCLK : 0);
     clk_from_ctrl = false;
     peri[SPI0_USER_REG] = 4;                                 // SPI_CS_SETUP
     flash_chip_reset(&flash_chip, mode < 2);                 // the boot ROM enables QE for QIO/QOUT images

@@ -2430,6 +2430,7 @@ static void usage_exit(int code)
         "  --watch ADDR[=NAME]    watch execution at ADDR (optional label NAME)\n"
         "  --trace                enable instruction trace output\n"
         "  --lax-flash-80         80 MHz flash refills read right even without IO_MUX_CONF bit 8 (default: wrong words, measured on a real board)\n"
+        "  --iomux-conf V         IO_MUX_CONF after the ROM (default 0x205 as read on a real board: bit 9 set = HSPI at full clock until firmware clears it)\n"
         "  --lax-non32            allow 8/16-bit loads/stores to IRAM or flash (default: raise EXCCAUSE 3 LoadStoreError like real silicon)\n"
         "  --no-stdin             do not read commands\n"
         "  --quiet                no event stream (stderr summary only)\n"
@@ -2692,6 +2693,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) E.trace = true;
         else if (!strcmp(a, "--lax-non32")) E.lax_non32 = true;
         else if (!strcmp(a, "--lax-flash-80")) E.lax_flash80 = true;
+        else if (!strcmp(a, "--iomux-conf") && v) { E.iomux_conf_reset = (uint32_t)strtoul(v, NULL, 0); E.iomux_conf_set = true; i++; }
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage_exit(0); }
         else usage();
     }
