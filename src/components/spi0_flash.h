@@ -5,6 +5,8 @@
 #define SPI0           (0x200 / 4)           // word index of SPI0 in peri[]
 #define SPI0_CTRL_REG  (SPI0 + 2)
 #define SPI0_USER_REG  (SPI0 + 7)
+#define IOMUX_CONF_REG (0x800 / 4)         // 0x60000800, IO_MUX_CONF; reads 0x205 after the ROM on a real board
+#define IOMUX_CONF_SPI0_SYSCLK 0x100u       // bit 8: Espressif sets it for an 80 MHz flash clock
 #define SPI0_CLOCK_REG (SPI0 + 6)           // 0x60000218, SPI_CLOCK
 
 void spi0_reset(void);                       // after the peri[] backing store was cleared

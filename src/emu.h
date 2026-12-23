@@ -132,6 +132,7 @@ typedef struct {
     uint8_t *itrace;                 // --indirect-trace: bitmap (1 bit per halfword) of CALLX0/JX targets in the flash window
     int ctrace;                      // --calltrace window set
     uint64_t ctrace_from, ctrace_to; // emulated us since start
+    bool lax_flash80;                // --lax-flash-80: 80 MHz flash refills read right without IO_MUX_CONF bit 8 (default: wrong words like the measured board)
     bool lax_non32;                  // --lax-non32: allow 8/16-bit access to IRAM / flash cache (default: raise EXCCAUSE 3 like real silicon)
     uint32_t mtrace_lo, mtrace_hi;   // --mmiotrace address range (0 = off)
     uint64_t setup_calls, loop_calls;   // this boot

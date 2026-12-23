@@ -197,12 +197,37 @@ static void test_spi0_clock_register(void)
     assert(E.tick - t0 == fast * 4);
 }
 
+// Measured on a real board: SPI0_CLOCK /1 without IO_MUX_CONF bit 8 reads wrong words; with the bit, 40 MHz, or the ROM clock they are right.
+static uint32_t first_word_after_clock(uint32_t clock, uint32_t iomux, bool lax)
+{
+    setup_flash(2, false);
+    E.lax_flash80 = lax;
+    peri[SPI0_CLOCK_REG] = clock; spi0_clock_written(0x218);
+    peri[IOMUX_CONF_REG] = iomux;
+    icache_flush();
+    int ok = 1;
+    return icache_ld32(FLASHMAP_BASE + 0x1000, &ok);
+}
+
+static void test_80mhz_needs_iomux_bit8(void)
+{
+    const uint32_t good = 0x13121110u;
+    assert(first_word_after_clock(0x3043, 0x005, false) == good);              // ROM /4
+    assert(first_word_after_clock(0x1001, 0x005, false) == good);              // /2 (40 MHz)
+    assert(first_word_after_clock(0x80000000u, 0x005, false) != good);         // /1, bit 8 missing: wrong
+    assert(first_word_after_clock(0x80000000u, 0x105, false) == good);         // /1 + bit 8
+    assert(first_word_after_clock(0x80000000u, 0x005, true) == good);          // --lax-flash-80
+    setup_flash(2, false);
+    assert(!(peri[IOMUX_CONF_REG] & 0x100));                                   // 40 MHz header: bit 8 clear
+}
+
 int main(void)
 {
     test_ifetch_and_progmem_refill();
     test_strict_qe_and_dpd_enforcement();
     test_spi0_gpio_waveform_export();
     test_spi0_clock_register();
+    test_80mhz_needs_iomux_bit8();
     puts("test_icache_spi: all 4 suites passed");
     return 0;
 }

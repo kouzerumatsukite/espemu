@@ -2429,6 +2429,7 @@ static void usage_exit(int code)
         "  --mmiotrace LO:HI      log MMIO accesses in hex address range LO:HI\n"
         "  --watch ADDR[=NAME]    watch execution at ADDR (optional label NAME)\n"
         "  --trace                enable instruction trace output\n"
+        "  --lax-flash-80         80 MHz flash refills read right even without IO_MUX_CONF bit 8 (default: wrong words, measured on a real board)\n"
         "  --lax-non32            allow 8/16-bit loads/stores to IRAM or flash (default: raise EXCCAUSE 3 LoadStoreError like real silicon)\n"
         "  --no-stdin             do not read commands\n"
         "  --quiet                no event stream (stderr summary only)\n"
@@ -2690,6 +2691,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--strict")) E.strict = true;
         else if (!strcmp(a, "--trace")) E.trace = true;
         else if (!strcmp(a, "--lax-non32")) E.lax_non32 = true;
+        else if (!strcmp(a, "--lax-flash-80")) E.lax_flash80 = true;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage_exit(0); }
         else usage();
     }

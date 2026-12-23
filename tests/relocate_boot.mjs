@@ -19,7 +19,7 @@ function frame(name, img) {
   const bin = join(tmp, name + '.bin'), ppm = join(tmp, name + '.ppm');
   writeFileSync(bin, img);
   spawnSync(emu, ['--flash', bin, '--flash-size', '4194304', '--tft-controller', 'ili9341', '--st7735-size', '320x240', '--st7735-dc', '5',
-    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--st7735-out', ppm, '--no-stdin'], { timeout: 120000, stdio: 'ignore' });
+    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--st7735-out', ppm, '--no-stdin', '--lax-flash-80'], { timeout: 120000, stdio: 'ignore' });
   return existsSync(ppm) ? readFileSync(ppm) : Buffer.alloc(0);
 }
 const destroy = img => { const c = Uint8Array.from(img); for (const s of bad) c.fill(0xA5, s, s + 0x1000); return c; };
@@ -35,7 +35,7 @@ const same = Buffer.compare(ref, fixed) === 0, brokenSame = Buffer.compare(ref, 
 {
   const xt = join(tmp, 'x.txt'), binx = join(tmp, 'x.bin'); writeFileSync(binx, orig);
   spawnSync(emu, ['--flash', binx, '--flash-size', '4194304', '--tft-controller', 'ili9341', '--st7735-size', '320x240', '--st7735-dc', '5',
-    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--no-stdin', '--exec-trace', xt, '--flash-read-trace', join(tmp, 'reads.txt')], { timeout: 120000, stdio: 'ignore' });
+    '--st7735-cs', '15', '--speed', '0', '--max-seconds', '4', '--quiet', '--no-stdin', '--lax-flash-80', '--exec-trace', xt, '--flash-read-trace', join(tmp, 'reads.txt')], { timeout: 120000, stdio: 'ignore' });
   const exec = readFileSync(xt, 'utf8').split(/\s+/).filter(Boolean).map(x => parseInt(x, 16));
   const { shift } = createRequire(import.meta.url)(join(root, 'gui/relocate.js'));
   const objectStarts = [...new Set(readFileSync(join(tmp, 'reads.txt'), 'utf8').split('\n').filter(Boolean).map(l => parseInt(l.split(' ')[2], 16))
