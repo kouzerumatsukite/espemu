@@ -200,8 +200,10 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
     puts0("START in 500 ms; expect about 4 minutes\r\n"); delay_ms(500);
     high(PHASE); delay_us(1000); low(PHASE); delay_ms(10);
 
+    // This image has no C runtime: .bss is NOT zeroed on real hardware (the emulator
+    // fills RAM with 0 unless --ram-fill is used). Initialise every counter explicitly.
+    nrec = 0; base = 0; last_c = ccount();
     // Start from a blank range so every phase has a known initial state.
-    base = 0; last_c = ccount();
     for (uint32_t s = 0; s < SECTORS; ++s) {
         int rc = SPIEraseSector(OTA_BEGIN / SECTOR + s);
         if (rc) stop_error("initial erase", OTA_BEGIN + s * SECTOR, (uint32_t)rc);
@@ -254,6 +256,7 @@ void __attribute__((noreturn, section(".entry"))) entry(void) {
     }
     low(PHASE);
 
+    if (nrec != RECS) stop_error("record count", nrec, RECS);
     puts0("RESULT E,phase,pass,k,sector,pages,cycles,start_cycles_div1024\r\n");
     for (uint32_t i = 0; i < nrec; ++i) {
         const struct rec *r = &recs[i];
