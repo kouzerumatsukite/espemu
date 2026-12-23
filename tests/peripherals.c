@@ -319,6 +319,19 @@ static void timer_int_enables(void)
     CHECK(C.intpend & (1u << INUM_FRC2));
 }
 
+static void uart_rx_needs_u0rxd(void)
+{
+    reset();
+    uint8_t d[] = { 0x41 };
+    mem_st32(U0 + 0x14, 80);
+    mem_st32(0x60000814u, 0x30);                              // GPIO3 IO_MUX function 3 = GPIO (Arduino pinMode(3)): host input must not arrive
+    soc_uart_rx(0, d, 1); uart_adv(20);
+    CHECK((mem_ld32(U0 + 0x1c) & 0xFF) == 0);
+    mem_st32(0x60000814u, 0);                                 // back on U0RXD
+    soc_uart_rx(0, d, 1); uart_adv(20);
+    CHECK((mem_ld32(U0 + 0x1c) & 0xFF) == 1);
+}
+
 static void gpio(void)
 {
     reset();
@@ -471,7 +484,7 @@ static void hspi_duplex_quad(void)
 
 int main(void)
 {
-    uart_rx(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
+    uart_rx(); uart_rx_needs_u0rxd(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
     hspi_read_and_timing(); hspi_duplex_quad();
     printf("peripherals: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;

@@ -99,6 +99,9 @@ static void uart_autobaud_frame(uart_t *U, uint8_t d, uint32_t baud)
 // A frame reached the receiver at time 'at'. 'f' carries UART_F_* flags from the sender.
 static void uart_rx_arrive(uart_t *U, uint8_t d, int f, uint32_t baud, uint64_t at)
 {
+    // UART0 RX is GPIO3's IO_MUX function 0 (U0RXD): with the pad on GPIO (e.g. Arduino pinMode(3) in an I2S/OLED probe) host input never
+    // reaches the receiver. Seen on the owner's board: bare-metal tftfix3 ignored USB serial keys, serialrx (pad put back on U0RXD) took them.
+    if (U == &uart[0] && !E.lax_uart_rx && pin_func(3) != 0) return;
     int nb = 5 + ((U->conf0 >> 2) & 3);
     if (U->autobaud & 1) uart_autobaud_frame(U, d, baud);
     if (baud && U->clkdiv) {                          // sender and receiver disagree on the bit time
