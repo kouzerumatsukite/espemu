@@ -287,8 +287,8 @@ void soc_reset(bool keep_rtc)
     uart_reset();
     timers_reset();
     if (!keep_rtc) memset(mem_rtc, 0, sizeof mem_rtc);
-    memset(mem_dram, 0, sizeof mem_dram);
-    memset(mem_iram, 0, sizeof mem_iram);
+    memset(mem_dram, E.dram_fill, sizeof mem_dram);
+    memset(mem_iram, E.dram_fill, sizeof mem_iram);
     E.irq_lines = 0;
     rtc_reset(keep_rtc);
     E.flash_map_off = 0;

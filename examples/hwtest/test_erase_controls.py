@@ -37,7 +37,7 @@ def main():
             initial[:len(binary)] = binary
             src, out, uart = (d / n for n in ('flash.bin', 'out.bin', 'uart.txt'))
             src.write_bytes(initial)
-            other = ('--flash-latency', args.flash_latency) if args.flash_latency else ()
+            other = ('--ram-fill', '0xA5') + (('--flash-latency', args.flash_latency) if args.flash_latency else ())
             log = run(args.emu, src, out, uart, script, other=other, seconds=400)
             mhz, erase, prog = parse(log)
             assert mhz == args.mhz

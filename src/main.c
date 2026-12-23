@@ -2290,6 +2290,7 @@ static void usage_exit(int code)
         "  --flash-size BYTES     set physical capacity (fixed for ESP8285 profiles)\n"
         "  --flash-id HEX         set the 24-bit JEDEC flash ID\n"
         "  --flash-latency NAME   hwtest18-28 (default), hwtest18-59, or off\n"
+        "  --ram-fill BYTE        power-on byte of DRAM/IRAM (default 0); real RAM is not zeroed, use e.g. 0xA5 to catch uninitialized statics\n"
         "  --reset-clock N        CPU/APB clock before the guest programs the PLL: 52 (default, the chip's real reset clock) or 80 (for images that rely on the SDK having already set 80 MHz)\n"
         "  --flash-mhz N          flash clock 20, 26, 40 or 80 MHz instead of the image header's (a real NodeMCU read a 40m DIO image as ~20 MHz: 7.6 us per cache line)\n"
         "  --flash-qe MODE        ignore (default) or strict: with strict, quad reads/programs fail (bus reads 0xFF)\n"
@@ -2434,6 +2435,12 @@ int main(int argc, char **argv)
             if (!forced_id || forced_id > 0xffffffu) {
                 fprintf(stderr, "flash ID must be a nonzero 24-bit value\n"); return 2;
             }
+            i++;
+        }
+        else if (!strcmp(a, "--ram-fill") && v) {
+            char *end; unsigned long f = strtoul(v, &end, 0);
+            if (*end || f > 255) { fprintf(stderr, "--ram-fill takes a byte value (0..255)\n"); return 2; }
+            E.dram_fill = (uint8_t)f;
             i++;
         }
         else if (!strcmp(a, "--flash-latency") && v) {

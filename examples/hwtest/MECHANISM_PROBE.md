@@ -7,6 +7,13 @@ sector address (sawtooth with periods 17 and 18 erases when ascending, 16 and
 17 when descending, shifting one sector per pass). HWTEST21 tries to find what
 drives it. It measures whole blocking ROM `SPIEraseSector` calls, not chip WIP.
 
+> **Status:** the first physical run lost its UART log to a firmware bug (an
+> uninitialized record counter; real RAM is not zeroed). The bug is fixed in
+> `mechanism_probe.c`, but do not reflash: all 3,576 records were recovered
+> from the capture with `sr_to_mechanism_log.py` and are in
+> [HARDWARE-VALIDATION.md](../../docs/HARDWARE-VALIDATION.md). Use
+> `--ram-fill 0xA5` when testing firmware in the emulator.
+
 ## Destructive: read before flashing
 
 Same scope and warnings as [HWTEST20](ERASE_CONTROLS.md): spare ESP8266 with
@@ -54,3 +61,16 @@ run lengths per order.
 Whole ROM calls at 160 MHz on one board at one temperature. Phases run back
 to back, so wear and heating accumulate. The probe cannot see the chip's
 internal erase steps; it can only narrow down what the timing depends on.
+
+## Recovering a run from the capture
+
+If the UART log is lost but a 6 MS/s capture with GPIO4 on D6 spans the run:
+
+```sh
+python3 sr_to_mechanism_log.py capture.sr recovered.txt
+python3 analyze_mechanism_probe.py recovered.txt
+```
+
+The tool ignores pulses under 5 ms (boot noise) and over 200 ms (the arming
+pulse), requires exactly 3,576 erase pulses, and rebuilds each record from the
+fixed plan, so cycles carry one sample (0.17 us) of quantization.
