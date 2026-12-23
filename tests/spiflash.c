@@ -61,12 +61,52 @@ static void test_ram_garbage(void)
     CHECK(mem_dram[5] == 0 && mem_iram[5] == 0);
 }
 
+// Erase time grows with the programmed pages left in the flash (HWTEST18/20/21).
+static uint64_t erase_ticks(uint32_t sector)
+{
+    C.a[2] = sector; uint64_t start = E.tick; rom_hle(0x40004a00);
+    return E.tick - start + cyc_to_ticks(16);
+}
+static void test_erase_model(void)
+{
+    rom_init();
+    reset(2, false); E.flash_latency = 1;
+    memset(E.flash + 0x4000, 0xFF, 0x1000);
+    // Blank flash, blank sector: 27.8 ms (HWTEST20 step 1: 27.82 ms).
+    memset(E.flash, 0xFF, E.flash_size); flash_pages_invalidate();
+    uint64_t t = erase_ticks(10);
+    CHECK(t >= 27700u * 160u && t <= 27900u * 160u);
+    // A lone fully programmed sector is faster than blank (HWTEST21 phase A: ~22.6 ms).
+    memset(E.flash + 0x10000, 0, 0x1000); flash_pages_invalidate();
+    t = erase_ticks(0x10);
+    CHECK(t >= 22000u * 160u && t <= 24000u * 160u);
+    // Time rises with the programmed pages left: mean over 32 erases of fully programmed 00 sectors
+    // (W falls 3584 -> 3072 pages: HWTEST21 pooled mean 47.8 ms, mostly slow group).
+    memset(E.flash, 0, 0xE0000); flash_pages_invalidate();
+    E.erase_dither = 0;
+    uint64_t sum = 0, slow = 0;
+    for (uint32_t i = 0; i < 32; ++i) { t = erase_ticks(i); sum += t; slow += t >= 40000u * 160u; }
+    CHECK(sum / 32 >= 43000u * 160u && sum / 32 <= 53000u * 160u && slow >= 24);
+    CHECK(flash_programmed_pages() == 3584u - 32u * 16u);      // each erase released its 16 pages
+    // Later erases (W < 2000 pages) are mostly fast: mean about 36 ms and falling.
+    memset(E.flash, 0xFF, E.flash_size); memset(E.flash, 0, 0x80000); flash_pages_invalidate();    // W = 2048
+    t = 0; for (uint32_t i = 0; i < 16; ++i) t += erase_ticks(i);
+    CHECK(t / 16 >= 28000u * 160u && t / 16 <= 46000u * 160u);
+    // Deterministic: the same state and dither give the same time again.
+    reset(2, false); E.flash_latency = 1; memset(E.flash, 0, 0xE0000); flash_pages_invalidate(); E.erase_dither = 0;
+    uint64_t a = erase_ticks(0), b = erase_ticks(1);
+    reset(2, false); E.flash_latency = 1; memset(E.flash, 0, 0xE0000); flash_pages_invalidate(); E.erase_dither = 0;
+    CHECK(erase_ticks(0) == a && erase_ticks(1) == b);
+    // Off: instant.
+    E.flash_latency = 0; t = erase_ticks(2); CHECK(t == cyc_to_ticks(16) || t < 1000u);
+}
+
 static void test_measured_rom_latency(void)
 {
     rom_init();
     const uint8_t patterns[] = {0xff, 0xfe, 0xaa, 0x00};
     const uint64_t ns[] = {328110, 594490, 595690, 598100};
-    for (unsigned profile = 1; profile <= 2; ++profile) {
+    for (unsigned profile = 1; profile <= 1; ++profile) {
         reset(2, false); E.flash_latency = profile;
         for (unsigned p = 0; p < 4; ++p) {
             memset(mem_dram + 0x100, patterns[p], 256);
@@ -86,7 +126,10 @@ static void test_measured_rom_latency(void)
         CHECK(mem_dram[0x400] == 0xff);
         CHECK(C.intpend & (1u << INUM_CCOMP));
         C.a[2] = 4; start = E.tick; rom_hle(0x40004a00);
-        CHECK(E.tick - start == (profile == 1 ? 28000u : 59000u) * 160u - cyc_to_ticks(16));
+        {   // sector 4 holds FE/AA/00 pages (d = 3, other content): (27.8 - 0.31 d + 7.55 us W) * 1.10 with W = 5 pages
+            uint64_t t = E.tick - start + cyc_to_ticks(16);
+            CHECK(t > 29000u * 160u && t < 30200u * 160u);
+        }
         CHECK(E.flash[0x4100] == 0xff);
         // Partial pages scale by length (an extrapolation; only 256 B was
         // measured). Last loop pattern is all-00: 128 B = half of 598.10 us.
@@ -314,6 +357,7 @@ int main(void)
 
     test_power_cut();
     test_ram_garbage();
+    test_erase_model();
     test_measured_rom_latency();
     free(E.flash);
     E.flash = NULL;

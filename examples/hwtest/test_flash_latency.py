@@ -41,7 +41,7 @@ def main():
     p.add_argument('--images', type=pathlib.Path, default=HERE / 'out-flash-latency')
     p.add_argument('--mhz', type=int, default=160)
     p.add_argument('--baseline', action='store_true', help='test original address-dependent pattern')
-    p.add_argument('--flash-latency', choices=('off', 'hwtest18-28', 'hwtest18-59'), default=None,
+    p.add_argument('--flash-latency', choices=('off', 'on'), default=None,
                    help='omit to test the emulator default')
     args = p.parse_args()
     name = 'hwtest18' if args.baseline else 'hwtest18-patterns'
@@ -82,8 +82,7 @@ def main():
                     assert set(counts.values()) == {64}, counts
             assert pulse_groups(pins) == [[1, 256], [0, 4096], [1, 4096]]
             if args.flash_latency != 'off':
-                targets_ns = {'ERASE': 59000000 if args.flash_latency == 'hwtest18-59' else 28000000,
-                              'PROGRAM_FF': 328110, 'PROGRAM_FE': 594490,
+                targets_ns = {'PROGRAM_FF': 328110, 'PROGRAM_FE': 594490,
                               'PROGRAM_AA': 595690, 'PROGRAM_00': 598100,
                               'READ_VERIFY': 78320}
                 for label, target_ns in targets_ns.items():
@@ -92,6 +91,9 @@ def main():
                     # GPIO marker and CCOUNT instructions add a few cycles around the ROM call.
                     expected = target_ns * args.mhz / 1000
                     assert abs(int(match.group(1)) - expected) <= 128, (label, match.group(1), expected)
+                # Erase time follows the programmed-page model (22-60 ms for 256 full sectors; see the manual).
+                match = re.search(r'^ERASE count=\d+ min_cycles=\d+ mean_cycles=(\d+)', log, re.M)
+                assert match and 22000 * args.mhz <= int(match.group(1)) <= 60000 * args.mhz, log
             print(freq, 'PASS: exact OTA bytes, canaries unaffected, marker counts')
             for line in log.splitlines():
                 if line.startswith(('ERASE ', 'PROGRAM_FF ', 'PROGRAM_FE ',

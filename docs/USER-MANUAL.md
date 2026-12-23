@@ -724,44 +724,46 @@ keeps zero-filled RAM.
 
 ### Measured ROM flash latency (ESP8266)
 
-The native `esp8266emu` CLI defaults to the `hwtest18-28` scenario. Use
-`--flash-latency hwtest18-59` for the slower erase population in Kouzy's
-[HWTEST18 physical report](https://github.com/kouzerumatsukite/espemu/pull/65),
-or `--flash-latency off` for instant flash. The 28 ms scenario represents the
-slightly more common fast population in that run; it does not reproduce its
-full bimodal distribution. These are scenarios for one measured board, not a
-model of all flash devices or their wear. The web/WASM runner uses the same
-`hwtest18-28` default; it has no selector for the other scenarios.
+Flash timing is on by default in the native CLI and the web/WASM runner. It
+follows what Kouzy's boards measured in HWTEST18-21 (whole blocking ROM calls
+at 160 MHz). The only switch is `--flash-latency off`, which makes ROM flash
+calls instant like before; `--flash-latency on` is the default and exists for
+scripts. It is not a model of all flash devices or of wear.
 
-Only successful blocking ROM HLE calls are modeled. A 4 KiB sector erase is
-28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs. A ROM
-write is split at 256-byte page boundaries like the ROM does, and each chunk
-is timed by its data (HWTEST18/19): 328.11 µs per 256 bytes when every byte is
-0xFF, otherwise 594.49 µs for data with at most one zero bit per byte, rising
-to 595.69 µs at four and 598.10 µs at eight zero bits per byte (all-FE, AA and
-00). Mixed data is linearly interpolated by its mean zero-bit density. HWTEST19
-showed no dependence on page parity, sector parity or write direction.
-Chunks shorter than a page were never measured and scale linearly by length,
-which is an extrapolation. Block erases, direct SPI0 commands and iCache
-refills keep their existing timings. No timing is inferred from prior erase
-contents.
+What it covers (successful blocking ROM calls only):
 
-Values cover the whole ROM call rather than a separate chip busy period.
-The added wait subtracts any virtual time already spent inside the HLE call
-and the normal ROM return charge; the SPI0 command path receives no second
-delay. Peripheral and watchdog events run while the guest CPU waits, and
-interrupts become pending for dispatch after the call. Reset or watchdog
-during a wait aborts the pending flash mutation. The separate `--power-cut`
-byte-prefix injector still applies its selected prefix at the mutation
-boundary; it does not model analog progress through the wait. The profile
-survives guest resets and is lost when the emulator process exits.
+- **Read:** an aligned 256-byte read to word-aligned RAM takes 78.32 us.
+- **Write:** a ROM write is split at 256-byte page boundaries like the ROM does,
+  and each chunk is timed by its data: 328.11 us per 256 bytes when every byte
+  is 0xFF, otherwise 594.49 us for at most one zero bit per byte, 595.69 us at
+  four and 598.10 us at eight zero bits per byte, interpolated by the chunk's
+  mean zero-bit density. No page or sector parity or direction effect was found
+  (HWTEST19). Chunks shorter than a page were never measured and scale linearly
+  by length, an extrapolation.
+- **Sector erase (4 KiB):** erase time grows with how much programmed data the
+  flash still holds (HWTEST20/21). With W the number of 256-byte pages holding
+  any non-0xFF byte and d the programmed pages of the sector being erased
+  (0..16), the mean is `27.8 ms - 0.31 ms * d + 7.55 us * W`. A blank sector in
+  a blank flash takes 27.8 ms, a lone programmed sector about 23 ms, and a flash
+  that is mostly programmed 50 ms or more. A fully programmed sector (d = 16)
+  lands in a fast or slow group (about 24-34 ms or 45-53 ms) whose mix follows W;
+  the choice is a deterministic error-diffusion, so runs repeat. Sectors that
+  hold anything but 00 and FF run about 10% longer. Erasing programmed data
+  early in a wipe is therefore slow, and the same wipe speeds up as it goes.
 
-The same fixed durations are used at other emulated clock settings; the
-calibration is from the reported 160 MHz CPU measurements and is not a
-clock-dependent flash model. These deterministic means exclude timing
-distributions, temperature, flash wear, physical WIP, and unsupported transfer
-shapes. Hardware measurements and end-to-end LittleFS timing are separate from
-this approximation.
+Limits: only these ROM paths are timed. Block erases, direct SPI0 commands and
+iCache refills keep their old timings. W is clamped at 4,300 pages (the
+measured range), counts the whole flash although the measurements also had
+unknown data outside the 1 MiB test range, and the regular fine structure seen
+when erasing ascending on hardware is not modelled. Values come from one board
+at one temperature and the same durations are used at every CPU clock.
+
+Peripheral and watchdog events run while the guest CPU waits, and interrupts
+become pending for dispatch after the call. A reset or watchdog during a wait
+aborts the pending flash change. The separate `--power-cut` byte-prefix
+injector still applies its selected prefix at the mutation boundary; it does
+not model analog progress through the wait. The setting survives guest resets
+and is lost when the emulator process exits.
 
 ### Deterministic power-cut tests (ESP8266)
 
