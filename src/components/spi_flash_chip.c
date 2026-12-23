@@ -33,7 +33,11 @@ static void erase(flash_chip_t *c, uint32_t addr, uint32_t size)
     c->wel = false;
     addr &= ~(size - 1);
     if (protected_range(c, addr, size)) return;
-    uint64_t ns = (E.flash && addr < E.flash_size) ? (size == 0x1000 ? flash_erase_ns(addr >> 12) : flash_block_erase_ns(addr >> 12, size)) : 0;
+    uint64_t ns = 0;
+    if (E.flash && addr + size <= E.flash_size) {
+        if (size == 0x1000) { ns = flash_erase_ns(addr >> 12); ns = ns > 600000u ? ns - 600000u : 0; }   // direct WIP is ~0.6 ms under the ROM call
+        else ns = flash_block_erase_ns(addr >> 12, size);
+    }
     spi_flash_erase(addr, size);
     chip_start(c, ns);
     spi_flash_cut_check();
@@ -66,7 +70,7 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
             c->sr1 = mosi[0] & 0xFC;
             if (nmosi > 1) c->sr2 = mosi[1];
         }
-        c->wel = false; chip_start(c, E.flash_latency ? 10000000u : 0); return;   // status write ~10 ms (provisional)
+        c->wel = false; chip_start(c, E.flash_latency ? 10000000u : 0); return;   // status write ~10 ms (not measured)
     case 0x31:
         if (c->wel && nmosi) c->sr2 = mosi[0];
         c->wel = false; return;
@@ -104,7 +108,7 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         // The page buffer is 256 bytes: a program running past the page end wraps to its start.
         // Protection is sector/block-aligned on the supported flash sizes.
         if (!protected_range(c, addr & ~0xFFu, 256u)) {
-            chip_start(c, flash_rom_write_ns(mosi, nmosi));
+            chip_start(c, flash_direct_program_ns(mosi, nmosi));
             spi_flash_write_page(addr, mosi, nmosi);
             spi_flash_cut_check();
         }
@@ -178,15 +182,32 @@ uint64_t flash_erase_ns(uint32_t sector)
     return (uint64_t)(ms * 1e6 + 0.5);
 }
 
-// 64 KB block erase. PROVISIONAL (no HWTEST22 data yet): six times the sector time of its first sector.
+// Block erase (HWTEST22, ROM SPIEraseBlock and direct 0xD8 agree): 195.5 ms for a 64 KB block holding anything but
+// all-00 pages, falling linearly to 125.5 ms when every page is 00 (the fast case seen in sector erases too).
+// 32 KB blocks scale by size (extrapolation).
 uint64_t flash_block_erase_ns(uint32_t first_sector, uint32_t size)
 {
     if (!E.flash_latency) return 0;
-    uint64_t t = flash_erase_ns(first_sector);
-    return size >= 0x10000 ? t * 6 : size >= 0x8000 ? t * 7 / 2 : t;
+    uint32_t pages = size / 256u, zero = 0;
+    const uint8_t *p = E.flash + (size_t)first_sector * 0x1000u;
+    for (uint32_t pg = 0; pg < pages; ++pg) {
+        uint32_t k = 0;
+        while (k < 256u && !p[pg * 256u + k]) ++k;
+        zero += (k == 256u);
+    }
+    double ms = (195.5 - 70.0 * zero / pages) * size / 65536.0;
+    return (uint64_t)(ms * 1e6 + 0.5);
 }
-// Chip erase. PROVISIONAL: 16 s per 4 MiB.
+// Chip erase: not measured (never run on hardware); the blank 64 KB block time times the block count (about 12.5 s per 4 MiB).
 uint64_t flash_chip_erase_ns(void)
 {
-    return E.flash_latency ? (uint64_t)(16.0e9 * ((double)E.flash_size / 4194304.0)) : 0;
+    return E.flash_latency ? (uint64_t)(195.5e6 * ((double)E.flash_size / 65536.0)) : 0;
+}
+// Busy time of a direct SPI0 page program (HWTEST22, 64 bytes issued from command to WIP clear: 67 us all FF,
+// 134 us otherwise): the ROM page model scaled to those. Other lengths are extrapolations.
+uint64_t flash_direct_program_ns(const uint8_t *buf, uint32_t n)
+{
+    uint64_t t = flash_rom_write_ns(buf, n);
+    for (uint32_t i = 0; i < n; ++i) if (buf[i] != 0xFF) return t * 9017u / 10000u;
+    return t * 8168u / 10000u;
 }
