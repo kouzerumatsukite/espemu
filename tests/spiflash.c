@@ -70,12 +70,24 @@ static void test_measured_rom_latency(void)
         C.a[2] = 4; start = E.tick; rom_hle(0x40004a00);
         CHECK(E.tick - start == (profile == 1 ? 28000u : 59000u) * 160u - cyc_to_ticks(16));
         CHECK(E.flash[0x4100] == 0xff);
-        // Unsupported shapes and mixed content do not gain invented timings.
+        // Partial pages scale by length (an extrapolation; only 256 B was
+        // measured). Last loop pattern is all-00: 128 B = half of 598.10 us.
         C.a[2] = 0x4000; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 128;
-        start = E.tick; rom_hle(0x40004a4c); CHECK(E.tick == start);
+        start = E.tick; rom_hle(0x40004a4c);
+        CHECK(E.tick - start == (598100u / 2 * 4u + 24u) / 25u - cyc_to_ticks(16));
+        // Mixed data is timed by its mean zero-bit density, between FE and 00.
         memset(mem_dram + 0x100, 0xfe, 256); mem_dram[0x101] = 0xaa;
         C.a[2] = 0x4200; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 256;
-        start = E.tick; rom_hle(0x40004a4c); CHECK(E.tick == start);
+        start = E.tick; rom_hle(0x40004a4c);
+        {
+            uint64_t t = E.tick - start + cyc_to_ticks(16); // ticks, 160/us
+            CHECK(t > 594490u * 160u / 1000u && t < 595690u * 160u / 1000u);
+        }
+        // A write crossing a page boundary is two page-bounded programs.
+        memset(mem_dram + 0x100, 0xff, 256);
+        C.a[2] = 0x4380; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 256;
+        start = E.tick; rom_hle(0x40004a4c);
+        CHECK(E.tick - start == 2 * ((328110u / 2 * 4u + 24u) / 25u - cyc_to_ticks(16)));
         // One-shot partial cut still applies after the simulated busy time.
         memset(mem_dram + 0x100, 0, 256);
         E.flash_cut_remaining = 1; E.flash_cut_bytes = 3;
