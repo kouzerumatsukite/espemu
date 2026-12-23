@@ -257,8 +257,12 @@ class Hub:
             self.console.clear()
 
 
+# Bundled images that run the flash at 80 MHz without IO_MUX_CONF bit 8 (they misread flash on the measured board; no toolchain here to rebuild them).
+LAX_FLASH80_IMAGES = {'tft_scroller_nosdk.bin'}
+
+
 class Emulator:
-    def __init__(self, hub, workdir, exe, speed, net=None, offline=OFFLINE, lax_non32=False):
+    def __init__(self, hub, workdir, exe, speed, net=None, offline=OFFLINE, lax_non32=False, lax_flash80=False):
         self.hub, self.workdir, self.exe = hub, workdir, exe
         # None, or dict: exe, profile (None = made per image), forwards [(host, guest)], hosts [NAME=IP], capture,
         # local (--net-local), gui_port
@@ -272,6 +276,7 @@ class Emulator:
         self.image = None           # dict: sha, name, size, flash_size, elf, profile
         self.speed = speed
         self.lax_non32 = lax_non32
+        self.lax_flash80 = lax_flash80
         self.gen = 0
         self.fw = FirmwareState()
 
@@ -401,6 +406,10 @@ class Emulator:
             cmd += net_args
             if self.lax_non32:
                 cmd.append('--lax-non32')
+            if self.lax_flash80 or image.get('name') in LAX_FLASH80_IMAGES:
+                cmd.append('--lax-flash-80')
+            if image.get('name') in LAX_FLASH80_IMAGES:
+                cmd += ['--lax-hspi', '--lax-gpio16']   # same old image: its HSPI clock and GPIO16 setup also predate the board findings
             if image.get('elf'):
                 try:
                     st, lp = arduino_hooks(image['elf'])
@@ -1398,6 +1407,8 @@ def main():
                     help='1 = real time (default), 0 = as fast as possible (offline only)')
     ap.add_argument('--lax-non32', action='store_true',
                     help='allow 8/16-bit access to IRAM/flash (default: fault with EXCCAUSE 3 like real silicon)')
+    ap.add_argument('--lax-flash-80', action='store_true',
+                    help='80 MHz flash reads right even without IO_MUX_CONF bit 8 (default: wrong words, as measured on a real board)')
     ap.add_argument('--workdir', default=os.path.join(os.path.expanduser('~'), '.cache', 'esp8266-emulator'))
     net = ap.add_argument_group('experimental virtual network (Arduino core 3.1.2/lwIP2, needs libslirp)')
     net.add_argument('--offline', action='store_true', help='never use the virtual network')
@@ -1448,7 +1459,7 @@ def main():
             offline = NO_RUNNER
     os.makedirs(a.workdir, exist_ok=True)
     hub = Hub()
-    emu = Emulator(hub, a.workdir, exe, a.speed, netcfg, offline, a.lax_non32)
+    emu = Emulator(hub, a.workdir, exe, a.speed, netcfg, offline, a.lax_non32, a.lax_flash_80)
     httpd = Server((a.listen, a.port), make_handler(hub, emu, a.port, a.workdir, a.allow_host))
 
     def bye(*_):

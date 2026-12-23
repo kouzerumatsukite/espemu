@@ -319,6 +319,19 @@ static void timer_int_enables(void)
     CHECK(C.intpend & (1u << INUM_FRC2));
 }
 
+static void uart_rx_needs_u0rxd(void)
+{
+    reset();
+    uint8_t d[] = { 0x41 };
+    mem_st32(U0 + 0x14, 80);
+    mem_st32(0x60000814u, 0x30);                              // GPIO3 IO_MUX function 3 = GPIO (Arduino pinMode(3)): host input must not arrive
+    soc_uart_rx(0, d, 1); uart_adv(20);
+    CHECK((mem_ld32(U0 + 0x1c) & 0xFF) == 0);
+    mem_st32(0x60000814u, 0);                                 // back on U0RXD
+    soc_uart_rx(0, d, 1); uart_adv(20);
+    CHECK((mem_ld32(U0 + 0x1c) & 0xFF) == 1);
+}
+
 static void gpio(void)
 {
     reset();
@@ -327,6 +340,8 @@ static void gpio(void)
     soc_set_input(16, 1); CHECK(mem_ld32(0x6000078c) == 1);
     soc_set_input(16, -1); CHECK(mem_ld32(0x6000078c) == 0);
     mem_st32(0x60000774, 1); mem_st32(0x60000768, 1);
+    CHECK(mem_ld32(0x6000078c) == 0);                                       // pad function not GPIO (measured on a real board): the pin reads 0
+    mem_st32(0x600007a0, 1);                                                // Arduino pinMode(16): GPF16 = GPIO
     CHECK(mem_ld32(0x6000078c) == 1);
     mem_st32(0x60000768, 0); CHECK(mem_ld32(0x6000078c) == 0);
 
@@ -396,6 +411,14 @@ static void hspi_read_and_timing(void)
 {
     reset();
     soc_hspi_set_slave(hspi_slave, NULL);
+    CHECK(mem_ld32(0x60000800u) & (1u << 9));                               // reset value 0x205 (read on a real board): HSPI sysclk bit set
+    mem_st32(0x60000800u, mem_ld32(0x60000800u) & ~(1u << 9));              // firmware that wants a divider clears it (Arduino setClockDivider)
+    CHECK(mem_ld32(H(0x18)) == 0x80003043u);                                // boot ROM value, measured on a real board
+    mem_st32(H(0x18), 0x1001u);                                             // CTRL still holds the ROM value: the write is lost (inferred from the board)
+    CHECK(mem_ld32(H(0x18)) == 0);
+    mem_st32(H(0x08), 0);                                                   // Arduino / hspiClean order: CTRL first
+    mem_st32(H(0x18), 0x1001u);
+    CHECK(mem_ld32(H(0x18)) == 0x1001u);
     // 8-bit command + 24-bit address + 8 dummy + 32-bit MISO read, 20 MHz (pre=1,N=1 -> div 4)
     mem_st32(H(0x18), (1u << 18) | (1u << 12) | (0u << 6) | 0u);          // CLKDIV_PRE=1, N=1(cnt 2): div (1+1)*(1+1)=4
     mem_st32(H(0x24), (7u << 28) | 0x9F);
@@ -461,7 +484,7 @@ static void hspi_duplex_quad(void)
 
 int main(void)
 {
-    uart_rx(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
+    uart_rx(); uart_rx_needs_u0rxd(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
     hspi_read_and_timing(); hspi_duplex_quad();
     printf("peripherals: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;

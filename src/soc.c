@@ -55,7 +55,7 @@ static void peri_write(uint32_t off, uint32_t v)
     if (off >= 0xF00 && off < 0x1000) { uart_write(1, off - 0xF00, v); return; }
     if (off >= 0x300 && off < 0x400) { gpio_write(off - 0x300, v); return; }
     if (off >= 0x600 && off < 0x700) { timer_write(off - 0x600, v); return; }
-    peri[off / 4] = v;
+    peri[off / 4] = off == 0x118 ? hspi_clock_write(v) : v;   // HSPI CLOCK: the first write after reset is lost (inferred, see hspi.c)
     if (off == 0x100) soc_hspi_command(v);                    // SPI1 (HSPI) CMD
     else if (off == 0x200) soc_flash_command(v);              // SPI0 CMD
     else if (off == 0x208 || off == 0x218) { spi0_clock_written(off); icache_sync(); }   // SPI0 CTRL / CLOCK: the refill time follows the flash clock

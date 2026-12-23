@@ -17,6 +17,7 @@ void soc_hspi_stats(uint64_t *tx_bytes, uint64_t *pixels)
 }
 
 static void hspi_done(void);
+static bool hspi_sck_too_fast(void);
 // ---- HSPI master engine ----
 // Register map and bit meanings follow pvvx/esp8266web include/hw/spi_register.h. A USR transaction runs
 // COMMAND -> ADDR -> DUMMY -> (MOSI then MISO, or MOSI+MISO together with DOUTDIN). Command and address go out
@@ -53,7 +54,8 @@ static uint32_t hspi_beat_in(int phase, uint32_t out, int width)
 static uint64_t hspi_clk_apb(void)
 {
     uint32_t clk = peri[SPI1 + H_CLOCK];
-    if ((clk & (1u << 31)) || (peri[0x800 / 4] & (1u << 9))) return 1;
+    // IO_MUX_CONF bit 9 does NOT speed HSPI up (board: 512 bits still took 13.1 us at 40 MHz with it set), so only CLOCK bit 31 counts.
+    if (clk & (1u << 31)) return 1;
     uint64_t pre = ((clk >> 18) & 0x1FFF) + 1, n = ((clk >> 12) & 0x3F) + 1;
     return pre * n;
 }
@@ -124,7 +126,7 @@ void soc_hspi_command(uint32_t cmd)
     uint32_t user1 = peri[SPI1 + H_USER1];
     uint32_t user2 = peri[SPI1 + H_USER2];
     int st_dc = 1;
-    bool st_active = tft_spi_hspi_active(gpio_out, &st_dc);
+    bool st_active = tft_spi_hspi_active(gpio_out, &st_dc) && !hspi_sck_too_fast();
     extern bool ssd_hspi_active_check(int *dc_out);
     int ssd_dc_val = 1;
     bool ssd_active = ssd_hspi_active_check(&ssd_dc_val);
@@ -201,7 +203,33 @@ static void hspi_done(void)
     if (peri[SPI1 + H_SLAVE] & (1u << 9)) irq_raise_edge(INUM_SPI);   // SPI_TRANS_DONE_EN
 }
 
-void hspi_reset(void) { hspi_busy_until = 0; }
+// HSPI registers as the boot ROM leaves them: measured on a real ESP8266 (Minespclone TFT probe v1, read before anything touched HSPI).
+// CLOCK = 0x80003043: the sysclk bit is set, so the bus runs at 80 MHz until firmware writes the register.
+static const struct { uint32_t off, v; } hspi_rom_regs[] = {
+    { 0x08, 0x28b313 }, { 0x0c, 0x5fff0120 }, { 0x14, 0x11 }, { 0x18, 0x80003043 }, { 0x1c, 0x80000044 }, { 0x20, 0x5c000000 },
+    { 0x24, 0x70000000 }, { 0x2c, 0x1e }, { 0x30, 0x200 }, { 0x34, 0x2000000 },
+};
+void hspi_reset(void)
+{
+    hspi_busy_until = 0;
+    if (E.lax_hspi) return;
+    for (unsigned i = 0; i < sizeof hspi_rom_regs / sizeof hspi_rom_regs[0]; i++) peri[(0x100 + hspi_rom_regs[i].off) / 4] = hspi_rom_regs[i].v;
+}
+
+// INFERRED, not proven. On the board (TFT probes v1/v2) a CLOCK write failed, reading back 0 (= 80 MHz), whenever HSPI CTRL (0x08) was still
+// non-zero (the ROM's 0x28b313): v1 steps 5, 6 and v2 steps 1, 4, 7 failed (CLOCK written first, CTRL cleared after, or ROM registers restored);
+// hspiClean() (CTRL cleared first, CLOCK second) always worked, also straight from the ROM state (v1 step 2: 513850 ns for 512 bits = 1 MHz).
+// A rule "lost while CLOCK still holds the ROM value (bit 31)" does NOT fit v1 step 2 and is not used. Probe v3 would test this one.
+// A write that itself sets bit 31 (restoring the ROM value) always sticks. --hspi-clock-lost off disables it.
+uint32_t hspi_clock_write(uint32_t v)
+{
+    if (E.lax_hspi || E.hspi_clock_lost || (v & (1u << 31))) return v;
+    return peri[SPI1 + H_CTRL] ? 0 : v;
+}
+
+// The ST7735 model has no speed limit of its own; the board showed 40 MHz works and a full 80 MHz clock gives a white screen (nothing in
+// between was measured), so bytes sent at sysclk are not accepted by it.
+static bool hspi_sck_too_fast(void) { return !E.lax_hspi && hspi_clk_apb() == 1; }
 
 // SPI1 CMD as read: SPI_USR while the transfer is clocking.
 uint32_t hspi_read_cmd(uint32_t backing)

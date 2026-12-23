@@ -75,7 +75,9 @@ void soc_pin_state(int pin, int *level, char *mode)
 int pin_level(int pin)
 {
     if (pin == 16) {
-        if (gp16_en & 1) return gp16_out & 1;
+        // Measured (Minespclone TFT probe v1, real board): with the pad function left at 0 (XPD_DCDC, the deep-sleep wake output; GPF16 = 1
+        // is GPIO, as Arduino pinMode(16) sets it) the pin read 0 whether driven high or low. --lax-gpio16 drives it regardless.
+        if (gp16_en & 1) return (E.lax_gpio16 || (gp16_func & 3) == 1) ? (gp16_out & 1) : 0;
         return ext_level[16] >= 0 ? ext_level[16] : (gp16_func & (1u << 3)) ? 0 : 1;
     }
     int is_gpio = pin_func(pin) == gpio_func_of(pin);

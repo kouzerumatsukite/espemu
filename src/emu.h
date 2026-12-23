@@ -132,6 +132,13 @@ typedef struct {
     uint8_t *itrace;                 // --indirect-trace: bitmap (1 bit per halfword) of CALLX0/JX targets in the flash window
     int ctrace;                      // --calltrace window set
     uint64_t ctrace_from, ctrace_to; // emulated us since start
+    bool iomux_conf_set;             // --iomux-conf V given
+    uint32_t iomux_conf_reset;       // --iomux-conf V: IO_MUX_CONF (0x60000800) value after the ROM; default 0x205 as read on a real board (bit 9 set: HSPI at /1 until firmware clears it)
+    bool lax_uart_rx;                // --lax-uart-rx: host serial input reaches UART0 even when GPIO3 is not on U0RXD (default: dropped)
+    bool lax_gpio16;                 // --lax-gpio16: GPIO16 output reaches the pin without the GPIO pad function (default: reads 0, measured)
+    uint8_t hspi_clock_lost;         // --hspi-clock-lost: 0 rom (default), 1 ctrl, 2 off; see hspi.c (inferred)
+    bool lax_hspi;                   // --lax-hspi: no HSPI quirks (ROM-left HSPI registers, first CLOCK write lost, TFT speed limit)
+    bool lax_flash80;                // --lax-flash-80: 80 MHz flash refills read right without IO_MUX_CONF bit 8 (default: wrong words like the measured board)
     bool lax_non32;                  // --lax-non32: allow 8/16-bit access to IRAM / flash cache (default: raise EXCCAUSE 3 like real silicon)
     uint32_t mtrace_lo, mtrace_hi;   // --mmiotrace address range (0 = off)
     uint64_t setup_calls, loop_calls;   // this boot

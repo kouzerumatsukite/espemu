@@ -141,6 +141,11 @@ static void spi0_init_from_header(void)
     ctrl |= f == 1 ? 0x1000u : (((f - 1) << 8) + f + (((f >> 1) - 1) << 4) - 1);
     peri[SPI0_CTRL_REG] = ctrl;
     peri[SPI0_CLOCK_REG] = f == 1 ? 0x80000000u : ((f - 1) << 12) | (((f >> 1) - 1) << 6) | (f - 1);   // /4 = 0x3043 (measured)
+    // A real board (Minespclone power-cut probe, nosdk8266 build) read IO_MUX_CONF = 0x205 here with a 40m header: bits 0 and 2 plus bit 9.
+    // Bit 9 is the HSPI sysclk bit (Arduino SPI.cpp setClockDivider sets/clears it, MicroPython hspi.c "Set bit 9 if 80MHz sysclock required"),
+    // so firmware that never clears it runs HSPI at /1 whatever its divider says (hspi.c models that). Bit 8 is the SPI0 (flash) sysclk bit;
+    // the ROM is assumed to set it itself for an 80 MHz header.
+    peri[IOMUX_CONF_REG] = (E.iomux_conf_set ? E.iomux_conf_reset : 0x205u) | (f == 1 ? IOMUX_CONF_SPI0_SYSCLK : 0);
     clk_from_ctrl = false;
     peri[SPI0_USER_REG] = 4;                                 // SPI_CS_SETUP
     flash_chip_reset(&flash_chip, mode < 2);                 // the boot ROM enables QE for QIO/QOUT images
@@ -342,6 +347,8 @@ uint32_t spi0_clock_div(void)
     return (((clk >> 18) & 0x1FFFu) + 1u) * (((clk >> 12) & 0x3Fu) + 1u);
 }
 
+static uint32_t spi0_misreads;
+
 void spi0_icache_read(uint32_t flash_off, uint8_t *dst, uint32_t n, uint64_t start_tick, uint32_t ticks_per_clk)
 {
     uint32_t ctrl = peri[SPI0_CTRL_REG];
@@ -349,6 +356,16 @@ void spi0_icache_read(uint32_t flash_off, uint8_t *dst, uint32_t n, uint64_t sta
     spi0_read_mode(ctrl, &op, &al, &dl, &ab, &dm);
     memset(dst, 0xFF, n);
     flash_chip_xfer(&flash_chip, op, flash_off, ab, al, dm, dl, NULL, 0, dst, n);
+    // Measured on one real ESP8266 (Wemos-class board, Minespclone powercut probe): SPI0_CLOCK = 0x80000000 (/1) alone returned
+    // wrong program words (99.7 %, first word 0x0 where 0x4000c538 was expected); with IO_MUX_CONF (0x60000800) bit 8 also set,
+    // or the Espressif sequence, the reads were right. 40 MHz and the ROM clock read right. The wrong VALUES are not
+    // characterised beyond that first word: zeros here are a stand-in, not a measured pattern.
+    if (!E.lax_flash80 && spi0_clock_div() == 1 && !(peri[IOMUX_CONF_REG] & IOMUX_CONF_SPI0_SYSCLK)) {
+        memset(dst, 0, n);
+        if (spi0_misreads++ == 0)
+            ev_log("flash refill at /1 (80 MHz) without IO_MUX_CONF bit 8 (0x60000800): returns wrong words like the measured board; "
+                   "set the bit (Espressif way) or use --lax-flash-80");
+    }
     if (gpio_export_active() && (g_gpio_pin_mask & 0x0FC0u)) {
         spi0_emit_waveforms(start_tick, ticks_per_clk, op, flash_off, ab, al, dm, dl, dst, n);
     }

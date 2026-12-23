@@ -6,6 +6,7 @@ Prebuilt image of [tft_multi_layer_scroller](https://github.com/Kouzerumatsukite
 `SCK=GPIO14`, `MOSI=GPIO13`, `DC=GPIO5`, `CS=GPIO15`, ILI9341 320x240 (`setRotation(1)`).
 
 ## Run
+This image sets the flash clock to 80 MHz without IO_MUX_CONF bit 8, which misread flash on a real board (see CHANGELOG), so the emulator now returns wrong words for it by default. Add `--lax-flash-80 --lax-hspi --lax-gpio16` to the commands below (its HSPI clock write and GPIO16 setup also predate the board findings) (the native GUI server adds it for this image by itself; the in-browser WASM page does not yet) until the image is rebuilt with the bit set.
 ```bash
 ./build/esp8266emu-gui --flash examples/tft_scroller/tft_scroller_nosdk.bin --flash-size 4194304 \
   --tft-controller ili9341 --st7735-size 320x240 --st7735-dc 5 --st7735-cs 15 --gui --gui-mode tft --speed 1 --quiet

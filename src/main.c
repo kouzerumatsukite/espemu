@@ -2429,6 +2429,12 @@ static void usage_exit(int code)
         "  --mmiotrace LO:HI      log MMIO accesses in hex address range LO:HI\n"
         "  --watch ADDR[=NAME]    watch execution at ADDR (optional label NAME)\n"
         "  --trace                enable instruction trace output\n"
+        "  --lax-flash-80         80 MHz flash refills read right even without IO_MUX_CONF bit 8 (default: wrong words, measured on a real board)\n"
+        "  --iomux-conf V         IO_MUX_CONF after the ROM (default 0x205 as read on a real board: bit 9 set = HSPI at full clock until firmware clears it)\n"
+        "  --lax-uart-rx          host serial input reaches UART0 even when GPIO3 is not on U0RXD (default: dropped, as on the board)\n"
+        "  --lax-gpio16           GPIO16 output reaches the pin even with the pad function at 0 (default: reads 0, measured on a real board)\n"
+        "  --hspi-clock-lost off  disable the inferred HSPI quirk: a CLOCK write is lost (reads 0) while HSPI CTRL is non-zero\n"
+        "  --lax-hspi             no HSPI hardware quirks: ROM-left HSPI registers, lost first CLOCK write, TFT speed limit\n"
         "  --lax-non32            allow 8/16-bit loads/stores to IRAM or flash (default: raise EXCCAUSE 3 LoadStoreError like real silicon)\n"
         "  --no-stdin             do not read commands\n"
         "  --quiet                no event stream (stderr summary only)\n"
@@ -2690,6 +2696,12 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--strict")) E.strict = true;
         else if (!strcmp(a, "--trace")) E.trace = true;
         else if (!strcmp(a, "--lax-non32")) E.lax_non32 = true;
+        else if (!strcmp(a, "--lax-flash-80")) E.lax_flash80 = true;
+        else if (!strcmp(a, "--lax-gpio16")) E.lax_gpio16 = true;
+        else if (!strcmp(a, "--lax-uart-rx")) E.lax_uart_rx = true;
+        else if (!strcmp(a, "--lax-hspi")) E.lax_hspi = true;
+        else if (!strcmp(a, "--hspi-clock-lost") && v) { E.hspi_clock_lost = !strcmp(v, "off"); i++; }
+        else if (!strcmp(a, "--iomux-conf") && v) { E.iomux_conf_reset = (uint32_t)strtoul(v, NULL, 0); E.iomux_conf_set = true; i++; }
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage_exit(0); }
         else usage();
     }

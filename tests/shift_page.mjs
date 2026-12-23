@@ -31,7 +31,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'shiftpage-'));
 function frame(name, img) {
   const bin = join(tmp, name + '.bin'), ppm = join(tmp, name + '.ppm'); writeFileSync(bin, img);
   spawnSync(emu, ['--flash', bin, '--flash-size', '4194304', '--tft-controller', 'ili9341', '--st7735-size', '320x240', '--st7735-dc', '5', '--st7735-cs', '15',
-    '--speed', '0', '--max-seconds', '4', '--quiet', '--st7735-out', ppm, '--no-stdin'], { timeout: 120000, stdio: 'ignore' });
+    '--speed', '0', '--max-seconds', '4', '--quiet', '--st7735-out', ppm, '--no-stdin', '--lax-flash-80', '--lax-hspi', '--lax-gpio16'], { timeout: 120000, stdio: 'ignore' });
   return existsSync(ppm) ? readFileSync(ppm) : Buffer.alloc(0);
 }
 const shifted = Uint8Array.from(out.image); shifted.fill(0xA5, bad, bad + 0x1000);
