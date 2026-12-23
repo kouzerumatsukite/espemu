@@ -368,8 +368,8 @@ static void step_slow(void)
                 case 0: {  // SNM0
                     uint32_t m = (insn >> 6) & 3, n = (insn >> 4) & 3;
                     if (m == 2 && n == 0) { npc = A[0]; pc_ring[pc_ring_i++ & 63] = pc; ic_prof_ret(A[0]); break; }   // RET
-                    if (m == 2 && n == 2) { npc = A[s]; pc_ring[pc_ring_i++ & 63] = pc; break; }   // JX
-                    if (m == 3 && n == 0) { uint32_t tg = A[s]; A[0] = pc + 3; npc = tg; pc_ring[pc_ring_i++ & 63] = pc; ic_prof_call(tg, pc + 3); if (E.ctrace) ctrace_log(pc, tg); break; } // CALLX0
+                    if (m == 2 && n == 2) { npc = A[s]; if (E.itrace) itrace_log(npc); pc_ring[pc_ring_i++ & 63] = pc; break; }   // JX
+                    if (m == 3 && n == 0) { uint32_t tg = A[s]; A[0] = pc + 3; npc = tg; if (E.itrace) itrace_log(tg); pc_ring[pc_ring_i++ & 63] = pc; ic_prof_call(tg, pc + 3); if (E.ctrace) ctrace_log(pc, tg); break; } // CALLX0
                     ILLEGAL();
                 }
                 case 2:  // SYNC group: ISYNC RSYNC ESYNC DSYNC EXCW MEMW EXTW NOP
@@ -915,8 +915,8 @@ OP(D_MOVNEZ): { if(A[t]) A[r]=A[s]; } NEXT();
 OP(D_MOVLTZ): { if((int32_t)A[t]<0) A[r]=A[s]; } NEXT();
 OP(D_MOVGEZ): { if((int32_t)A[t]>=0) A[r]=A[s]; } NEXT();
 OP(D_L32R): { A[t]=ld32(((C.litbase&1)?(C.litbase&0xfffff000u):((pc+3)&~3u))+imm); } NEXT();
-OP(D_JX): { npc=A[s]; pc_ring[pc_ring_i++&63]=pc; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
-OP(D_CALLX0): { npc=A[s]; A[0]=pc+3; pc_ring[pc_ring_i++&63]=pc; ic_prof_call(npc, pc+3); if(E.ctrace) ctrace_log(pc,npc); } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_JX): { npc=A[s]; if(E.itrace) itrace_log(npc); pc_ring[pc_ring_i++&63]=pc; } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
+OP(D_CALLX0): { npc=A[s]; if(E.itrace) itrace_log(npc); A[0]=pc+3; pc_ring[pc_ring_i++&63]=pc; ic_prof_call(npc, pc+3); if(E.ctrace) ctrace_log(pc,npc); } if(npc-ROM_BASE<ROM_SIZE) END(); NEXT();
 #ifdef __EMSCRIPTEN__
 default:
 #endif

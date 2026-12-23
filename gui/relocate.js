@@ -141,6 +141,7 @@
         if (ins.kind === 'l32r' && ins.target >= codeLo && ins.target < codeHi) pool.add(ins.target);
         if (ins.kind === 'call0' && ins.target >= codeLo && ins.target < codeHi && !(ins.target & 3)) callTargets.add(ins.target);
       });
+      for (const e of opts.entries || []) if (e >= codeLo && e < codeHi) callTargets.add(e & ~1);   // CALLX0/JX targets seen by the emulator (--indirect-trace)
       const starts = [...callTargets].sort((a, b) => a - b);
       funcs = starts.map((s, i) => ({ addr: s, size: (i + 1 < starts.length ? starts[i + 1] : codeHi) - s }));
     }

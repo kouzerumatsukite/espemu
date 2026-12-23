@@ -123,6 +123,7 @@ typedef struct {
     uint32_t loop_task, loop_dispatches;
     uint32_t sym_setup, sym_loop;    // optional, from the ELF
     int watch_any;                   // --watch list non-empty: check the watch bitmap on every instruction
+    uint8_t *itrace;                 // --indirect-trace: bitmap (1 bit per halfword) of CALLX0/JX targets in the flash window
     int ctrace;                      // --calltrace window set
     uint64_t ctrace_from, ctrace_to; // emulated us since start
     bool lax_non32;                  // --lax-non32: allow 8/16-bit access to IRAM / flash cache (default: raise EXCCAUSE 3 like real silicon)
@@ -366,6 +367,7 @@ void rom_init(void);
 void rom_boot(void);           // ROM loader: banner, load image at flash 0x0, jump
 void watch_hit(uint32_t pc);
 void ctrace_log(uint32_t from, uint32_t to);
+void itrace_log(uint32_t target);
 void mtrace_log(int write, uint32_t addr, uint32_t val);
 int watch_test(uint32_t pc);
 void watch_add(uint32_t pc, const char *name);
