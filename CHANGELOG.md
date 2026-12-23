@@ -11,6 +11,8 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-23 07:22 WITA (UTC+08:00), 23:22 UTC Dec 22 — Terra: add HWTEST18 28/59 ms ROM-call flash latency scenarios; native CLI defaults to 28 ms, with instant flash selectable; preserve scheduler events and deterministic power-cut tests.
+
 - 2026-12-23 07:00 WITA (UTC+08:00), 23:00 UTC Dec 22 — CutieDot: documented Kouzy's verified physical HWTEST18 run, 8,448 decoded ROM-call pulses, UART cross-check, bimodal erase and bit-density timing; added derived pulse samples and calibration guidance. No runtime changes.
 
 - 2026-12-23 06:49 WITA (UTC+08:00), 22:49 UTC Dec 22 — CutieDot: Web Serial flasher gains Copy, timestamped TXT download (named at last clear), per-line millisecond timestamps and a toggleable Autoscroll button. UART fragments and CRLF are preserved.

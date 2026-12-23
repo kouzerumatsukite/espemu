@@ -101,6 +101,7 @@ typedef struct {
     uint32_t flash_map_off;          // flash offset mapped at 0x40200000
     uint32_t flash_id;
     int flash_mhz;                   // --flash-mhz: override the image header's flash clock (20, 26, 40 or 80); 0 = use the header
+    unsigned flash_latency;          // 0: ideal; 1/2: HWTEST18 ROM-call 28/59 ms erase scenarios
     bool flash_qe_strict;            // --flash-qe strict: quad reads/programs fail unless the flash QE bit is set
     bool flash_dirty;
     // Host-controlled, one-shot NOR fault injection (not guest RAM).

@@ -150,8 +150,10 @@ and checks exact written data, all 3 MiB outside the range unchanged,
 and the 256/4096/4096 pulse counts. In patterned mode the four UART groups
 must each report 1024 pages, and each pattern must have 64 occurrences
 at every physical page offset within the sector. Extra runs verify no arm = no write and
-wrong JEDEC size = no write. Current ESPemu flash calls are instant, so
-its timings are deliberately **not** used as real measurements.
+wrong JEDEC size = no write. The test verifies the default `hwtest18-28`
+ROM-call timings; use `--flash-latency hwtest18-59` or `off` to test those
+alternatives. These emulator
+timings are not independent measurements of real hardware.
 
 Reference: the [Minespclone NoSDK partition layout](https://github.com/kouzerumatsukite/Minespclone/blob/main/platforms/nosdk8266/README.md)
 and [Espressif ROM symbol addresses](https://github.com/espressif/ESP8266_NONOS_SDK/blob/master/ld/eagle.rom.addr.v6.ld).
