@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 09:20 UTC by `tools/gen_code_map.py` (fingerprint `8de86352ca51`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 09:26 UTC by `tools/gen_code_map.py` (fingerprint `aa0b0a9dd80d`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -34,7 +34,7 @@ Generated 2026-12-23 09:20 UTC by `tools/gen_code_map.py` (fingerprint `8de86352
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 206 | 12.1 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 206 | 12.2 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
@@ -43,7 +43,7 @@ Generated 2026-12-23 09:20 UTC by `tools/gen_code_map.py` (fingerprint `8de86352
 | `gui/flasher.html` | 2132 | 98.0 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
-| `gui/relocate.js` | 69 | 4.2 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
+| `gui/relocate.js` | 261 | 14.8 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -142,6 +142,7 @@ Generated 2026-12-23 09:20 UTC by `tools/gen_code_map.py` (fingerprint `8de86352
 | `tests/peripherals.c` | 468 | 19.4 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.2 | Test / example / support file. |
 | `tests/relocate_boot.mjs` | 37 | 2.4 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
+| `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
 | `tests/rtc.c` | 88 | 3.7 | Test / example / support file. |
 | `tests/scheduler.c` | 75 | 2.7 | Test / example / support file. |
 | `tests/spiflash.c` | 418 | 20.7 | Test / example / support file. |

@@ -170,7 +170,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
 	@if command -v node >/dev/null 2>&1; then node tests/flasher_log.mjs; else echo "flasher_log: skipped (no node)"; fi
-	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs && node tests/relocate_boot.mjs; else echo "flasher_xz: skipped (no node)"; fi
+	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs && node tests/relocate_unit.mjs && node tests/relocate_boot.mjs; else echo "flasher_xz: skipped (no node)"; fi
 	ASAN_OPTIONS=detect_leaks=0 build/test-core
 	ASAN_OPTIONS=detect_leaks=0 build/test-scheduler
 	ASAN_OPTIONS=detect_leaks=0 build/test-mac
