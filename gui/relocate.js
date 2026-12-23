@@ -302,10 +302,26 @@
       return s < L;
     }).sort((a, b) => a - b);
     if (!holes.length) return { image: Uint8Array.from(image), moves: [], warnings, failed: 0 };
-    const na = a => { let n = 0; for (const h of holes) if (a >= h) n++; return a + n * SECTOR; };
-    const out = new Uint8Array(L + holes.length * SECTOR).fill(0xFF);
+    // Where each hole starts: at the beginning of the object (function, table) that may straddle the bad sector, so that nothing
+    // is cut in two. Object starts are guessed from pointer targets and CALL0/J targets; without a candidate the sector start is used.
+    const cand = new Set();
+    for (let i = 0; i + 4 <= L; i += 4) { const v = new DataView(image.buffer, image.byteOffset, image.byteLength).getUint32(i, true); if (v >= WINDOW && v < WINDOW + L && !((v - WINDOW) & 3)) cand.add(v - WINDOW); }
+    for (const p of opts.exec || []) { const ins = decode(image, p); if (ins.kind === 'call0' && ins.target < L) cand.add(ins.target); }
+    for (const e of opts.entries || []) cand.add(e & ~3);
+    const sorted = [...cand].sort((a, b) => a - b);
+    const hl = [];                                   // {at, size} in original coordinates
+    let floor = 0;
+    for (const h of holes) {
+      let at = h;
+      if (opts.guessStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
+      hl.push({ at, size: (h + SECTOR - at + 3) & ~3 });
+      floor = h + SECTOR;
+    }
+    const na = a => { let n = 0; for (const x of hl) if (a >= x.at) n += x.size; return a + n; };
+    const total = hl.reduce((t, x) => t + x.size, 0);
+    const out = new Uint8Array(L + total).fill(0xFF);
     let prev = 0;
-    for (const h of holes) { out.set(image.subarray(prev, h), na(prev)); prev = h; }
+    for (const x of hl) { out.set(image.subarray(prev, x.at), na(prev)); prev = x.at; }
     out.set(image.subarray(prev, L), na(prev));
     // pointers into the cache window
     const dv = new DataView(out.buffer), src = new DataView(image.buffer, image.byteOffset, image.byteLength);
@@ -337,8 +353,8 @@
       for (let p = CODE_FROM; p + 3 <= end;) { if (pool.has(p)) { p += 4; continue; } p += visit(p) || decode(image, p).len; }
       warnings.push('no executed-code map (--exec): instructions were found by sweeping the image, which can misread data.');
     }
-    warnings.push(`${holes.length} sector(s) inserted, ${ptrs} pointer(s) and ${fixed} instruction(s) adjusted${failed ? `, ${failed} could not be` : ''}. Anything that reads flash by absolute offset (file systems, OTA slots, SPIRead) is not adjusted.`);
-    return { image: out, moves: holes.map(h => ({ from: h, to: na(h), shifted: true })), warnings, failed };
+    warnings.push(`${holes.length} hole(s) of ${hl.map(x => '0x' + x.size.toString(16)).join(', ')} byte(s) inserted at ${hl.map(x => '0x' + x.at.toString(16)).join(', ')}, ${ptrs} pointer(s) and ${fixed} instruction(s) adjusted${failed ? `, ${failed} could not be` : ''}. Anything that reads flash by absolute offset (file systems, OTA slots, SPIRead) is not adjusted.`);
+    return { image: out, moves: holes.map((h, k) => ({ from: h, to: na(h), shifted: true, holeAt: hl[k].at, holeSize: hl[k].size })), warnings, failed };
   }
   return { relocate, shift, filterExec, parseElfFunctions, decode, encode, WINDOW, SECTOR };
 });
