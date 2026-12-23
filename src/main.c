@@ -2250,6 +2250,11 @@ static void write_xtrace(void)
         for (uint32_t o = 0; o < 0x100000; o += 2)
             if (E.xtrace[o >> 4] & (1u << ((o >> 1) & 7))) fprintf(f, "%x\n", o);
         fclose(f);
+        if (E.xfrom) {                                  // FILE.from: "offset predecessor-pc" for each first execution
+            char pn[1024]; snprintf(pn, sizeof pn, "%s.from", xtrace_path);
+            FILE *g = fopen(pn, "w");
+            if (g) { for (uint32_t o = 0; o < 0x100000; o += 2) if (E.xfrom[o >> 1]) fprintf(g, "%x %x\n", o, E.xfrom[o >> 1]); fclose(g); }
+        }
     }
     E.xtrace = NULL;
 }
@@ -2594,7 +2599,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--report") && v) { report_path = v; i++; }
         else if (!strcmp(a, "--force-branches")) { E.fbr = (uint8_t *)1; if (!E.xtrace) E.xtrace = calloc(0x10000, 1); }
-        else if (!strcmp(a, "--exec-trace") && v) { xtrace_path = v; E.xtrace = calloc(0x10000, 1); i++; }
+        else if (!strcmp(a, "--exec-trace") && v) { xtrace_path = v; E.xtrace = calloc(0x10000, 1); E.xfrom = calloc(0x80000, 4); i++; }
         else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--i2s-in") && v) { if (!i2s_open_in_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }

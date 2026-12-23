@@ -124,6 +124,7 @@ typedef struct {
     uint32_t sym_setup, sym_loop;    // optional, from the ELF
     int watch_any;                   // --watch list non-empty: check the watch bitmap on every instruction
     uint8_t *fbr;                    // --force-branches active (non-NULL)
+    uint32_t *xfrom;                 // --exec-trace: pc executed just before each address's first execution
     uint8_t *xtrace;                 // --exec-trace: bitmap of executed instruction starts in the flash window
     uint8_t *itrace;                 // --indirect-trace: bitmap (1 bit per halfword) of CALLX0/JX targets in the flash window
     int ctrace;                      // --calltrace window set

@@ -288,6 +288,7 @@ static inline void st16(uint32_t a, uint32_t v)
 
 // --force-branches: a conditional branch in flash code is always taken, regardless of its condition, unless its target was
 // already executed (E.xtrace): then it falls through, so the run keeps walking into code it has not seen. For code mapping only.
+static uint32_t xtrace_prev;   // previously fetched pc (for --exec-trace .from)
 static int force_br(uint32_t tgt, int cond)
 {
     uint32_t o = tgt - 0x40200000u;
@@ -831,7 +832,9 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
     if(__builtin_expect(observe, 0)) { \
         if(E.dbg_hook && E.dbg_hook(pc)) return; \
         if(E.entry_hook && E.entry_hook(pc)) { E.cycles+=16; E.tick+=cyc_to_ticks(16); return; } \
-        if(E.xtrace && pc-0x40200000u<0x100000u) E.xtrace[(pc-0x40200000u)>>4] |= (uint8_t)(1u<<(((pc-0x40200000u)>>1)&7)); \
+        if(E.xtrace && pc-0x40200000u<0x100000u) { uint32_t xo=pc-0x40200000u; uint8_t xb=(uint8_t)(1u<<((xo>>1)&7)); \
+            if(!(E.xtrace[xo>>4]&xb)) { E.xtrace[xo>>4]|=xb; if(E.xfrom) E.xfrom[xo>>1]=xtrace_prev; } } \
+        xtrace_prev=pc; \
         if(pc==E.sym_setup || pc==E.sym_loop || (E.watch_any && watch_test(pc))) watch_hit(pc); \
     } \
     const uint8_t *p=fetch(pc); \
