@@ -95,6 +95,26 @@
 
   // Code relocation is all-or-nothing: if any PC-relative instruction cannot be re-encoded (L32R only reaches backwards,
   // so a literal pool moved behind its users breaks them), the sector falls back to a plain data move.
+  // Drops false code from a forced-branch --exec-trace: `pairs` is [[offset, predecessorPc]]. A first execution whose predecessor is
+  // a return only counts when the instruction before it is a call (a real return address); a garbage return address does not.
+  function filterExec(image, pairs) {
+    const isRet = p => (image[p] === 0x80 && image[p + 1] === 0 && image[p + 2] === 0) || (image[p] === 0x0D && image[p + 1] === 0xF0);
+    const isCall = o => {
+      for (const len of [2, 3]) {
+        const p = o - len; if (p < 0) continue;
+        if (len === 3) { const k = decode(image, p); if (k.kind === 'call0' && k.len === 3) return true; if (image[p] === 0xC0 && image[p + 2] === 0 && (image[p + 1] >> 4) === 0) return true; }
+        if (len === 2 && image[p] === 0xD0 && (image[p + 1] & 0xF0) === 0) return true;   // not used by lx106 code; harmless
+      }
+      return false;
+    };
+    const out = [];
+    for (const [o, prev] of pairs) {
+      const pp = prev - 0x40200000;
+      if (pp >= 0 && pp < image.length && isRet(pp) && !isCall(o)) continue;
+      out.push(o);
+    }
+    return out;
+  }
   function relocate(image, bad, opts) {
     opts = opts || {};
     if (!opts.noCode) {
@@ -270,5 +290,5 @@
     for (const s of targets) out.fill(0xFF, s, s + SECTOR);
     return { image: out, moves, warnings, failed };
   }
-  return { relocate, parseElfFunctions, decode, encode, WINDOW, SECTOR };
+  return { relocate, filterExec, parseElfFunctions, decode, encode, WINDOW, SECTOR };
 });
