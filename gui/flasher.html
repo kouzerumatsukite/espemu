@@ -456,6 +456,7 @@
       <label class="inline" title="xz mode only: hex flash addresses (4 KiB sectors) that must never be written, comma separated, e.g. 0x3FB000, 0x3FC000. Their data is dropped.">Avoid
         <input id="avoidSectors" type="text" size="16" placeholder="0x3FB000,...">
       </label>
+      <label class="inline" title="Experimental. Before flashing, move the data in the Avoid sectors to free sectors behind the image and re-point every 32-bit pointer to it (strings, PROGMEM, rodata). Code that runs from those sectors is not handled."><input id="relocateChk" type="checkbox"> Relocate avoided data</label>
       <label class="inline"><input id="autoMonitor" type="checkbox" checked> Open serial monitor after flash</label>
     </div>
     <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
@@ -501,6 +502,7 @@
 
 <script src="lzma_enc.js"></script>
 <script src="xz_stub.js"></script>
+<script src="relocate.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1078,6 +1080,7 @@
   const compressMode = $('compressMode');
   const keepGoingChk = $('keepGoingChk');
   const avoidSectors = $('avoidSectors');
+  const relocateChk = $('relocateChk');
   const ESP_XZ_BADLIST = 0xDB, ESP_XZ_SKIP = 0xDC;
   let xzBad = [];
   let stubRunning = false;
@@ -1447,7 +1450,22 @@
       } else {
         log(`[WARN] Unexpected chip magic 0x${magic.toString(16)} (expected ESP8266 0xfff0c101 or ESP32 0x00f01d83)`);
       }
-      const mismatchSeg = segments.find(seg => seg.chip && seg.chip !== detectedChip);
+      let plan = segments;
+      const avoidList = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16)).filter(v => v >= 0).map(v => v & ~0xFFF);
+      if (relocateChk.checked && avoidList.length && detectedChip === 'esp8266') {
+        if (typeof FlashRelocate === 'undefined') throw new Error('relocate.js not loaded');
+        let top = 0;
+        for (const sg of segments) top = Math.max(top, sg.offset + sg.data.length);
+        const flat = new Uint8Array(top).fill(0xFF);
+        for (const sg of segments) flat.set(getPatchedData(sg), sg.offset);
+        const rr = FlashRelocate.relocate(flat, avoidList);
+        for (const m of rr.moves) log(`[RELOC] 0x${m.from.toString(16)} -> 0x${m.to.toString(16)}: ${m.patched} pointer(s) re-pointed`);
+        for (const w of rr.warnings) log(`[WARN] relocate: ${w}`);
+        plan = segments.map(sg => ({ ...sg, data: rr.image.slice(sg.offset, sg.offset + sg.data.length) }));
+        for (const m of rr.moves) plan.push({ offset: m.to, name: `relocated 0x${m.from.toString(16)}`, data: rr.image.slice(m.to, m.to + 0x1000), source: 'relocate' });
+        plan.sort((x, y) => x.offset - y.offset);
+      }
+      const mismatchSeg = plan.find(seg => seg.chip && seg.chip !== detectedChip);
       if (mismatchSeg) {
         throw new Error(`Chip mismatch: connected ${detectedChip.toUpperCase()}, but ${mismatchSeg.name} was built for ${mismatchSeg.chip.toUpperCase()}.`);
       }
@@ -1459,7 +1477,7 @@
       let useDefl = canDeflate && detectedChip === 'esp32';
       let useXz = false;
       if (detectedChip === 'esp8266' && mode === 'xz' && !canXz) log('[WARN] xz support files not loaded (lzma_enc.js / xz_stub.js); using zlib.');
-      if (canXz && detectedChip === 'esp8266' && segments.some(s => s.offset % 4096)) {
+      if (canXz && detectedChip === 'esp8266' && plan.some(s => s.offset % 4096)) {
         log('[WARN] A segment is not 4 KiB aligned; the xz stub works on whole sectors, using zlib.');
       } else if (canXz && detectedChip === 'esp8266') {
         try {
@@ -1501,11 +1519,11 @@
       }
       setStatus(`Flashing (${currentBaud})`, 'warn');
 
-      const totalBytes = segments.reduce((a, s) => a + s.data.length, 0);
+      const totalBytes = plan.reduce((a, s) => a + s.data.length, 0);
       let doneBytes = 0;
       const tStart = performance.now();
       xzBad = [];
-      for (const seg of segments) {
+      for (const seg of plan) {
         const span = (seg.data.length / totalBytes) * 100;
         if (useXz) await flashSegmentXz(seg, (doneBytes / totalBytes) * 100, span);
         else if (useDefl) await flashSegmentDefl(seg, (doneBytes / totalBytes) * 100, span);

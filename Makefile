@@ -55,13 +55,14 @@ $(GUI_OUT): $(SRC) src/gui_sdl.c $(HEADERS)
 
 gui: $(GUI_OUT)
 
-$(WASM_SITE)/esp8266emu.js: $(SRC) $(HEADERS) gui/index.html gui/flasher.html gui/lzma_enc.js gui/xz_stub.js gui/analyzer.html gui/wasm_worker.js gui/wasm_jit.js gui/esp32_worker.js
+$(WASM_SITE)/esp8266emu.js: $(SRC) $(HEADERS) gui/index.html gui/flasher.html gui/lzma_enc.js gui/xz_stub.js gui/relocate.js gui/analyzer.html gui/wasm_worker.js gui/wasm_jit.js gui/esp32_worker.js
 	@mkdir -p $(WASM_SITE)
 	$(EMCC) $(WASM_CFLAGS) $(SRC) -lm $(WASM_LDFLAGS) -o $(WASM_SITE)/esp8266emu.js
 	cp gui/index.html $(WASM_SITE)/index.html
 	cp gui/flasher.html $(WASM_SITE)/flasher.html
 	cp gui/lzma_enc.js $(WASM_SITE)/lzma_enc.js
 	cp gui/xz_stub.js $(WASM_SITE)/xz_stub.js
+	cp gui/relocate.js $(WASM_SITE)/relocate.js
 	cp gui/analyzer.html $(WASM_SITE)/analyzer.html
 	cp gui/wasm_worker.js $(WASM_SITE)/wasm_worker.js
 	cp gui/wasm_jit.js $(WASM_SITE)/wasm_jit.js
@@ -169,7 +170,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
 	@if command -v node >/dev/null 2>&1; then node tests/flasher_log.mjs; else echo "flasher_log: skipped (no node)"; fi
-	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs; else echo "flasher_xz: skipped (no node)"; fi
+	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs && node tests/relocate_unit.mjs && node tests/relocate_boot.mjs; else echo "flasher_xz: skipped (no node)"; fi
 	ASAN_OPTIONS=detect_leaks=0 build/test-core
 	ASAN_OPTIONS=detect_leaks=0 build/test-scheduler
 	ASAN_OPTIONS=detect_leaks=0 build/test-mac
