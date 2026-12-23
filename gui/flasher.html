@@ -457,6 +457,8 @@
         <input id="avoidSectors" type="text" size="16" placeholder="0x3FB000,...">
       </label>
       <label class="inline" title="Experimental. Before flashing, move the data in the Avoid sectors to free sectors behind the image and re-point every 32-bit pointer to it (strings, PROGMEM, rodata). Code that runs from those sectors is not handled."><input id="relocateChk" type="checkbox"> Relocate avoided data</label>
+      <label class="inline" title="Experimental, ESP8266. Boots the image in the built-in emulator to learn where code and data are, then leaves the Avoid sectors empty and moves everything behind them up (in 16 KiB steps, so timing stays the same). Pointers and PC-relative instructions are fixed. Worked on every sector of a test firmware except two; anything reading flash by absolute offset (file systems, OTA) is not adjusted. Needs the emulator files next to this page."><input id="shiftChk" type="checkbox"> Shift image around avoided sectors</label>
+      <label class="inline" title="Emulated seconds the image is run to find its code.">run <input id="shiftSecs" type="number" min="1" max="60" value="4" style="width:3.5em"> s</label>
       <label class="inline"><input id="autoMonitor" type="checkbox" checked> Open serial monitor after flash</label>
     </div>
     <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
@@ -503,6 +505,7 @@
 <script src="lzma_enc.js"></script>
 <script src="xz_stub.js"></script>
 <script src="relocate.js"></script>
+<script src="shift_trace.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1081,6 +1084,8 @@
   const keepGoingChk = $('keepGoingChk');
   const avoidSectors = $('avoidSectors');
   const relocateChk = $('relocateChk');
+  const shiftChk = $('shiftChk');
+  const shiftSecs = $('shiftSecs');
   const ESP_XZ_BADLIST = 0xDB, ESP_XZ_SKIP = 0xDC;
   let xzBad = [];
   let stubRunning = false;
@@ -1464,6 +1469,25 @@
         plan = segments.map(sg => ({ ...sg, data: rr.image.slice(sg.offset, sg.offset + sg.data.length) }));
         for (const m of rr.moves) plan.push({ offset: m.to, name: `relocated 0x${m.from.toString(16)}`, data: rr.image.slice(m.to, m.to + 0x1000), source: 'relocate' });
         plan.sort((x, y) => x.offset - y.offset);
+      }
+      if (shiftChk.checked && avoidList.length && detectedChip === 'esp8266') {
+        if (typeof FlashRelocate === 'undefined' || typeof ShiftTrace === 'undefined') throw new Error('relocate.js / shift_trace.js not loaded');
+        let top = 0;
+        for (const sg of segments) top = Math.max(top, sg.offset + sg.data.length);
+        const flat = new Uint8Array(top).fill(0xFF);
+        for (const sg of segments) flat.set(getPatchedData(sg), sg.offset);
+        log(`[SHIFT] Booting the image in the emulator for ${shiftSecs.value || 4} s to map its code...`);
+        let tr = null;
+        try { tr = await ShiftTrace.run(flat, Number(shiftSecs.value) || 4); }
+        catch (e) { log(`[WARN] shift: emulator not available (${e.message}); using a plain scan of the image, which is much less reliable.`); }
+        const objectStarts = tr ? tr.ptrs.map(o => o & ~0) : undefined;
+        const rr = FlashRelocate.shift(flat, avoidList, tr ? { exec: tr.exec, execPrimary: tr.exec, objectStarts } : {});
+        if (tr) log(`[SHIFT] ${tr.exec.length} instruction starts and ${tr.ptrs.length} loaded pointers found.`);
+        for (const m of rr.moves) log(`[SHIFT] 0x${m.from.toString(16)} is left empty; the image behind 0x${m.holeAt.toString(16)} moved up by 0x${m.holeSize.toString(16)}`);
+        for (const w of rr.warnings) log(`[WARN] shift: ${w}`);
+        const seg0 = segments.find(sg => sg.offset === 0 && segments.length === 1);
+        plan = [{ offset: 0, name: 'shifted image', data: rr.image, source: 'shift', chip: segments[0] && segments[0].chip }];
+        if (seg0) plan[0].chip = seg0.chip;
       }
       const mismatchSeg = plan.find(seg => seg.chip && seg.chip !== detectedChip);
       if (mismatchSeg) {

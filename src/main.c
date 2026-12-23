@@ -3044,6 +3044,35 @@ void wasm_cmd(const char *line)
     fflush(stdout);
 }
 
+// Code map for the flasher's "shift around bad sectors": call wasm_trace_start() before wasm_boot_mem(), step the emulator, then read the
+// two bitmaps (which 0: executed instruction starts, 1: flash offsets loaded as window pointers; one bit per byte offset, 128 KiB each).
+EMSCRIPTEN_KEEPALIVE
+void wasm_trace_start(void)
+{
+    free(E.xtrace); free(E.frptr);
+    E.xtrace = calloc(0x20000, 1);
+    E.frptr = calloc(0x20000, 1);
+}
+
+EMSCRIPTEN_KEEPALIVE
+uintptr_t wasm_trace_ptr(int which)
+{
+    return which ? (uintptr_t)E.frptr : (uintptr_t)E.xtrace;
+}
+
+EMSCRIPTEN_KEEPALIVE
+uint32_t wasm_trace_us(void)
+{
+    return (uint32_t)total_us();
+}
+
+EMSCRIPTEN_KEEPALIVE
+void wasm_trace_stop(void)
+{
+    free(E.xtrace); free(E.frptr);
+    E.xtrace = NULL; E.frptr = NULL;
+}
+
 EMSCRIPTEN_KEEPALIVE
 uintptr_t wasm_flash_ptr(void)
 {

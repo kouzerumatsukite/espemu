@@ -84,6 +84,7 @@ static uint32_t mmio_ld32(uint32_t a, int *ok)
         uint32_t fv;
         if (IC.model) fv = icache_ld32(a, ok);
         else { uint32_t fo = E.flash_map_off + (a - FLASHMAP_BASE); fv = fo + 4 <= E.flash_size ? rd32le(E.flash + fo) : 0xFFFFFFFFu; }
+        if (E.frptr && fv - 0x40210000u < 0xF0000u) { uint32_t po = fv - 0x40200000u; E.frptr[po >> 3] |= (uint8_t)(1u << (po & 7)); }
         if (E.frtrace) fprintf(E.frtrace, "%x %x %x\n", C.pc, a - FLASHMAP_BASE, fv);   // pc, flash offset, value
         return fv;
     }
