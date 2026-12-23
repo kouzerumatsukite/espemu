@@ -290,5 +290,55 @@
     for (const s of targets) out.fill(0xFF, s, s + SECTOR);
     return { image: out, moves, warnings, failed };
   }
-  return { relocate, filterExec, parseElfFunctions, decode, encode, WINDOW, SECTOR };
+  // Shift mode: instead of moving the contents of a bad sector away, insert an unused sector there and move everything behind it
+  // up by one sector (per bad sector). The order of all code and data is unchanged, so literal pools stay in front of their users and
+  // only instructions that span a hole need a new offset; pointers to anything behind a hole move by 4 KiB.
+  function shift(image, bad, opts) {
+    opts = opts || {};
+    const warnings = [];
+    const L = image.length;
+    const holes = [...new Set(bad.map(a => a & ~(SECTOR - 1)))].filter(s => {
+      if (s < CODE_FROM) { warnings.push(`0x${s.toString(16)}: below 0x10000 the image is loaded into RAM by the boot ROM; it cannot be shifted (sector 0 must be good).`); return false; }
+      return s < L;
+    }).sort((a, b) => a - b);
+    if (!holes.length) return { image: Uint8Array.from(image), moves: [], warnings, failed: 0 };
+    const na = a => { let n = 0; for (const h of holes) if (a >= h) n++; return a + n * SECTOR; };
+    const out = new Uint8Array(L + holes.length * SECTOR).fill(0xFF);
+    let prev = 0;
+    for (const h of holes) { out.set(image.subarray(prev, h), na(prev)); prev = h; }
+    out.set(image.subarray(prev, L), na(prev));
+    // pointers into the cache window
+    const dv = new DataView(out.buffer), src = new DataView(image.buffer, image.byteOffset, image.byteLength);
+    let ptrs = 0;
+    for (let i = 0; i + 4 <= L; i += 4) {          // from 0: the RAM data segments in the first 64 KiB hold flash pointers too
+      const v = src.getUint32(i, true);
+      if (v < WINDOW || v >= WINDOW + L) continue;
+      const a = v - WINDOW, b = na(a);
+      if (b !== a) { dv.setUint32(na(i), (WINDOW + b) >>> 0, true); ptrs++; }
+    }
+    // PC-relative instructions whose source and target are on different sides of a hole
+    let fixed = 0, failed = 0;
+    const starts = opts.exec && opts.exec.length ? opts.exec : null;
+    const visit = p => {
+      if (p < CODE_FROM || p + 3 > L) return 0;
+      const ins = decode(image, p);
+      if (!ins.kind || ins.target < 0 || ins.target >= L) return ins.len;
+      const p2 = na(p), t2 = na(ins.target);
+      if (p2 - p !== t2 - ins.target) {
+        if (encode(out, p2, ins.kind, t2)) fixed++; else { failed++; if (failed <= 8) warnings.push(`0x${p.toString(16)}: ${ins.kind} cannot span the inserted sector (out of range).`); }
+      }
+      return ins.len;
+    };
+    if (starts) for (const p of starts) visit(p);
+    else {
+      let end = L; while (end > 0 && image[end - 1] === 0xFF) end--;
+      const pool = new Set();
+      for (let p = CODE_FROM; p + 3 <= end;) { const i = decode(image, p); if (i.kind === 'l32r') pool.add(i.target); p += i.len; }
+      for (let p = CODE_FROM; p + 3 <= end;) { if (pool.has(p)) { p += 4; continue; } p += visit(p) || decode(image, p).len; }
+      warnings.push('no executed-code map (--exec): instructions were found by sweeping the image, which can misread data.');
+    }
+    warnings.push(`${holes.length} sector(s) inserted, ${ptrs} pointer(s) and ${fixed} instruction(s) adjusted${failed ? `, ${failed} could not be` : ''}. Anything that reads flash by absolute offset (file systems, OTA slots, SPIRead) is not adjusted.`);
+    return { image: out, moves: holes.map(h => ({ from: h, to: na(h), shifted: true })), warnings, failed };
+  }
+  return { relocate, shift, filterExec, parseElfFunctions, decode, encode, WINDOW, SECTOR };
 });
