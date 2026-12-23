@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 15:16 UTC by `tools/gen_code_map.py` (fingerprint `967065cf61ce`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 15:27 UTC by `tools/gen_code_map.py` (fingerprint `5bcabb709bc0`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -40,7 +40,7 @@ Generated 2026-12-23 15:16 UTC by `tools/gen_code_map.py` (fingerprint `967065cf
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 2156 | 100.4 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 2190 | 102.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
 | `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
@@ -132,7 +132,7 @@ Generated 2026-12-23 15:16 UTC by `tools/gen_code_map.py` (fingerprint `967065cf
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
 | `tests/flasher_log.mjs` | 87 | 3.8 | Test / example / support file. |
-| `tests/flasher_xz.mjs` | 157 | 8.7 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
+| `tests/flasher_xz.mjs` | 170 | 9.4 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
 | `tests/host_dns.c` | 288 | 11.0 | Test / example / support file. |
 | `tests/host_net.c` | 61 | 1.9 | Test / example / support file. |
 | `tests/i2s_slc.c` | 257 | 10.5 | Test / example / support file. |

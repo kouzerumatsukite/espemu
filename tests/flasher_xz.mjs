@@ -97,7 +97,7 @@ async function withEmu(extraArgs, fn) {
     keepGoingChk: { checked: true }, getPatchedData: seg => seg.data, setProgress() {}, log: m => logs.push(m),
   };
   vm.createContext(ctx);
-  vm.runInContext(src + '\nthis.flashSegmentXz = flashSegmentXz;', ctx);
+  vm.runInContext(src + '\nthis.flashSegmentXz = flashSegmentXz; this.scanBadSectors = scanBadSectors;', ctx);
   try {
     assert.equal((await frame(30000)).toString(), 'OHAI');
     await sendCommand(0x0F, Buffer.from(new Uint8Array(new Uint32Array([921600, 74880]).buffer)));
@@ -153,5 +153,18 @@ const tiny = new Uint8Array([1, 2, 3, 4, 5]);
   expectFlash(out, 0x20000, tft, [0x33000]);
   assert(out.subarray(0x33000, 0x24000).every(b => b === 0xFF), 'avoided sector was written');
   console.log('flasher_xz: avoided sector left untouched');
+}
+// 4. "Find bad sectors first": the scan reports exactly the two broken sectors (and none on a good chip)
+{
+  await withEmu(['--flash-bad-sector', '0x31000:ignore', '--flash-bad-sector', '0x35000:stuck'], async ({ ctx }) => {
+    const found = await ctx.scanBadSectors(0x20000, 0x40000);
+    assert.deepEqual(Array.from(found), [0x31000, 0x35000], 'scan found ' + Array.from(found).map(a => a.toString(16)));
+    console.log('flasher_xz: scan found the bad sectors 0x31000, 0x35000');
+  });
+  await withEmu([], async ({ ctx }) => {
+    const found = await ctx.scanBadSectors(0x20000, 0x40000);
+    assert.equal(found.length, 0, 'scan reported sectors on a good chip');
+    console.log('flasher_xz: scan of a good chip found nothing');
+  });
 }
 process.exit(0);
