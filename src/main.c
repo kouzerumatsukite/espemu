@@ -6,6 +6,7 @@
 #include "host_net.h"
 #include "host_dns.h"
 #include "components/gpio_export.h"
+#include "components/spi_flash_chip.h"
 #include "components/vkz.h"
 #include "components/gpio_expander.h"
 #include "components/clock.h"

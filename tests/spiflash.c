@@ -112,8 +112,20 @@ static void test_flash_paths(void)
     memset(E.flash + 0x10000, 0x00, 0x2000);
     C.a[2] = 1; uint64_t start = E.tick; rom_hle(0x400049b4);
     uint64_t t = E.tick - start + cyc_to_ticks(16);
-    CHECK(t > 100000u * 160u && t < 300000u * 160u);
+    CHECK(t > 180000u * 160u && t < 195000u * 160u);          // 2 of 16 sectors all-00: 195.5 - 70 * 1/8 ms
     CHECK(E.flash[0x10000] == 0xFF && E.flash[0x11000] == 0xFF);
+    // HWTEST22: blank block 195.5 ms, all-00 block 125.5 ms.
+    t = flash_block_erase_ns(0x40, 0x10000); CHECK(t >= 195000000u && t <= 196000000u);
+    memset(E.flash + 0x40000, 0, 0x10000); flash_pages_invalidate();
+    t = flash_block_erase_ns(0x40, 0x10000); CHECK(t >= 125000000u && t <= 126000000u);
+    memset(E.flash + 0x40000, 0xAA, 0x10000); flash_pages_invalidate();
+    t = flash_block_erase_ns(0x40, 0x10000); CHECK(t >= 195000000u && t <= 196000000u);
+    memset(E.flash + 0x40000, 0xFF, 0x10000); flash_pages_invalidate();
+    {   // direct 64-byte page program: 67 us all FF, 134 us otherwise (HWTEST22)
+        uint8_t ff[64], z[64]; memset(ff, 0xFF, 64); memset(z, 0, 64);
+        t = flash_direct_program_ns(ff, 64); CHECK(t >= 66000u && t <= 68000u);
+        t = flash_direct_program_ns(z, 64); CHECK(t >= 133000u && t <= 135000u);
+    }
     // Direct sector erase: WIP stays set for the model's time, a second erase while busy is ignored.
     memset(E.flash + 0x20000, 0x00, 0x1000); flash_pages_invalidate();
     W(CMD, BIT(30)); CHECK(rdsr() == 0x02);                                  // WEL, not busy
@@ -126,7 +138,7 @@ static void test_flash_paths(void)
     uint64_t tick0 = E.tick; unsigned guard = 0;
     while (rdsr() & 1) { E.tick += 160u * 100u; if (++guard > 100000u) break; }
     uint64_t waited = E.tick - tick0;
-    CHECK(waited > 15000u * 160u && waited < 40000u * 160u);
+    CHECK(waited > 15000u * 160u && waited < 40000u * 160u);   // direct WIP is about 0.6 ms under the ROM call
     W(CMD, BIT(30)); W(ADDR, 0x30000); W(CMD, BIT(24));                      // idle again: runs
     CHECK(E.flash[0x30000] == 0xFF);
     // Page program through PP: busy about one page time.

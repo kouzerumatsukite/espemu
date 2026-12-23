@@ -751,12 +751,18 @@ What it covers (successful blocking ROM calls only):
   hold anything but 00 and FF run about 10% longer. Erasing programmed data
   early in a wipe is therefore slow, and the same wipe speeds up as it goes.
 
-Block erase and direct SPI0 commands are timed too, but only as **provisional
-estimates** until HWTEST22 is measured: a 64 KB block erase takes six times the
-sector time of its first sector, a direct page program the ROM page time, a status
-write 10 ms and a chip erase 16 s per 4 MiB. A direct program or erase makes the
-chip report WIP in the status register until it ends and ignores another
-program, erase or status write meanwhile; reads keep working.
+Block erase and direct SPI0 commands are timed from HWTEST22. A 64 KB block erase
+(ROM `SPIEraseBlock` and direct 0xD8 alike) takes 195.5 ms, falling linearly to
+125.5 ms as the share of all-00 pages in the block rises; 32 KB blocks scale by
+size. A direct sector erase holds the chip busy 0.6 ms less than the ROM call
+(26.8 ms blank, 22.4 ms fully 00). A direct 64-byte page program takes 67 us
+(all 0xFF) or 134 us (other data), counted from the command; other lengths scale
+linearly. A direct program or erase makes the chip report WIP in the status
+register until it ends and ignores another program, erase or status write
+meanwhile; reads keep working. Not measured: chip erase (blank block time times
+the block count, 12.5 s per 4 MiB), status write (10 ms), the 2.3 us (erase) or
+28 us (program) the command register stays busy, which the emulator clears at
+once, and the +-5% spread between repeats.
 
 Limits: iCache refills keep their old timings. W is clamped at 4,300 pages (the
 measured range), counts the whole flash although the measurements also had
