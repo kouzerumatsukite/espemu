@@ -42,7 +42,7 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 17 | Timer interrupts polled via INTERRUPT: CCOMPARE0, FRC1 reload/one-shot, FRC2 alarm; phases 4..7 probe DPORT EDGE_INT_ENABLE bits | yes (v1..v4) | Done, emulator fixed |
 | 18 | 1 MiB OTA flash erase, four program bit-density patterns, 256 B readback | yes (160 MHz, 6 MS/s) | PASS: all 8,448 operation pulses and UART agree; [physical timing report](HWTEST18_FLASH_TIMING.md). Program/erase/read ROM-call timing is modelled (`--flash-latency`, default `hwtest18-28`). |
 | 19 | Balanced page-program probe: 16 sectors x 8 rounds, FF/FE/AA/00 at every page position, ascending then descending ([PROGRAM_CONTROLS.md](../examples/hwtest/PROGRAM_CONTROLS.md)) | yes (160 MHz CPU, 40m header, 6 MS/s LA, UART log) | PASS, 2,048 records. Program time depends on the data pattern only: FF 328.0 us, FE 594.4 us, AA 595.9 us, 00 599.5 us. No page-parity, sector-parity or direction effect (<=1.3 us mean, one 00 cell ~1.8 us). HWTEST18's parity pattern was an artifact of its pattern rotation. Emulator constants (328.11/594.49/595.69/598.10 us) already agree within 1.5 us, so no model change. |
-| 20 | Erase timing by start state (unknown, blank, 00, FE, AA, sparse), erase order and idle time over 256 sectors; per-page program timing over the whole 1 MiB ([ERASE_CONTROLS.md](../examples/hwtest/ERASE_CONTROLS.md)) | not yet | Written and validated in the emulator only. Needs a board run to explain HWTEST18's bimodal 28/59 ms erase and HWTEST19's slow-00 tail. |
+| 20 | Erase timing by start state (unknown, blank, 00, FE, AA, sparse), erase order and idle time over 256 sectors; per-page program timing over the whole 1 MiB ([ERASE_CONTROLS.md](../examples/hwtest/ERASE_CONTROLS.md)) | yes (160 MHz CPU, 40m header, UART log + 6 MS/s LA) | PASS, 2,560 erase and 12,288 write records. Erase is fast (27.8 ms) for blank and for nearly blank sectors, but bimodal (~24 / ~55 ms) once a sector holds programmed data, in a deterministic, repeatable pattern that depends on erase order. See the HWTEST20 section below. Emulator still uses a fixed 28 ms. |
 | 21 | Erase mechanism probe: same-sector repeats, two-sector ping-pong, programmed-page density sweep, nine erase orders ([MECHANISM_PROBE.md](../examples/hwtest/MECHANISM_PROBE.md)) | not yet | Written and validated in the emulator only. Aims to identify what drives HWTEST20's erase-order-dependent fast/slow pattern. |
 
 ### HWTEST19 logic-analyzer capture (6 MS/s, D6 = GPIO4)
@@ -59,6 +59,30 @@ The `.sr` capture has exactly 2,048 GPIO4 pulses, one per program call. Matched 
 - FF is deterministic. The spread grows with the number of zero bits, as upward excursions from a near-constant median. The emulator models the mean only, with no jitter.
 - No page-parity, sector-parity, direction or round effect. The one high 00 cell (sector parity 1, page parity 0, ~1.6 us) is the tail.
 - 83 of 512 00 writes exceeded 605 us; 66 of them were in sectors 7-15 and 17 in sectors 0-6. No link to the previous write's pattern or the page offset was found. Suggestive only; cause unknown.
+
+### HWTEST20 results (160 MHz, 40m header, 4 MiB flash)
+
+Per-pass erase times for 256 sectors (UART records; the logic analyzer agrees to 0.003 ms on all 2,173 erase pulses it captured, but it stopped partway through pass 8):
+
+| Step | Start state, order | Mean | p05 / p50 / p95 (ms) | Fast (<40 ms) / slow |
+| ---: | --- | ---: | --- | --- |
+| 0 | unknown leftovers, ascending | 38.07 | 26.5 / 29.4 / 50.9 | 137 / 119 |
+| 1 | blank, ascending | 27.82 | 26.9 / 27.7 / 30.0 | 256 / 0 |
+| 2 | all 00, ascending | 38.38 | 23.2 / 26.1 / 56.9 | 136 / 120 |
+| 3 | all 00, ascending (repeat) | 38.26 | 23.1 / 26.1 / 55.2 | 136 / 120 |
+| 4 | all 00, descending | 39.93 | 22.8 / 40.1 / 55.2 | 128 / 128 |
+| 5 | all 00, strided (n*37) | 38.75 | 23.2 / 39.0 / 54.9 | 135 / 121 |
+| 6 | all 00, ascending, 200 ms idle before each | 38.05 | 22.9 / 26.0 / 54.9 | 137 / 119 |
+| 7 | all FE, ascending | 42.35 | 27.1 / 30.1 / 61.2 | 134 / 122 |
+| 8 | all AA, ascending | 42.20 | 27.0 / 29.9 / 60.9 | 134 / 122 |
+| 9 | page 0 of each sector 00, rest FF, ascending | 27.99 | 26.6 / 28.0 / 31.1 | 256 / 0 |
+
+- **The bimodality needs programmed data.** Blank sectors and sectors with only one programmed page erase in about 28 ms with a narrow spread. Fully programmed sectors split into a fast mode (about 24 ms for 00, about 27-30 ms for FE/AA) and a slow mode (about 55 ms for 00, about 61 ms for FE/AA). The data pattern shifts the modes but does not choose between them.
+- **It is deterministic, not random.** Step 3 repeats step 2's structure (r = 0.99 after a one-sector shift) and 200 ms of idle changes nothing (step 6).
+- **It follows the erase sequence, not the sector address.** Plotted by erase order, ascending passes show a sawtooth: slow runs of 15, 14, 13, ... erases alternating with fast runs of 3, 4, 5, ..., ending in a long fast tail. Slow starts every 18 erases and fast starts every 17 (a beat between two periods). Descending order gives periods 17 and 16. Strided order is different again (the first ~100 erases slow, the last ~100 fast). The pattern shifts by one sector per erase pass (+1, +4, +5, +6 for steps 3, 6, 7, 8 against step 2), which matches the seven-sector shift seen between the two HWTEST18 captures.
+- The cause is not identified. It is not elapsed time (idle changes nothing) and not pure address.
+- **Program tail rises through the range.** Mean 256-byte program time by quarter of the range, ascending pass: 00 596.5, 598.2, 600.0, 603.2 us; AA 594.9, 595.2, 595.6, 596.6 us; FE flat at 594.3-594.4 us. 00 reaches p99 619.9 us and max 636.5 us. Address and elapsed position in the pass are confounded here.
+- **Emulator impact.** The fixed 28 ms matches blank and nearly blank sectors well, and underestimates programmed sectors (mean about 38-42 ms). A data-aware model would need the erase-order rule above.
 
 ## 3. Verified facts (measured on the real chip)
 
