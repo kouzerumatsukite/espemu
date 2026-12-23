@@ -103,7 +103,8 @@ typedef struct {
     int flash_mhz;                   // --flash-mhz: override the image header's flash clock (20, 26, 40 or 80); 0 = use the header
     int16_t dram_fill;               // DRAM/IRAM contents after reset: 0..255 = that byte, -1 = seeded pseudo-random garbage (default; real RAM is not zeroed)
     uint64_t ram_seed;               // PRNG state for dram_fill == -1, advanced on every reset
-    unsigned flash_latency;          // 0: ideal; 1/2: HWTEST18 ROM-call 28/59 ms erase scenarios
+    unsigned flash_latency;          // 0: instant flash; 1: measured ROM-call timing (default)
+    double erase_dither;             // deterministic fast/slow erase selector state
     bool flash_qe_strict;            // --flash-qe strict: quad reads/programs fail unless the flash QE bit is set
     bool flash_dirty;
     // Host-controlled, one-shot NOR fault injection (not guest RAM).
@@ -347,6 +348,8 @@ uint32_t spi_flash_read(uint32_t addr, void *dst, uint32_t n);
 uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n);
 uint32_t spi_flash_erase(uint32_t addr, uint32_t n);
 uint32_t spi_flash_write_page(uint32_t addr, const void *src, uint32_t n);
+uint32_t flash_programmed_pages(void);      // 256 B pages holding any non-0xFF byte (erase-time model input)
+void flash_pages_invalidate(void);          // call after rewriting E.flash directly
 void spi_flash_cut_check(void);  // unwind at a safe boundary, after temporary host buffers are freed
 bool soc_flash_qe(void);                    // flash status register 2 QE bit
 void soc_flash_set_qe(bool on);

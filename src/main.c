@@ -1410,6 +1410,7 @@ static void load_flash(uint32_t forced_size, uint32_t forced_id)
         fprintf(stderr, "flash: %s\n", error);
         exit(2);
     }
+    flash_pages_invalidate();
     E.flash = malloc(size + 8);
     if (!E.flash) { fprintf(stderr, "cannot allocate flash\n"); exit(2); }
     memset(E.flash, 0xFF, size + 8);
@@ -1439,6 +1440,7 @@ static void set_firmware_basename(const char *path)
 
 static void ensure_flash_buffer(uint32_t size)
 {
+    flash_pages_invalidate();                // the loaders below rewrite E.flash directly
     if (!E.chip_profile) E.chip_profile = selected_chip ? selected_chip : chip_profile_find("esp8266");
     if (size < 0x80000u) size = 0x400000u;
     if (!E.flash || E.flash_size != size) {
@@ -1828,6 +1830,7 @@ bool emu_load_firmware(const char *path, uint32_t offset, bool keep_existing, ch
         ensure_flash_buffer(size);
         if (!keep_existing) memset(E.flash, 0xFF, E.flash_size + 8);
         memcpy(E.flash + offset, buf, (size_t)n);
+        flash_pages_invalidate();
         E.flash_dirty = false;
         ok = true;
     }
@@ -2289,7 +2292,7 @@ static void usage_exit(int code)
         "  --chip NAME            esp8266, esp12e, esp12f, esp8285, esp8285h16\n"
         "  --flash-size BYTES     set physical capacity (fixed for ESP8285 profiles)\n"
         "  --flash-id HEX         set the 24-bit JEDEC flash ID\n"
-        "  --flash-latency NAME   hwtest18-28 (default), hwtest18-59, or off\n"
+        "  --flash-latency on|off measured flash timing from HWTEST18-21 (default on); off makes ROM flash calls instant\n"
         "  --ram-fill MODE        DRAM/IRAM after reset: random (default, seeded garbage like real RAM), random:SEED, or a byte such as 0 or 0xA5\n"
         "  --reset-clock N        CPU/APB clock before the guest programs the PLL: 52 (default, the chip's real reset clock) or 80 (for images that rely on the SDK having already set 80 MHz)\n"
         "  --flash-mhz N          flash clock 20, 26, 40 or 80 MHz instead of the image header's (a real NodeMCU read a 40m DIO image as ~20 MHz: 7.6 us per cache line)\n"
@@ -2408,7 +2411,7 @@ static int parse_tft_flip(const char *v)
 
 int main(int argc, char **argv)
 {
-    E.flash_latency = 1; // HWTEST18 28 ms scenario by default in the native runner
+    E.flash_latency = 1; // measured flash timing on by default
     E.dram_fill = -1;    // garbage RAM after reset, like real hardware
     uint32_t forced_size = 0, forced_id = 0;
     const char *network_profile = NULL, *network_capture = NULL;
@@ -2453,9 +2456,8 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--flash-latency") && v) {
             if (!strcmp(v, "off")) E.flash_latency = 0;
-            else if (!strcmp(v, "hwtest18-28")) E.flash_latency = 1;
-            else if (!strcmp(v, "hwtest18-59")) E.flash_latency = 2;
-            else { fprintf(stderr, "--flash-latency takes off, hwtest18-28 or hwtest18-59\n"); return 2; }
+            else if (!strcmp(v, "on")) E.flash_latency = 1;
+            else { fprintf(stderr, "--flash-latency takes on or off\n"); return 2; }
             i++;
         }
         else if (!strcmp(a, "--reset-clock") && v) {
@@ -2866,13 +2868,14 @@ int wasm_boot_mem(const uint8_t *data, uint32_t len, uint32_t forced_size)
         fsize = 1024 * 1024;
         while (fsize < len && fsize < 16 * 1024 * 1024) fsize <<= 1;
     }
+    flash_pages_invalidate();
     free(E.flash);
     E.flash = malloc(fsize + 8);
     if (!E.flash) return -2;
     memset(E.flash, 0xFF, fsize + 8);
     memcpy(E.flash, data, len);
     E.flash_size = fsize;
-    E.flash_latency = 1; // same HWTEST18 28 ms default as the native CLI
+    E.flash_latency = 1; // measured flash timing, same default as the native CLI
     E.dram_fill = -1;    // garbage RAM after reset, like real hardware
     int cap = 0; while ((1u << cap) < fsize) cap++;
     E.flash_id = 0xEFu | (0x40u << 8) | ((uint32_t)cap << 16);

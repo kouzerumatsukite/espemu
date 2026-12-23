@@ -179,7 +179,7 @@ class PowerCutTests(unittest.TestCase):
         self.assertEqual((cuts, boots, changed), ([], [1], None)) # no further flash write
 
     def test_measured_profile_preserves_power_cut_prefix(self):
-        for latency in ('hwtest18-28', 'hwtest18-59'):
+        for latency in ('on', 'off'):
             with self.subTest(latency=latency):
                 cuts, boots, image = self.run_cut('2:123', latency=latency)
                 self.assertEqual(boots, [1])

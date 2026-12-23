@@ -561,6 +561,49 @@ static uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t n)
     return (uint64_t)(t * n / 256.0 + 0.5);
 }
 
+// Erase time (HWTEST18/20/21, whole ROM call at 160 MHz). It grows with the number of
+// programmed pages W left in the flash: mean ~ 27.8 - 0.31*d + 7.55 us*W, where d is
+// the programmed pages of the sector being erased (0..16). A fully programmed sector
+// (d = 16) lands in a fast or slow group whose mix follows W (table below, from all
+// nine HWTEST21 orders); other content is a smooth mean. Selection is a deterministic
+// error-diffusion so runs repeat. Sectors holding anything but 00/FF run about 10%
+// longer (HWTEST20 FE/AA against 00). W beyond the measured range is clamped. The
+// ascending-order fine structure seen on hardware is not modelled, and W counts the
+// whole flash although the measurements also had unknown data outside the test range.
+static uint64_t flash_erase_ns(uint32_t sector)
+{
+    if (!E.flash_latency) return 0;
+    static const double knot_w[8] = {256, 768, 1280, 1792, 2304, 2816, 3328, 3840};
+    static const double knot_p[8] = {.010, .042, .076, .222, .538, .830, .913, .976};
+    static const double knot_f[8] = {24.27, 27.56, 30.60, 33.37, 33.69, 31.07, 29.39, 29.09};
+    static const double knot_s[8] = {50.01, 52.63, 52.63, 47.50, 45.18, 46.40, 49.53, 53.16};
+    double W = flash_programmed_pages();
+    if (W > 4300.0) W = 4300.0;
+    const uint8_t *sec = E.flash + (size_t)sector * 0x1000u;
+    unsigned d = 0; bool odd = false;
+    for (unsigned pg = 0; pg < 16; ++pg) {
+        bool used = false;
+        for (unsigned i = 0; i < 256; ++i) {
+            uint8_t b = sec[pg * 256u + i];
+            if (b != 0xFF) { used = true; if (b != 0x00) odd = true; }
+        }
+        d += used;
+    }
+    double ms = 27.8 - 0.31 * d + 0.00755 * W;
+    if (d == 16 && W >= knot_w[0]) {   // below the first knot the smooth mean applies (HWTEST21 phase A/B)
+        unsigned k = 0;
+        if (W <= knot_w[0]) k = 0; else if (W >= knot_w[7]) k = 6; else while (W > knot_w[k + 1]) ++k;
+        double t = (W - knot_w[k]) / (knot_w[k + 1] - knot_w[k]);
+        if (t < 0) t = 0; if (t > 1) t = 1;
+        double p = knot_p[k] + t * (knot_p[k + 1] - knot_p[k]);
+        E.erase_dither += p;
+        if (E.erase_dither >= 1.0) { E.erase_dither -= 1.0; ms = knot_s[k] + t * (knot_s[k + 1] - knot_s[k]); }
+        else ms = knot_f[k] + t * (knot_f[k + 1] - knot_f[k]);
+    }
+    if (odd) ms *= 1.10;
+    return (uint64_t)(ms * 1e6 + 0.5);
+}
+
 // flash
 FN(r_spi_read) {
     uint32_t n = A4;
@@ -607,7 +650,7 @@ FN(r_spi_write) {
 }
 FN(r_spi_erase_sector) {
     if (A2 > UINT32_MAX / 0x1000u || A2 * 0x1000u > E.flash_size || 0x1000u > E.flash_size - A2 * 0x1000u) { RET(1); return; }
-    flash_rom_wait(E.tick, E.flash_latency == 1 ? 28000000u : 59000000u);
+    flash_rom_wait(E.tick, flash_erase_ns(A2));
     uint32_t status = spi_flash_erase(A2 * 0x1000u, 0x1000); spi_flash_cut_check(); RET(status);
 }
 FN(r_spi_erase_block)  { if (A2 > UINT32_MAX / 0x10000u) { RET(1); return; } uint32_t status = spi_flash_erase(A2 * 0x10000u, 0x10000); spi_flash_cut_check(); RET(status); }

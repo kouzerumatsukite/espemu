@@ -12,6 +12,45 @@ uint32_t spi_flash_read(uint32_t addr, void *dst, uint32_t n)
     return 0;
 }
 
+// Programmed-page count for the erase-time model: pages (256 B) holding any byte other than 0xFF.
+// Tracked incrementally by the runtime mutation paths; code that rewrites E.flash directly
+// (image loaders) calls flash_pages_invalidate() or simply replaces the buffer.
+static uint8_t *pg_used;
+static uint32_t pg_total, pg_count;
+static const uint8_t *pg_flash;
+
+static bool page_nonblank(uint32_t page)
+{
+    const uint8_t *p = E.flash + (size_t)page * 256u;
+    for (uint32_t i = 0; i < 256u; i++) if (p[i] != 0xFF) return true;
+    return false;
+}
+static void pages_rescan(void)
+{
+    uint32_t n = E.flash_size / 256u;
+    free(pg_used);
+    pg_used = calloc(n ? n : 1, 1);
+    pg_total = n; pg_count = 0;
+    if (!pg_used) { pg_flash = NULL; return; }
+    for (uint32_t i = 0; i < n; i++) { pg_used[i] = page_nonblank(i); pg_count += pg_used[i]; }
+    pg_flash = E.flash;
+}
+void flash_pages_invalidate(void) { pg_flash = NULL; }
+uint32_t flash_programmed_pages(void)
+{
+    if (pg_flash != E.flash || pg_total != E.flash_size / 256u || !pg_used) pages_rescan();
+    return pg_count;
+}
+static void pages_update(uint32_t addr, uint32_t n)
+{
+    if (!n || pg_flash != E.flash || pg_total != E.flash_size / 256u || !pg_used) return;   // rescanned on demand
+    for (uint32_t pg = addr / 256u; pg <= (addr + n - 1u) / 256u && pg < pg_total; pg++) {
+        uint8_t now = page_nonblank(pg);
+        pg_count += (uint32_t)now - pg_used[pg];
+        pg_used[pg] = now;
+    }
+}
+
 // Count successful non-empty mutation requests, not reads or rejected commands.
 // The prefix is a reproducible fault model, not an analog model of flash cells.
 static uint32_t flash_cut_prefix(uint32_t addr, uint32_t n, bool erase)
@@ -38,6 +77,7 @@ uint32_t spi_flash_write(uint32_t addr, const void *src, uint32_t n)
     for (uint32_t i = 0; i < n; i++)
         E.flash[addr + i] &= s[i];   // NOR: program clears bits only
     E.flash_dirty = true;
+    pages_update(addr, n);
     return 0;
 }
 
@@ -52,6 +92,7 @@ uint32_t spi_flash_write_page(uint32_t addr, const void *src, uint32_t n)
     for (uint32_t i = 0; i < n; i++)
         E.flash[page | ((addr + i) & 0xFFu)] &= s[i];
     E.flash_dirty = true;
+    pages_update(page, 256u);
     return 0;
 }
 
@@ -61,6 +102,7 @@ uint32_t spi_flash_erase(uint32_t addr, uint32_t n)
     n = flash_cut_prefix(addr, n, true);
     memset(E.flash + addr, 0xFF, n);
     E.flash_dirty = true;
+    pages_update(addr, n);
     return 0;
 }
 

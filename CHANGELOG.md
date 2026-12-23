@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-23 03:00 UTC — Claude: data-aware sector erase timing from HWTEST18/20/21 (mean grows with programmed pages left in the flash; fully programmed sectors split into fast/slow groups), on by default; `--flash-latency` is now just `on` (default) or `off`, replacing `hwtest18-28`/`hwtest18-59`.
 - 2026-12-23 02:40 UTC — Claude: power-on and reset RAM is now seeded pseudo-random garbage by default (native CLI and WASM), like real hardware; `--ram-fill` takes `random`, `random:SEED` or a byte.
 - 2026-12-23 02:25 UTC — Claude: fix HWTEST21 firmware (uninitialized record counter crashed the real run), add `--ram-fill BYTE` to catch such bugs in the emulator, add `sr_to_mechanism_log.py` to rebuild records from a capture, and record the HWTEST21 results in `docs/HARDWARE-VALIDATION.md`.
 - 2026-12-23 01:50 UTC — Claude: add HWTEST21 (`examples/hwtest/mechanism_probe.c`), a manually armed erase-timing mechanism probe (same-sector repeats, ping-pong, page-density sweep, nine erase orders), with analyzer and tests.
