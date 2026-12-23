@@ -286,15 +286,16 @@ static inline void st16(uint32_t a, uint32_t v)
 
 #define ILLEGAL() do { cpu_exception(EXC_ILLEGAL, 0, pc); return; } while (0)
 
-// --force-branches: every conditional branch in flash code is taken on its 1st, 3rd... execution and falls through on its
-// 2nd, 4th..., regardless of the condition, so a run walks both sides of each branch (and loops still exit). For code mapping only.
-static int force_br(uint32_t pc, int cond)
+// --force-branches: a conditional branch in flash code is always taken, regardless of its condition, unless its target was
+// already executed (E.xtrace): then it falls through, so the run keeps walking into code it has not seen. For code mapping only.
+static int force_br(uint32_t tgt, int cond)
 {
-    uint32_t o = pc - 0x40200000u;
+    uint32_t o = tgt - 0x40200000u;
     if (o >= 0x100000u) return cond;
-    return ++E.fbr[o >> 1] & 1;
+    return !(E.xtrace[o >> 4] & (1u << ((o >> 1) & 7)));
 }
-#define FB(c) (__builtin_expect(E.fbr != NULL, 0) ? force_br(pc, (c)) : (c))
+#define FB(c) (__builtin_expect(E.fbr != NULL, 0) ? force_br(imm, (c)) : (c))
+#define FBT(tg, c) (__builtin_expect(E.fbr != NULL, 0) ? force_br((tg), (c)) : (c))
 
 static inline int take_irq(void)
 {
@@ -345,7 +346,7 @@ static void step_slow(void)
             } else {                                                           // BEQZ.N / BNEZ.N
                 uint32_t imm6 = ((t & 3) << 4) | r;
                 int take = (t & 4) ? (A[s] != 0) : (A[s] == 0);
-                if (FB(take)) npc = pc + 4 + imm6;
+                if (FBT(pc + 4 + imm6, take)) npc = pc + 4 + imm6;
             }
             break;
         case 13:
@@ -554,14 +555,14 @@ static void step_slow(void)
             uint32_t tg = pc + 4 + sext(insn >> 12, 12);
             int32_t v = (int32_t)A[s];
             int take = m == 0 ? v == 0 : m == 1 ? v != 0 : m == 2 ? v < 0 : v >= 0;
-            if (FB(take)) npc = tg;
+            if (FBT(tg, take)) npc = tg;
             break;
         }
         case 2: {                                                              // BI0
             uint32_t tg = pc + 4 + sext(insn >> 16, 8);
             int32_t v = (int32_t)A[s], c = B4CONST[r];
             int take = m == 0 ? v == c : m == 1 ? v != c : m == 2 ? v < c : v >= c;
-            if (FB(take)) npc = tg;
+            if (FBT(tg, take)) npc = tg;
             break;
         }
         case 3: {                                                              // BI1
@@ -593,7 +594,7 @@ static void step_slow(void)
         case 13: take = (as >> (at & 31)) & 1; break;                          // BBS
         default: take = (as >> (((r & 1) << 4) | t)) & 1; break;               // BBSI
         }
-        if (FB(take)) npc = tg;
+        if (FBT(tg, take)) npc = tg;
         break;
     }
 

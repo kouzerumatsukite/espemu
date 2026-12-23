@@ -2359,7 +2359,7 @@ static void usage_exit(int code)
         "  --gpio-pins LIST       monitor/export only listed GPIO pins/ranges (e.g. 2,4,5 or 12-15 or all);\n"
         "                         `used` = all, but raw/VKZ drop channels that never changed\n"
         "  --report FILE          JSON summary at exit\n"
-        "  --force-branches       take conditional branches alternately (1st taken, 2nd not...) to walk both sides; use with --exec-trace\n"
+        "  --force-branches       always take conditional branches unless the target already ran (walks unseen code; use with --exec-trace)\n"
         "  --exec-trace FILE      write flash offsets of every executed instruction start (a code map; slows the run)\n"
         "  --indirect-trace FILE  write flash offsets of CALLX0/JX targets seen (code entry points a static scan misses)\n"
         "  --i2s-out FILE         write every I2S-transmitted 32-bit word (raw little-endian) to FILE\n"
@@ -2593,7 +2593,7 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--report") && v) { report_path = v; i++; }
-        else if (!strcmp(a, "--force-branches")) { E.fbr = calloc(0x80000, 1); }
+        else if (!strcmp(a, "--force-branches")) { E.fbr = (uint8_t *)1; if (!E.xtrace) E.xtrace = calloc(0x10000, 1); }
         else if (!strcmp(a, "--exec-trace") && v) { xtrace_path = v; E.xtrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
