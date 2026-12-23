@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <setjmp.h>
+#include <stdio.h>
 #include "chip_profile.h"
 
 #define DRAM_BASE      0x3FFE8000u
@@ -123,6 +124,7 @@ typedef struct {
     uint32_t loop_task, loop_dispatches;
     uint32_t sym_setup, sym_loop;    // optional, from the ELF
     int watch_any;                   // --watch list non-empty: check the watch bitmap on every instruction
+    FILE *frtrace;                   // --flash-read-trace: one line per data load from the flash window
     uint8_t *fbr;                    // --force-branches active (non-NULL)
     uint32_t *xfrom;                 // --exec-trace: pc executed just before each address's first execution
     uint8_t *xtrace;                 // --exec-trace: bitmap of executed instruction starts in the flash window

@@ -81,9 +81,11 @@ static uint32_t mmio_ld32(uint32_t a, int *ok)
     if (a - DRAM_BASE < DRAM_SIZE) return rd32le(mem_dram + (a - DRAM_BASE));
     if (a - IRAM_BASE < IRAM_SIZE) return rd32le(mem_iram + (a - IRAM_BASE));
     if (a - FLASHMAP_BASE < FLASHMAP_SIZE) {
-        if (IC.model) return icache_ld32(a, ok);
-        uint32_t fo = E.flash_map_off + (a - FLASHMAP_BASE);
-        return fo + 4 <= E.flash_size ? rd32le(E.flash + fo) : 0xFFFFFFFFu;
+        uint32_t fv;
+        if (IC.model) fv = icache_ld32(a, ok);
+        else { uint32_t fo = E.flash_map_off + (a - FLASHMAP_BASE); fv = fo + 4 <= E.flash_size ? rd32le(E.flash + fo) : 0xFFFFFFFFu; }
+        if (E.frtrace) fprintf(E.frtrace, "%x %x %x\n", C.pc, a - FLASHMAP_BASE, fv);   // pc, flash offset, value
+        return fv;
     }
     if (a - ROM_BASE < ROM_SIZE) return rd32le(mem_rom + (a - ROM_BASE));
     if (a - RTCMEM_BASE < RTCMEM_SIZE) return rd32le(mem_rtc + (a - RTCMEM_BASE));

@@ -309,6 +309,9 @@
     for (const p of opts.exec || []) { const ins = decode(image, p); if (ins.kind === 'call0' && ins.target < L) cand.add(ins.target); }
     for (const e of opts.entries || []) cand.add(e & ~3);
     const sorted = [...cand].sort((a, b) => a - b);
+    // Holes are a multiple of 16 KiB by default: the flash cache maps 16 KiB per way, so everything behind a hole keeps its cache sets
+    // and the program's timing, which matters (a moved image otherwise animates differently). opts.align = 4 keeps the hole minimal.
+    const align = opts.align === undefined ? 0x4000 : opts.align;
     const hl = [];                                   // {at, size} in original coordinates
     let floor = 0;
     for (const h of holes) {
@@ -321,7 +324,8 @@
           }
         }
       } else if (opts.guessStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
-      hl.push({ at, size: (h + SECTOR - at + 3) & ~3 });
+      at &= ~3;
+      hl.push({ at, size: align ? Math.ceil((h + SECTOR - at) / align) * align : (h + SECTOR - at + 3) & ~3, early: at !== h });
       floor = h + SECTOR;
     }
     const na = a => { let n = 0; for (const x of hl) if (a >= x.at) n += x.size; return a + n; };
@@ -330,6 +334,8 @@
     let prev = 0;
     for (const x of hl) { out.set(image.subarray(prev, x.at), na(prev)); prev = x.at; }
     out.set(image.subarray(prev, L), na(prev));
+    // an object may start in the middle of a word: its first bytes share that word with the end of the previous object, so the word stays at the old place too
+    for (const x of hl) if (x.early) out.set(image.subarray(x.at, x.at + 4), x.at);
     // pointers into the cache window
     const dv = new DataView(out.buffer), src = new DataView(image.buffer, image.byteOffset, image.byteLength);
     let ptrs = 0;
@@ -352,7 +358,12 @@
       }
       return ins.len;
     };
-    if (starts) for (const p of starts) visit(p);
+    if (starts) {
+      // forced-branch runs can start "instructions" in the middle of real ones: drop a start that lies inside another start's bytes
+      const interior = new Set();
+      for (const p of starts) { const l = decode(image, p).len; for (let k = 1; k < l; k++) interior.add(p + k); }
+      for (const p of starts) if (!interior.has(p)) visit(p);
+    }
     else if (opts.objects) {                          // ELF: decode only inside function symbols, skipping their literal pools
       for (const o of opts.objects) {
         if (!o.func) continue;
