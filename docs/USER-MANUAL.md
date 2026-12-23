@@ -710,6 +710,18 @@ a profiler hotspot.
 | Hardware watchdog | 4, watchdog | Kept | Cleared | Kept | Kept |
 | Deep sleep timer wake | 2, external (GPIO16 pulses RST) | Kept | Cleared | Released while asleep | Kept |
 
+### Power-on RAM contents
+
+Real ESP8266 RAM is not cleared by a reset, so firmware without a C runtime
+that reads a static it never set sees leftovers. The emulator now fills DRAM
+and IRAM with seeded pseudo-random garbage at every power-on and reset (the
+sequence is repeatable per run and differs at each reset), in the native CLI
+and the web/WASM runner. Use `--ram-fill 0` (or any byte such as `0xA5`) for a
+constant fill, or `--ram-fill random:SEED` to pick the sequence. The boot
+ROM's segment loading and normal firmware startup code overwrite what they
+use, so this only exposes uninitialized statics. The C unit-test harness
+keeps zero-filled RAM.
+
 ### Measured ROM flash latency (ESP8266)
 
 The native `esp8266emu` CLI defaults to the `hwtest18-28` scenario. Use

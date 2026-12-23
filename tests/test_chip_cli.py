@@ -44,7 +44,8 @@ class ChipCliTests(unittest.TestCase):
                             ['--flash-size', '0'], ['--flash-size', '300000'],
                             ['--chip', 'esp8285', '--flash-size', '2097152'],
                             ['--chip', 'unknown'], ['--flash-id', '16777216'],
-                            ['--flash-latency', 'unknown']):
+                            ['--flash-latency', 'unknown'], ['--ram-fill', 'junk'], ['--ram-fill', '256'],
+                            ['--ram-fill', 'random:'], ['--ram-fill', 'random:x']):
                 with self.subTest(options=options):
                     result = subprocess.run([str(EXE), '--flash', str(image), *options],
                                             capture_output=True, timeout=10)
