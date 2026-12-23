@@ -537,18 +537,28 @@ static void flash_rom_wait(uint64_t start, uint64_t target_ns)
     }
 }
 
-static uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t addr, uint32_t n)
+// ROM SPIWrite time for one page-bounded chunk. HWTEST18/19 measured whole
+// 256-byte calls: an all-0xFF request takes 328.11 us and any request that
+// clears a bit takes ~594.5 us, rising only slightly with zero-bit density
+// (1/4/8 zero bits per byte: 594.49/595.69/598.10 us). Time depends on the
+// data, not on page/sector parity or direction (HWTEST19). Mixed data is
+// interpolated by its mean zero-bit density. Chunks shorter than a page were
+// NOT measured: they are scaled linearly by length, an extrapolation.
+static uint64_t flash_rom_write_ns(const uint8_t *buf, uint32_t n)
 {
-    if (!E.flash_latency || n != 256 || (addr & 255u)) return 0;
-    uint8_t value = buf[0];
-    if (value != 0xff && value != 0xfe && value != 0xaa && value != 0x00) return 0;
-    for (uint32_t i = 1; i < n; ++i) if (buf[i] != value) return 0;
-    switch (value) {
-    case 0xff: return 328110;
-    case 0xfe: return 594490;
-    case 0xaa: return 595690;
-    default: return 598100;
+    if (!E.flash_latency || !n) return 0;
+    uint32_t zeros = 0;
+    for (uint32_t i = 0; i < n; ++i) zeros += (uint32_t)__builtin_popcount((uint8_t)~buf[i]);
+    double t;
+    if (!zeros) {
+        t = 328110.0;
+    } else {
+        double d = (double)zeros / n; // zero bits per byte, 0..8
+        if (d <= 1.0) t = 594490.0;
+        else if (d <= 4.0) t = 594490.0 + (d - 1.0) * (595690.0 - 594490.0) / 3.0;
+        else t = 595690.0 + (d - 4.0) * (598100.0 - 595690.0) / 4.0;
     }
+    return (uint64_t)(t * n / 256.0 + 0.5);
 }
 
 // flash
@@ -568,14 +578,23 @@ FN(r_spi_read) {
 FN(r_spi_write) {
     uint32_t n = A4;
     if (A2 > E.flash_size || n > E.flash_size - A2) { RET(1); return; }
-    if (E.flash_latency && n == 256 && !(A2 & 255u) && !(A3 & 3u)) {
-        uint8_t page[256];
-        uint64_t start = E.tick;
-        hle_read(A3, page, sizeof page);
-        uint64_t ns = flash_rom_write_ns(page, A2, n);
-        flash_rom_wait(start, ns);
-        uint32_t status = spi_flash_write(A2, page, n);
-        spi_flash_cut_check();
+    if (E.flash_latency) {
+        // Like the ROM, program one page-bounded chunk at a time; each is
+        // timed (and can be cut by a reset) before it is applied.
+        // A reset can unwind inside flash_rom_wait, so use a stack buffer.
+        uint32_t status = 0;
+        for (uint32_t off = 0; off < n && !status; ) {
+            uint32_t addr = A2 + off;
+            uint32_t chunk = 256u - (addr & 255u);
+            if (chunk > n - off) chunk = n - off;
+            uint8_t page[256];
+            uint64_t start = E.tick;
+            hle_read(A3 + off, page, chunk);
+            flash_rom_wait(start, flash_rom_write_ns(page, chunk));
+            status = spi_flash_write(addr, page, chunk);
+            spi_flash_cut_check();
+            off += chunk;
+        }
         RET(status); return;
     }
     uint8_t *buf = malloc(n ? n : 1);

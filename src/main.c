@@ -2857,6 +2857,7 @@ int wasm_boot_mem(const uint8_t *data, uint32_t len, uint32_t forced_size)
     memset(E.flash, 0xFF, fsize + 8);
     memcpy(E.flash, data, len);
     E.flash_size = fsize;
+    E.flash_latency = 1; // same HWTEST18 28 ms default as the native CLI
     int cap = 0; while ((1u << cap) < fsize) cap++;
     E.flash_id = 0xEFu | (0x40u << 8) | ((uint32_t)cap << 16);
     E.chip_profile = selected_chip ? selected_chip : chip_profile_find("esp8266");
