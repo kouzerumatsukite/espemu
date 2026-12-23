@@ -820,6 +820,7 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
     if(__builtin_expect(observe, 0)) { \
         if(E.dbg_hook && E.dbg_hook(pc)) return; \
         if(E.entry_hook && E.entry_hook(pc)) { E.cycles+=16; E.tick+=cyc_to_ticks(16); return; } \
+        if(E.xtrace && pc-0x40200000u<0x100000u) E.xtrace[(pc-0x40200000u)>>4] |= (uint8_t)(1u<<(((pc-0x40200000u)>>1)&7)); \
         if(pc==E.sym_setup || pc==E.sym_loop || (E.watch_any && watch_test(pc))) watch_hit(pc); \
     } \
     const uint8_t *p=fetch(pc); \
@@ -977,7 +978,7 @@ int cpu_run(uint32_t stop_pc)
         uint64_t remaining = E.next_event > E.tick ? E.next_event - E.tick : 0;
         unsigned budget = !remaining ? 1 : remaining >= 512 ? 256 : (unsigned)ticks_to_cyc_ceil(remaining);
         if (budget > 256) budget = 256;
-        int observe = E.sym_setup || E.sym_loop || E.watch_any || E.entry_hook || E.dbg_hook || g_mem_watch.active || g_prof.active;
+        int observe = E.xtrace || E.sym_setup || E.sym_loop || E.watch_any || E.entry_hook || E.dbg_hook || g_mem_watch.active || g_prof.active;
 #ifdef __EMSCRIPTEN__
         int jmode = wasm_jit_get_mode();
         if (jmode && !observe && !E.tpf && !ic_prof_is_active() && budget >= 2 &&

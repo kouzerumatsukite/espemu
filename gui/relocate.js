@@ -165,7 +165,9 @@
     // ---- decide what moves ----
     const ranges = [];                                // { from, len, to, code }
     const covered = (a, b) => ranges.some(r => a < r.from + r.len && b > r.from);
+    const execSectors = opts.exec ? new Set(opts.exec.map(a => a & ~(SECTOR - 1))) : null;   // sectors where the emulator saw code run
     for (const s of targets) {
+      if (execSectors && !execSectors.has(s)) continue;                 // never executed: treat as data
       const hit = units.filter(u => u.start < s + SECTOR && u.end > s && (fromElf ? (u.f.addr < s + SECTOR && u.f.addr + u.f.size > s) || (u.start < s + SECTOR && u.end > s && false) : callTargets.has(u.f.addr) && u.f.addr < s + SECTOR && u.end > s));
       for (const u of hit) if (!covered(u.start, u.end)) ranges.push({ from: u.start, len: u.end - u.start, code: true });
     }
@@ -221,7 +223,17 @@
     // ---- PC-relative instructions: every one whose own place or target moved ----
     let fixed = 0, failed = 0;
     const scan = fromElf ? funcs.map(f => [f.addr, f.addr + f.size]) : units.map(u => [u.f.addr, u.end]);
-    for (const [lo, hi] of scan) {
+    const anyCode = todo.some(r => r.code);
+    if (anyCode && opts.exec) {                       // exact: only instructions the emulator saw executing
+      for (const p of opts.exec) {
+        const ins = decode(orig, p);
+        if (!ins.kind) continue;
+        const p2 = map(p), t2 = map(ins.target);
+        if (p2 === p && t2 === ins.target) continue;
+        if (encode(out, p2, ins.kind, t2)) fixed++; else { failed++; if (failed <= 8) warnings.push(`0x${p.toString(16)}: ${ins.kind} cannot reach its target after the move (out of range).`); }
+      }
+    }
+    if (anyCode && !opts.exec) for (const [lo, hi] of scan) {
       for (let p = lo; p + 3 <= hi;) {
         if (!fromElf && pool.has(p) ) { p += 4; continue; }
         const ins = decode(orig, p);

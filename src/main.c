@@ -1199,7 +1199,7 @@ void ctrace_log(uint32_t from, uint32_t to)
 
 // --indirect-trace FILE: at exit writes the flash offset (hex, one per line) of every CALLX0/JX target seen in the cache window,
 // i.e. the absolute jump/call destinations that a static scan of the image cannot see.
-static const char *itrace_path;
+static const char *itrace_path, *xtrace_path;
 void itrace_log(uint32_t target)
 {
     if (target - 0x40200000u < 0x100000u) { uint32_t o = target - 0x40200000u; E.itrace[o >> 4] |= (uint8_t)(1u << ((o >> 1) & 7)); }
@@ -2242,8 +2242,21 @@ static void idle_gui_loop(void)
     }
 }
 
+static void write_xtrace(void)
+{
+    if (!E.xtrace || !xtrace_path) return;
+    FILE *f = fopen(xtrace_path, "w");
+    if (f) {
+        for (uint32_t o = 0; o < 0x100000; o += 2)
+            if (E.xtrace[o >> 4] & (1u << ((o >> 1) & 7))) fprintf(f, "%x\n", o);
+        fclose(f);
+    }
+    E.xtrace = NULL;
+}
+
 static void write_itrace(void)
 {
+    write_xtrace();
     if (!E.itrace || !itrace_path) return;
     FILE *f = fopen(itrace_path, "w");
     if (!f) return;
@@ -2346,6 +2359,7 @@ static void usage_exit(int code)
         "  --gpio-pins LIST       monitor/export only listed GPIO pins/ranges (e.g. 2,4,5 or 12-15 or all);\n"
         "                         `used` = all, but raw/VKZ drop channels that never changed\n"
         "  --report FILE          JSON summary at exit\n"
+        "  --exec-trace FILE      write flash offsets of every executed instruction start (a code map; slows the run)\n"
         "  --indirect-trace FILE  write flash offsets of CALLX0/JX targets seen (code entry points a static scan misses)\n"
         "  --i2s-out FILE         write every I2S-transmitted 32-bit word (raw little-endian) to FILE\n"
         "  --i2s-in FILE          feed FILE's 32-bit words to the I2S receiver (zeros after the end)\n"
@@ -2578,6 +2592,7 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--report") && v) { report_path = v; i++; }
+        else if (!strcmp(a, "--exec-trace") && v) { xtrace_path = v; E.xtrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--i2s-in") && v) { if (!i2s_open_in_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
