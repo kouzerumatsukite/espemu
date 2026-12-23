@@ -86,7 +86,7 @@
       const off = dv.getUint32(sh + 16, true), size = dv.getUint32(sh + 20, true), ent = dv.getUint32(sh + 36, true) || 16;
       for (let s = off; s + ent <= off + size; s += ent) {
         const value = dv.getUint32(s + 4, true), sz = dv.getUint32(s + 8, true), info = elf[s + 12];
-        if ((info & 15) === 2 && sz > 0 && value >= WINDOW && value < WINDOW + WINDOW_SIZE) out.push({ addr: value - WINDOW, size: sz });
+        if (((info & 15) === 2 || (info & 15) === 1) && sz > 0 && value >= WINDOW && value < WINDOW + WINDOW_SIZE) out.push({ addr: value - WINDOW, size: sz, func: (info & 15) === 2 });
       }
     }
     out.sort((a, b) => a.addr - b.addr);
@@ -154,7 +154,7 @@
         p += ins.len;
       }
     }
-    let funcs = opts.funcs && opts.funcs.length ? opts.funcs.map(f => ({ addr: f.addr, size: f.size })) : null;
+    let funcs = opts.funcs && opts.funcs.length ? opts.funcs.filter(f => f.func !== false).map(f => ({ addr: f.addr, size: f.size })) : null;
     const fromElf = !!funcs;
     if (!funcs) {
       sweep(codeLo, codeHi, null, (p, ins) => {
@@ -313,7 +313,14 @@
     let floor = 0;
     for (const h of holes) {
       let at = h;
-      if (opts.guessStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
+      if (opts.objects) {                         // exact object bounds (ELF symbols): start at the first object that reaches into the sector,
+        for (const o of opts.objects) {           // and at the literal pool of such a function
+          if (o.addr < h && o.addr + o.size > h && o.addr >= floor) {
+            at = Math.min(at, o.addr);
+            if (o.func) for (let p = o.addr; p + 3 <= o.addr + o.size;) { const i = decode(image, p); if (i.kind === 'l32r' && i.target >= floor && i.target < at) at = i.target & ~3; p += i.len; }
+          }
+        }
+      } else if (opts.guessStarts) { for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k] <= h) { if (sorted[k] >= floor && sorted[k] > h - (opts.maxBack || 0x40000)) at = sorted[k]; break; } }
       hl.push({ at, size: (h + SECTOR - at + 3) & ~3 });
       floor = h + SECTOR;
     }
@@ -346,7 +353,14 @@
       return ins.len;
     };
     if (starts) for (const p of starts) visit(p);
-    else {
+    else if (opts.objects) {                          // ELF: decode only inside function symbols, skipping their literal pools
+      for (const o of opts.objects) {
+        if (!o.func) continue;
+        const end = Math.min(o.addr + o.size, L), pool = new Set();
+        for (let p = o.addr; p + 3 <= end;) { const i = decode(image, p); if (i.kind === 'l32r') pool.add(i.target); p += i.len; }
+        for (let p = o.addr; p + 3 <= end;) { if (pool.has(p) && !(p & 3)) { p += 4; continue; } p += visit(p) || decode(image, p).len; }
+      }
+    } else {
       let end = L; while (end > 0 && image[end - 1] === 0xFF) end--;
       const pool = new Set();
       for (let p = CODE_FROM; p + 3 <= end;) { const i = decode(image, p); if (i.kind === 'l32r') pool.add(i.target); p += i.len; }
