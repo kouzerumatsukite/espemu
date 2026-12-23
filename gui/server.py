@@ -257,6 +257,10 @@ class Hub:
             self.console.clear()
 
 
+# Bundled images that run the flash at 80 MHz without IO_MUX_CONF bit 8 (they misread flash on the measured board; no toolchain here to rebuild them).
+LAX_FLASH80_IMAGES = {'tft_scroller_nosdk.bin'}
+
+
 class Emulator:
     def __init__(self, hub, workdir, exe, speed, net=None, offline=OFFLINE, lax_non32=False, lax_flash80=False):
         self.hub, self.workdir, self.exe = hub, workdir, exe
@@ -402,7 +406,7 @@ class Emulator:
             cmd += net_args
             if self.lax_non32:
                 cmd.append('--lax-non32')
-            if self.lax_flash80:
+            if self.lax_flash80 or image.get('name') in LAX_FLASH80_IMAGES:
                 cmd.append('--lax-flash-80')
             if image.get('elf'):
                 try:
