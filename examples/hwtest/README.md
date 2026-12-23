@@ -51,6 +51,8 @@ Notes
 - MISO (GPIO12) is left floating in the duplex transfer, so the read-back value is meaningless.
 - Test 6 needs the flash image to be exactly the one built here (code at flash offset 0x10000).
 
+**HWTEST22**: [block erase and direct SPI0 command timing](FLASH_PATHS.md) — destructive 1 MiB probe of the ROM 64 KB block erase and direct sector/block erase and page program (WIP busy time); until it is run, the emulator times those paths with provisional estimates.
+
 **Optional HWTEST18**: [full 1 MiB OTA flash timing probe](FLASH_LATENCY.md) —
 separate one-shot, manually armed firmware built with `./build_flash_latency.sh`.
 It deliberately erases and writes only 0x100000–0x1FFFFF on the confirmed

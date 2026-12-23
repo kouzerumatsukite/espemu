@@ -6,10 +6,11 @@
 #include <stdint.h>
 
 typedef struct {
-    uint8_t sr1;            // BUSY (bit 0, always 0: operations are instant), BP0..2 (bits 2..4), SRP0 (bit 7)
+    uint8_t sr1;            // BUSY (bit 0) is derived from busy_until; BP0..2 (bits 2..4), SRP0 (bit 7)
     uint8_t sr2;            // QE = bit 1
     bool wel;               // write enable latch
     bool dpd;               // deep power-down
+    uint64_t busy_until;    // tick when the running program/erase/status write ends (SR1 bit 0 = WIP until then)
     bool strict_qe;         // quad opcodes fail (bus reads 0xFF) unless QE is set
 } flash_chip_t;
 

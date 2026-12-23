@@ -751,8 +751,14 @@ What it covers (successful blocking ROM calls only):
   hold anything but 00 and FF run about 10% longer. Erasing programmed data
   early in a wipe is therefore slow, and the same wipe speeds up as it goes.
 
-Limits: only these ROM paths are timed. Block erases, direct SPI0 commands and
-iCache refills keep their old timings. W is clamped at 4,300 pages (the
+Block erase and direct SPI0 commands are timed too, but only as **provisional
+estimates** until HWTEST22 is measured: a 64 KB block erase takes six times the
+sector time of its first sector, a direct page program the ROM page time, a status
+write 10 ms and a chip erase 16 s per 4 MiB. A direct program or erase makes the
+chip report WIP in the status register until it ends and ignores another
+program, erase or status write meanwhile; reads keep working.
+
+Limits: iCache refills keep their old timings. W is clamped at 4,300 pages (the
 measured range), counts the whole flash although the measurements also had
 unknown data outside the 1 MiB test range, and the regular fine structure seen
 when erasing ascending on hardware is not modelled. Values come from one board
