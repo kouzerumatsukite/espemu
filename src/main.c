@@ -1197,6 +1197,14 @@ void ctrace_log(uint32_t from, uint32_t to)
     if (t >= E.ctrace_from && t <= E.ctrace_to) fprintf(stderr, "T %llu %08x %08x\n", (unsigned long long)t, from, to);
 }
 
+// --indirect-trace FILE: at exit writes the flash offset (hex, one per line) of every CALLX0/JX target seen in the cache window,
+// i.e. the absolute jump/call destinations that a static scan of the image cannot see.
+static const char *itrace_path;
+void itrace_log(uint32_t target)
+{
+    if (target - 0x40200000u < 0x100000u) { uint32_t o = target - 0x40200000u; E.itrace[o >> 4] |= (uint8_t)(1u << ((o >> 1) & 7)); }
+}
+
 void mtrace_log(int write, uint32_t addr, uint32_t val)
 {
     uint64_t t = total_us();
@@ -2234,8 +2242,20 @@ static void idle_gui_loop(void)
     }
 }
 
+static void write_itrace(void)
+{
+    if (!E.itrace || !itrace_path) return;
+    FILE *f = fopen(itrace_path, "w");
+    if (!f) return;
+    for (uint32_t o = 0; o < 0x100000; o += 2)
+        if (E.itrace[o >> 4] & (1u << ((o >> 1) & 7))) fprintf(f, "%x\n", o);
+    fclose(f);
+    E.itrace = NULL;
+}
+
 static void write_report(const char *why)
 {
+    write_itrace();
     if (!report_path) return;
     FILE *f = fopen(report_path, "w");
     if (!f) return;
@@ -2326,6 +2346,7 @@ static void usage_exit(int code)
         "  --gpio-pins LIST       monitor/export only listed GPIO pins/ranges (e.g. 2,4,5 or 12-15 or all);\n"
         "                         `used` = all, but raw/VKZ drop channels that never changed\n"
         "  --report FILE          JSON summary at exit\n"
+        "  --indirect-trace FILE  write flash offsets of CALLX0/JX targets seen (code entry points a static scan misses)\n"
         "  --i2s-out FILE         write every I2S-transmitted 32-bit word (raw little-endian) to FILE\n"
         "  --i2s-in FILE          feed FILE's 32-bit words to the I2S receiver (zeros after the end)\n"
         "  --gpio16-rst on|off    GPIO16 wired to RST (default on): the RTC timer wakes the chip from deep sleep;\n"
@@ -2557,6 +2578,7 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--report") && v) { report_path = v; i++; }
+        else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--i2s-in") && v) { if (!i2s_open_in_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--gpio16-rst") && v) { E.rtc_unwired = !strcmp(v, "off"); i++; }
