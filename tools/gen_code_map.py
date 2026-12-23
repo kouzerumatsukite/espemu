@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "MAP.md")
 
-INDEX_DIRS = ["src", "src/components", "gui", "scripts", "tests", "examples/tft_scroller"]
+INDEX_DIRS = ["src", "src/components", "gui", "scripts", "tests", "examples/tft_scroller", "tools/xzstub"]
 INDEX_EXTS = {".c", ".h", ".js", ".mjs", ".py", ".sh", ".html", ".cpp"}
 EXTRA_FILES = ["Makefile", ".github/workflows/wasm-pages.yml"]
 
@@ -70,6 +70,15 @@ PURPOSES = {
     "gui/esp32_worker.js": "ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules).",
     "gui/server.py": "Zero-dep Python stdlib HTTP/SSE server for native CLI.",
     "gui/flasher.html": "Web Serial ROM-SLIP flasher (synced from Minespclone).",
+    "gui/lzma_enc.js": "LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB).",
+    "gui/xz_stub.js": "Generated: base64 of the ESP8266 xz flasher stub (tools/xzstub/embed.py).",
+    "tools/xzstub/xzstub.c": "ESP8266 RAM stub: SLIP over UART, LZMA decode, sector-wise flash write with skip/block erase, CRC-32.",
+    "tools/xzstub/lzma_dec.c": "Streaming LZMA1 decoder used by the stub (one symbol per call).",
+    "tools/xzstub/host_test.c": "Host test for the decoder against `xz --format=lzma`.",
+    "tools/xzstub/embed.py": "Writes gui/xz_stub.js from the stub build.",
+    "tests/flasher_xz.mjs": "Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared.",
+    "tests/lzma_enc.mjs": "Checks stock xz decodes the JS LZMA encoder's output.",
+    "tests/xzstub_emu.py": "Flashes real images through the xz stub in the emulator using xz-made streams.",
     "scripts/fetch_esp_emu.sh": "Fetches esp-emu WASM runtime & virtual modules into build/site/esp32.",
     "Makefile": "Native (make, make gui, make network), check, and WASM (make wasm) build.",
     ".github/workflows/wasm-pages.yml": "CI builds, smoke-tests, and deploys build/site (including pinned esp-emu).",
@@ -93,6 +102,7 @@ WHERE_TO_LOOK = [
     ("Logic Analyzer & Signals view", "src/components/logic_analyzer.{h,c}, gui/index.html"),
     ("ROM HLE / exception vectors", "src/rom.c"),
     ("Web Serial flasher", "gui/flasher.html"),
+    ("Flasher xz mode (encoder, ESP8266 stub, tests)", "gui/lzma_enc.js, gui/xz_stub.js, tools/xzstub/, tests/flasher_xz.mjs"),
 ]
 
 

@@ -20,6 +20,29 @@ static bool protected_range(const flash_chip_t *c, uint32_t addr, uint32_t n)
     return addr + n > E.flash_size - sz;
 }
 
+#define MAX_BAD_SECTORS 16
+static struct { uint32_t sector; bool stuck; } bad_sectors[MAX_BAD_SECTORS];
+static int n_bad_sectors;
+int flash_chip_add_bad_sector(uint32_t addr, bool stuck)
+{
+    if (n_bad_sectors >= MAX_BAD_SECTORS) return -1;
+    bad_sectors[n_bad_sectors].sector = addr >> 12; bad_sectors[n_bad_sectors].stuck = stuck; n_bad_sectors++;
+    return 0;
+}
+// 0: no bad sector in [addr, addr+size); 1: ignore; 2: stuck (busy)
+static int bad_in_range(uint32_t addr, uint32_t size, uint32_t sector_hint)
+{
+    int r = 0;
+    for (int i = 0; i < n_bad_sectors; i++)
+        if (bad_sectors[i].sector >= (addr >> 12) && bad_sectors[i].sector < ((addr + size + 0xFFF) >> 12)) r = bad_sectors[i].stuck ? 2 : (r ? r : 1);
+    (void)sector_hint;
+    return r;
+}
+static bool is_bad_sector(uint32_t sector)
+{
+    for (int i = 0; i < n_bad_sectors; i++) if (bad_sectors[i].sector == sector) return true;
+    return false;
+}
 static bool chip_busy(const flash_chip_t *c) { return c->busy_until > E.tick; }
 
 static void chip_start(flash_chip_t *c, uint64_t ns)
@@ -38,8 +61,12 @@ static void erase(flash_chip_t *c, uint32_t addr, uint32_t size)
         if (size == 0x1000) { ns = flash_erase_ns(addr >> 12); ns = ns > 600000u ? ns - 600000u : 0; }   // direct WIP is ~0.6 ms under the ROM call
         else ns = flash_block_erase_ns(addr >> 12, size);
     }
-    spi_flash_erase(addr, size);
+    int bad = bad_in_range(addr, size, 0);
+    if (bad) {
+        for (uint32_t s = addr >> 12; s < (addr + size) >> 12; s++) if (!is_bad_sector(s)) spi_flash_erase(s << 12, 0x1000);
+    } else spi_flash_erase(addr, size);
     chip_start(c, ns);
+    if (bad == 2) c->busy_until = E.tick + 1ull * 160000000ull;
     spi_flash_cut_check();
 }
 
@@ -109,7 +136,9 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
         // Protection is sector/block-aligned on the supported flash sizes.
         if (!protected_range(c, addr & ~0xFFu, 256u)) {
             chip_start(c, flash_direct_program_ns(mosi, nmosi));
-            spi_flash_write_page(addr, mosi, nmosi);
+            int bad = bad_in_range(addr, 1, 0);
+            if (!bad) spi_flash_write_page(addr, mosi, nmosi);
+            if (bad == 2) c->busy_until = E.tick + 1ull * 160000000ull;
             spi_flash_cut_check();
         }
         return;

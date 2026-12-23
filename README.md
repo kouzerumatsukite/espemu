@@ -78,7 +78,7 @@ Minespclone still boots to the same menu after each peripheral model landed:
 - **VKZ waveform compression and Logic Analyzer page**
   - `--gpio-vkz` exports compressed VKZ1/VKZ2 captures (chunked, with VKZ to VCD conversion, Saleae CSV import and a web converter). The Web UI has a separate logic analyzer page (VKZ/VCD/CSV/RAW, zoom, cursors, UART/SPI/I2C decoders) reachable from Signals.
 - **Web flasher**
-  - Compressed flashing (esptool stub), baud picker and a selectable serial-monitor baud (including 74880).
+  - Compressed flashing, baud picker and a selectable serial-monitor baud (including 74880). The default **xz** mode loads a small LZMA stub (`tools/xzstub`) instead of esptool's zlib stub: the page compresses with `gui/lzma_enc.js`, the chip decodes into flash, skips sectors that already hold the data, uses 64 KB block erases and returns a CRC-32 that the page checks. zlib (esptool stub, also the ESP32 ROM path) and uncompressed modes remain in the Compression menu.
 - **Virtual GPIO expanders**
   - 74HC595 shift registers (1–4 chained, bit-bang or HSPI, optional OE) and PCF8574/PCF8574A I²C expanders, with CLI flags, a Web UI card and an SDL menu / `Board` tab view. See [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md).
 - **CLI GPIO export, profiling, and live debugging**
@@ -115,7 +115,7 @@ Minespclone still boots to the same menu after each peripheral model landed:
 - **Peripheral models**
   - **HSPI** full master (MISO, duplex, addr/dummy phases, dual/quad, clock timing); **SPI0 flash chip** (QIO/QOUT/DIO/DOUT, status/QE/WEL, USR path); **sigma-delta** modulator; **I2S + SLC DMA** (`--i2s-out` / `--i2s-in`); **UART** with TX/RX FIFOs, frame timing, errors, loopback, flow control and autobaud; ROM `_UserExceptionVector` for bare-metal interrupts.
 - **Web flasher (`gui/flasher.html`)**
-  - Browser flasher page with "Load ROM from emulator", which offers the currently booted image (from the local server, or from IndexedDB in the static WASM/Pages build).
+  - Browser flasher page (also needs `lzma_enc.js` and `xz_stub.js` next to it) with "Load ROM from emulator", which offers the currently booted image (from the local server, or from IndexedDB in the static WASM/Pages build).
 - **Code layout**
   - `src/soc.c` keeps only the memory map, dispatch, scheduler and reset; each peripheral lives in `src/components/`. Run `make test` for the unit tests and `make check` for the full suite.
 - **New command-line options**

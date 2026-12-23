@@ -436,7 +436,13 @@
       <button id="resetBtn" disabled>Reset Board</button>
       <button id="disconnectBtn" class="danger" disabled>Disconnect</button>
       <span class="spacer"></span>
-      <label class="inline"><input id="compressChk" type="checkbox" checked> Compressed</label>
+      <label class="inline">Compression
+        <select id="compressMode" title="xz: a small LZMA stub replaces esptool's (ESP8266 only; skips unchanged sectors, uses 64 KB block erases, checks a CRC). zlib: esptool's stub, or the ESP32 ROM. None: plain ROM loader.">
+          <option value="xz" selected>xz (fastest)</option>
+          <option value="deflate">zlib (esptool)</option>
+          <option value="raw">None</option>
+        </select>
+      </label>
       <label class="inline">Flash baud
         <select id="flashBaud" title="Speed used only while writing flash. The monitor uses its own baud setting.">
           <option value="115200">115200 (safe)</option>
@@ -445,6 +451,10 @@
           <option value="921600">921600</option>
           <option value="1500000">1500000</option>
         </select>
+      </label>
+      <label class="inline" title="xz mode only: a sector that times out, never erases or does not read back correctly is skipped and listed instead of aborting the flash."><input id="keepGoingChk" type="checkbox" checked> Skip bad sectors</label>
+      <label class="inline" title="xz mode only: hex flash addresses (4 KiB sectors) that must never be written, comma separated, e.g. 0x3FB000, 0x3FC000. Their data is dropped.">Avoid
+        <input id="avoidSectors" type="text" size="16" placeholder="0x3FB000,...">
       </label>
       <label class="inline"><input id="autoMonitor" type="checkbox" checked> Open serial monitor after flash</label>
     </div>
@@ -489,6 +499,8 @@
   </section>
 </div>
 
+<script src="lzma_enc.js"></script>
+<script src="xz_stub.js"></script>
 <script>
 (() => {
   'use strict';
@@ -505,6 +517,7 @@
   const ESP_FLASH_DEFL_BEGIN = 0x10;
   const ESP_FLASH_DEFL_DATA  = 0x11;
   const ESP_FLASH_DEFL_END   = 0x12;
+  const ESP_XZ_BEGIN = 0xD8, ESP_XZ_DATA = 0xD9, ESP_XZ_END = 0xDA;   // xz stub (tools/xzstub)
   const RAM_BLOCK = 0x1800;
   // esptool legacy flasher stub v1.11.1 (ESP8266), GPL-2.0-or-later, from
   // https://github.com/espressif/esptool-legacy-flasher-stub (see web/STUB_LICENSE.md)
@@ -1062,7 +1075,11 @@
   }
 
   const flashBaudSel = $('flashBaud');
-  const compressChk = $('compressChk');
+  const compressMode = $('compressMode');
+  const keepGoingChk = $('keepGoingChk');
+  const avoidSectors = $('avoidSectors');
+  const ESP_XZ_BADLIST = 0xDB, ESP_XZ_SKIP = 0xDC;
+  let xzBad = [];
   let stubRunning = false;
   let currentBaud = 115200;
   const monitorBaudSel = $('monitorBaud');
@@ -1120,13 +1137,13 @@
   }
 
   // Upload the esptool flasher stub into RAM and run it (ESP8266 ROM has no compressed flashing).
-  async function startStub() {
-    log('[STUB] Uploading flasher stub...');
-    await uploadRam(b64(STUB_ESP8266.text), STUB_ESP8266.textStart);
-    await uploadRam(b64(STUB_ESP8266.data), STUB_ESP8266.dataStart);
+  async function startStub(stub = STUB_ESP8266) {
+    log(`[STUB] Uploading ${stub === STUB_ESP8266 ? 'esptool' : 'xz'} flasher stub...`);
+    await uploadRam(b64(stub.text), stub.textStart);
+    await uploadRam(b64(stub.data), stub.dataStart);
     const e = new Uint8Array(8);
     const ev = new DataView(e.buffer);
-    ev.setUint32(0, 0, true); ev.setUint32(4, STUB_ESP8266.entry, true);
+    ev.setUint32(0, 0, true); ev.setUint32(4, stub.entry, true);
     await sendCommand(ESP_MEM_END, e, 0, 3000);
     const greet = await readSlipPacket(3000);
     if (String.fromCharCode(...greet) !== 'OHAI') throw new Error('Stub did not answer OHAI');
@@ -1180,6 +1197,55 @@
         setProgress(basePct + (seq + 1) / numBlocks * spanPct, `Writing ${seg.name} (compressed): ${seq + 1}/${numBlocks} blocks (${kbps} KiB/s on the wire)`);
       }
     }
+  }
+
+  function crc32(u8) {
+    let c = ~0;
+    for (let i = 0; i < u8.length; ++i) {
+      c ^= u8[i];
+      for (let k = 0; k < 8; ++k) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  }
+
+  // Flash one segment through the xz stub: LZMA stream in, the stub decodes it into flash and returns a CRC-32.
+  async function flashSegmentXz(seg, basePct, spanPct) {
+    const data = getPatchedData(seg);
+    setProgress(basePct, `Compressing ${seg.name} (xz)...`);
+    await new Promise(r => setTimeout(r, 20));            // let the progress text paint before the encoder blocks
+    const t0 = performance.now();
+    const comp = LzmaEnc.encode(data);
+    const numBlocks = Math.ceil(comp.length / FLASH_WRITE_SIZE);
+    log(`[FLASH] xz ${seg.name}: ${data.length} B -> ${comp.length} B (${(100 * comp.length / data.length).toFixed(0)}%, ${Math.round(performance.now() - t0)} ms) @ 0x${seg.offset.toString(16)}`);
+    const begin = new Uint8Array(20);
+    const bv = new DataView(begin.buffer);
+    bv.setUint32(0, seg.offset, true); bv.setUint32(4, data.length, true); bv.setUint32(8, comp.length, true);
+    bv.setUint32(12, LzmaEnc.PROPS | (LzmaEnc.DICT_BITS << 8), true);
+    bv.setUint32(16, keepGoingChk.checked ? 1 : 0, true);
+    await sendCommand(ESP_XZ_BEGIN, begin, 0, 5000);
+    const t1 = performance.now();
+    for (let seq = 0; seq < numBlocks; ++seq) {
+      const chunk = comp.subarray(seq * FLASH_WRITE_SIZE, (seq + 1) * FLASH_WRITE_SIZE);
+      const pkt = new Uint8Array(4 + chunk.length);
+      new DataView(pkt.buffer).setUint32(0, seq, true);
+      pkt.set(chunk, 4);
+      await sendCommand(ESP_XZ_DATA, pkt, espChecksum(chunk), 15000);
+      if ((seq & 7) === 0 || seq + 1 === numBlocks) {
+        const kbps = (((seq + 1) * FLASH_WRITE_SIZE / 1024) / Math.max(0.05, (performance.now() - t1) / 1000)).toFixed(1);
+        setProgress(basePct + (seq + 1) / numBlocks * spanPct, `Writing ${seg.name} (xz): ${seq + 1}/${numBlocks} blocks (${kbps} KiB/s of compressed data)`);
+      }
+    }
+    const end = await sendCommand(ESP_XZ_END, new Uint8Array(0), 0, 30000);
+    const want = crc32(data);
+    if (end.val !== want) throw new Error(`CRC mismatch after writing ${seg.name}: stub ${end.val.toString(16)}, expected ${want.toString(16)}`);
+    if (keepGoingChk.checked) {
+      const bl = await sendCommand(ESP_XZ_BADLIST, new Uint8Array(0), 0, 3000);
+      const dv = new DataView(bl.body.buffer, bl.body.byteOffset, bl.body.byteLength);
+      const cnt = dv.getUint32(0, true);
+      for (let i = 0; i < cnt; ++i) xzBad.push(dv.getUint32(4 + 4 * i, true));
+      if (cnt) log(`[WARN] ${seg.name}: ${cnt} sector(s) could not be written and were skipped: ${xzBad.slice(-cnt).map(a => '0x' + a.toString(16)).join(', ')}`);
+    }
+    log(`[VERIFY] ${seg.name}: CRC-32 ${want.toString(16).padStart(8, '0')} confirmed by the stub`);
   }
 
   async function readReg(addr) {
@@ -1386,10 +1452,33 @@
         throw new Error(`Chip mismatch: connected ${detectedChip.toUpperCase()}, but ${mismatchSeg.name} was built for ${mismatchSeg.chip.toUpperCase()}.`);
       }
 
-      const canDeflate = compressChk.checked && typeof CompressionStream !== 'undefined';
-      if (compressChk.checked && !canDeflate) log('[WARN] CompressionStream not available in this browser; flashing raw.');
+      const mode = compressMode.value;
+      const canDeflate = mode !== 'raw' && typeof CompressionStream !== 'undefined';
+      const canXz = mode === 'xz' && typeof LzmaEnc !== 'undefined' && typeof XZ_STUB !== 'undefined';
+      if (mode === 'deflate' && !canDeflate) log('[WARN] CompressionStream not available in this browser; flashing raw.');
       let useDefl = canDeflate && detectedChip === 'esp32';
-      if (canDeflate && detectedChip === 'esp8266') {
+      let useXz = false;
+      if (detectedChip === 'esp8266' && mode === 'xz' && !canXz) log('[WARN] xz support files not loaded (lzma_enc.js / xz_stub.js); using zlib.');
+      if (canXz && detectedChip === 'esp8266' && segments.some(s => s.offset % 4096)) {
+        log('[WARN] A segment is not 4 KiB aligned; the xz stub works on whole sectors, using zlib.');
+      } else if (canXz && detectedChip === 'esp8266') {
+        try {
+          await startStub(XZ_STUB); useXz = true;
+          const avoid = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16)).filter(v => v >= 0).map(v => v & ~0xFFF);
+          if (avoid.length) {
+            const ap = new Uint8Array(4 * avoid.length), av = new DataView(ap.buffer);
+            avoid.forEach((v, i) => av.setUint32(4 * i, v, true));
+            await sendCommand(ESP_XZ_SKIP, ap, 0, 3000);
+            log(`[FLASH] Leaving untouched: ${avoid.map(a => '0x' + a.toString(16)).join(', ')}`);
+          }
+        }
+        catch (e) {
+          log(`[WARN] xz stub start failed (${e.message}); trying the esptool stub.`);
+          stubRunning = false;
+          await syncBootloader();
+        }
+      }
+      if (!useXz && detectedChip === 'esp8266' && mode !== 'raw' && typeof CompressionStream !== 'undefined') {
         try { await startStub(); useDefl = true; }
         catch (e) {
           log(`[WARN] Stub start failed (${e.message}); flashing raw through the ROM loader.`);
@@ -1407,6 +1496,7 @@
           await syncBootloader();
           stubRunning = false;
           useDefl = detectedChip === 'esp32' && canDeflate;
+          useXz = false;
         }
       }
       setStatus(`Flashing (${currentBaud})`, 'warn');
@@ -1414,9 +1504,11 @@
       const totalBytes = segments.reduce((a, s) => a + s.data.length, 0);
       let doneBytes = 0;
       const tStart = performance.now();
+      xzBad = [];
       for (const seg of segments) {
         const span = (seg.data.length / totalBytes) * 100;
-        if (useDefl) await flashSegmentDefl(seg, (doneBytes / totalBytes) * 100, span);
+        if (useXz) await flashSegmentXz(seg, (doneBytes / totalBytes) * 100, span);
+        else if (useDefl) await flashSegmentDefl(seg, (doneBytes / totalBytes) * 100, span);
         else await flashSegment(seg, (doneBytes / totalBytes) * 100, span);
         doneBytes += seg.data.length;
       }
@@ -1427,7 +1519,7 @@
       try { await sendCommand(useDefl ? ESP_FLASH_DEFL_END : ESP_FLASH_END, endPkt, 0, 1000); } catch (_) {}
 
       const secs = ((performance.now() - tStart) / 1000).toFixed(1);
-      setProgress(100, `Done! Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s.`);
+      setProgress(100, `Done! Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s.` + (xzBad.length ? ` ${xzBad.length} bad sector(s) skipped, see the log.` : ''));
       log(`[DONE] Flashed ${(totalBytes / 1024).toFixed(1)} KiB in ${secs}s. Rebooting board...`);
       setStatus('Flashed OK', 'ok');
       setTermState(autoMonitorChk.checked ? 'Monitor ON' : 'Flashed OK', 'ok');

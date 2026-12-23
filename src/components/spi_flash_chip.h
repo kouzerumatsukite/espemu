@@ -23,4 +23,9 @@ void flash_chip_reset(flash_chip_t *c, bool qe);
 // mosi/nmosi = bytes sent after the address; miso/nmiso = bytes to fill.
 void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, int addr_lanes, int dummy,
                      int data_lanes, const uint8_t *mosi, uint32_t nmosi, uint8_t *miso, uint32_t nmiso);
+
+// Fault injection for flasher tests (--flash-bad-sector ADDR[:ignore|:stuck]): the 4 KiB sector holding ADDR
+// ignores erase and program commands (`ignore`), or additionally keeps the chip busy (WIP set) for 1 s of
+// emulated time after any erase/program that touches it (`stuck`), as a worn-out sector can.
+int flash_chip_add_bad_sector(uint32_t addr, bool stuck);
 #endif
