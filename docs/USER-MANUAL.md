@@ -721,14 +721,18 @@ full bimodal distribution. These are scenarios for one measured board, not a
 model of all flash devices or their wear. The web/WASM runner retains instant
 flash.
 
-Only successful blocking ROM HLE calls are modeled: a 4 KiB sector erase is
-28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs; an
-aligned 256-byte write from word-aligned RAM is 328.11 µs for an all-FF
-buffer, 594.49 µs for all-FE, 595.69 µs for all-AA, or 598.10 µs for all-00.
-Mixed buffers, other sizes, block erases, direct SPI0 commands and iCache
-refills keep their existing timings. No data-dependent timing is inferred
-for unmeasured patterns or prior erase contents. No GUI or WASM selector is
-provided for these native CLI scenarios.
+Only successful blocking ROM HLE calls are modeled. A 4 KiB sector erase is
+28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs. A ROM
+write is split at 256-byte page boundaries like the ROM does, and each chunk
+is timed by its data (HWTEST18/19): 328.11 µs per 256 bytes when every byte is
+0xFF, otherwise 594.49 µs for data with at most one zero bit per byte, rising
+to 595.69 µs at four and 598.10 µs at eight zero bits per byte (all-FE, AA and
+00). Mixed data is linearly interpolated by its mean zero-bit density. HWTEST19
+showed no dependence on page parity, sector parity or write direction.
+Chunks shorter than a page were never measured and scale linearly by length,
+which is an extrapolation. Block erases, direct SPI0 commands and iCache
+refills keep their existing timings. No timing is inferred from prior erase
+contents.
 
 Values cover the whole ROM call rather than a separate chip busy period.
 The added wait subtracts any virtual time already spent inside the HLE call
