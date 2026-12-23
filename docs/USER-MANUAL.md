@@ -52,7 +52,7 @@ Know the limits before you start:
   on by itself for a `.bin` dropped with its `.elf`. By default the firmware
   reaches only your own computer.
 - **Idealized timing.** One instruction per cycle plus flash cache miss stalls,
-  ideal clocks and instant flash writes. It is a functional debugging tool, not a cycle-accurate or electrical
+  ideal clocks and selected measured ROM flash-call delays. It is a functional debugging tool, not a cycle-accurate or electrical
   board model.
 - **Partial compatibility.** ROM and SDK support was developed around Arduino core
   3.1.2 and the NONOS SDK. Other firmware may call something that is not
@@ -709,6 +709,43 @@ a profiler hotspot.
 | Erase flash button | 1, power on | Cleared | Cleared | Released | Rewritten from the image |
 | Hardware watchdog | 4, watchdog | Kept | Cleared | Kept | Kept |
 | Deep sleep timer wake | 2, external (GPIO16 pulses RST) | Kept | Cleared | Released while asleep | Kept |
+
+### Measured ROM flash latency (ESP8266)
+
+The native `esp8266emu` CLI defaults to the `hwtest18-28` scenario. Use
+`--flash-latency hwtest18-59` for the slower erase population in Kouzy's
+[HWTEST18 physical report](https://github.com/kouzerumatsukite/espemu/pull/65),
+or `--flash-latency off` for instant flash. The 28 ms scenario represents the
+slightly more common fast population in that run; it does not reproduce its
+full bimodal distribution. These are scenarios for one measured board, not a
+model of all flash devices or their wear. The web/WASM runner retains instant
+flash.
+
+Only successful blocking ROM HLE calls are modeled: a 4 KiB sector erase is
+28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs; an
+aligned 256-byte write from word-aligned RAM is 328.11 µs for an all-FF
+buffer, 594.49 µs for all-FE, 595.69 µs for all-AA, or 598.10 µs for all-00.
+Mixed buffers, other sizes, block erases, direct SPI0 commands and iCache
+refills keep their existing timings. No data-dependent timing is inferred
+for unmeasured patterns or prior erase contents. No GUI or WASM selector is
+provided for these native CLI scenarios.
+
+Values cover the whole ROM call rather than a separate chip busy period.
+The added wait subtracts any virtual time already spent inside the HLE call
+and the normal ROM return charge; the SPI0 command path receives no second
+delay. Peripheral and watchdog events run while the guest CPU waits, and
+interrupts become pending for dispatch after the call. Reset or watchdog
+during a wait aborts the pending flash mutation. The separate `--power-cut`
+byte-prefix injector still applies its selected prefix at the mutation
+boundary; it does not model analog progress through the wait. The profile
+survives guest resets and is lost when the emulator process exits.
+
+The same fixed durations are used at other emulated clock settings; the
+calibration is from the reported 160 MHz CPU measurements and is not a
+clock-dependent flash model. These deterministic means exclude timing
+distributions, temperature, flash wear, physical WIP, and unsupported transfer
+shapes. Hardware measurements and end-to-end LittleFS timing are separate from
+this approximation.
 
 ### Deterministic power-cut tests (ESP8266)
 

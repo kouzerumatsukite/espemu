@@ -43,6 +43,59 @@ static void usr(uint8_t op, int has_addr, uint32_t addr, int dummy, int nmiso, u
     CHECK(R(CMD) == 0);
 }
 
+static void test_measured_rom_latency(void)
+{
+    rom_init();
+    const uint8_t patterns[] = {0xff, 0xfe, 0xaa, 0x00};
+    const uint64_t ns[] = {328110, 594490, 595690, 598100};
+    for (unsigned profile = 1; profile <= 2; ++profile) {
+        reset(2, false); E.flash_latency = profile;
+        for (unsigned p = 0; p < 4; ++p) {
+            memset(mem_dram + 0x100, patterns[p], 256);
+            C.a[2] = 0x4000 + p * 256; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 256;
+            uint64_t start = E.tick;
+            rom_hle(0x40004a4c);
+            CHECK(E.tick - start == (ns[p] * 4 + 24) / 25 - cyc_to_ticks(16));
+            CHECK(E.flash[0x4000 + p * 256] == patterns[p]);
+        }
+        C.a[2] = 0x4000; C.a[3] = DRAM_BASE + 0x400; C.a[4] = 256;
+        C.ccompare = cpu_ccount() + 100;
+        C.intpend &= ~(1u << INUM_CCOMP);
+        cpu_reschedule_ccompare();
+        uint64_t start = E.tick;
+        rom_hle(0x40004b1c);
+        CHECK(E.tick - start == (78320u * 4u + 24u) / 25u - cyc_to_ticks(16));
+        CHECK(mem_dram[0x400] == 0xff);
+        CHECK(C.intpend & (1u << INUM_CCOMP));
+        C.a[2] = 4; start = E.tick; rom_hle(0x40004a00);
+        CHECK(E.tick - start == (profile == 1 ? 28000u : 59000u) * 160u - cyc_to_ticks(16));
+        CHECK(E.flash[0x4100] == 0xff);
+        // Unsupported shapes and mixed content do not gain invented timings.
+        C.a[2] = 0x4000; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 128;
+        start = E.tick; rom_hle(0x40004a4c); CHECK(E.tick == start);
+        memset(mem_dram + 0x100, 0xfe, 256); mem_dram[0x101] = 0xaa;
+        C.a[2] = 0x4200; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 256;
+        start = E.tick; rom_hle(0x40004a4c); CHECK(E.tick == start);
+        // One-shot partial cut still applies after the simulated busy time.
+        memset(mem_dram + 0x100, 0, 256);
+        E.flash_cut_remaining = 1; E.flash_cut_bytes = 3;
+        C.a[2] = 0x4300; C.a[3] = DRAM_BASE + 0x100; C.a[4] = 256;
+        if (!setjmp(E.reset_jmp)) { rom_hle(0x40004a4c); CHECK(false); }
+        else CHECK(E.flash_cut_fired && E.flash_cut_done == 3 && E.flash[0x4303] == 0xff);
+        E.flash_cut_fired = false;
+        soc_power_on(); CHECK(E.flash_latency == profile);
+    }
+    // Watchdog expiration while a blocking erase is in progress prevents its
+    // completion; no host allocation survives the reset unwind.
+    reset(2, false); E.flash_latency = 1;
+    memset(E.flash + 0x5000, 0, 0x1000);
+    mem_st32(0x60000904, 0); mem_st32(0x60000900, 5);
+    C.a[2] = 5;
+    int code = setjmp(E.reset_jmp);
+    if (!code) { rom_hle(0x40004a00); CHECK(false); }
+    else CHECK(code == RJ_WDT && E.flash[0x5000] == 0 && E.flash[0x5fff] == 0);
+}
+
 static void test_power_cut(void)
 {
     const uint8_t data[] = { 0x11, 0x22, 0x33, 0x44 };
@@ -230,6 +283,7 @@ int main(void)
     CHECK(IC.miss_ticks == (8 + 24 + 8 + 128) * 2);
 
     test_power_cut();
+    test_measured_rom_latency();
     free(E.flash);
     E.flash = NULL;
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
