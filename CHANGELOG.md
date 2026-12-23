@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-23 01:15 UTC — Claude: add HWTEST20 (`examples/hwtest/erase_controls.c`), a manually armed erase-timing probe by start state, order and idle time, plus whole-range 00/FE/AA program timing, with analyzer and tests.
 - 2026-12-23 00:55 UTC — Claude: time every ROM flash write (mixed data, partial pages and multi-page writes) from the HWTEST18/19 data-pattern model instead of only uniform 256-byte pages.
 - 2026-12-23 00:45 UTC — Claude: record the physical HWTEST19 result (page-program time depends on data pattern only; no parity or direction effect) in `docs/HARDWARE-VALIDATION.md`; existing emulator timing constants already match.
 - 2026-12-23 07:54 WITA (UTC+08:00), 23:54 UTC Dec 22 — Terra: add manually armed HWTEST19 program-timing controls with balanced page/sector patterns, per-call UART records and emulator canary checks.
