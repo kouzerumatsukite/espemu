@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "soc_internal.h"
 #include "components/spi_flash_chip.h"
 #include "components/spi0_flash.h"
