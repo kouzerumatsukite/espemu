@@ -54,7 +54,8 @@ static uint32_t hspi_beat_in(int phase, uint32_t out, int width)
 static uint64_t hspi_clk_apb(void)
 {
     uint32_t clk = peri[SPI1 + H_CLOCK];
-    if ((clk & (1u << 31)) || (peri[0x800 / 4] & (1u << 9))) return 1;
+    // IO_MUX_CONF bit 9 does NOT speed HSPI up (board: 512 bits still took 13.1 us at 40 MHz with it set), so only CLOCK bit 31 counts.
+    if (clk & (1u << 31)) return 1;
     uint64_t pre = ((clk >> 18) & 0x1FFF) + 1, n = ((clk >> 12) & 0x3F) + 1;
     return pre * n;
 }
@@ -204,7 +205,6 @@ static void hspi_done(void)
 
 // HSPI registers as the boot ROM leaves them: measured on a real ESP8266 (Minespclone TFT probe v1, read before anything touched HSPI).
 // CLOCK = 0x80003043: the sysclk bit is set, so the bus runs at 80 MHz until firmware writes the register.
-static bool hspi_clock_untouched;
 static const struct { uint32_t off, v; } hspi_rom_regs[] = {
     { 0x08, 0x28b313 }, { 0x0c, 0x5fff0120 }, { 0x14, 0x11 }, { 0x18, 0x80003043 }, { 0x1c, 0x80000044 }, { 0x20, 0x5c000000 },
     { 0x24, 0x70000000 }, { 0x2c, 0x1e }, { 0x30, 0x200 }, { 0x34, 0x2000000 },
@@ -212,20 +212,19 @@ static const struct { uint32_t off, v; } hspi_rom_regs[] = {
 void hspi_reset(void)
 {
     hspi_busy_until = 0;
-    hspi_clock_untouched = false;
     if (E.lax_hspi) return;
     for (unsigned i = 0; i < sizeof hspi_rom_regs / sizeof hspi_rom_regs[0]; i++) peri[(0x100 + hspi_rom_regs[i].off) / 4] = hspi_rom_regs[i].v;
-    hspi_clock_untouched = true;
 }
 
-// INFERRED, not proven: on the board every step that went from the ROM's HSPI registers straight to 40 MHz failed, the CLOCK register read back 0
-// (80 MHz) afterwards, and a first write at 1 MHz with CS high fixed it. So the first write to CLOCK after reset is stored as 0.
-// Returns the value to keep.
+// INFERRED, not proven. On the board (TFT probes v1/v2) a CLOCK write failed, reading back 0 (= 80 MHz), whenever HSPI CTRL (0x08) was still
+// non-zero (the ROM's 0x28b313): v1 steps 5, 6 and v2 steps 1, 4, 7 failed (CLOCK written first, CTRL cleared after, or ROM registers restored);
+// hspiClean() (CTRL cleared first, CLOCK second) always worked, also straight from the ROM state (v1 step 2: 513850 ns for 512 bits = 1 MHz).
+// A rule "lost while CLOCK still holds the ROM value (bit 31)" does NOT fit v1 step 2 and is not used. Probe v3 would test this one.
+// A write that itself sets bit 31 (restoring the ROM value) always sticks. --hspi-clock-lost off disables it.
 uint32_t hspi_clock_write(uint32_t v)
 {
-    if (!hspi_clock_untouched) return v;
-    hspi_clock_untouched = false;
-    return 0;
+    if (E.lax_hspi || E.hspi_clock_lost || (v & (1u << 31))) return v;
+    return peri[SPI1 + H_CTRL] ? 0 : v;
 }
 
 // The ST7735 model has no speed limit of its own; the board showed 40 MHz works and a full 80 MHz clock gives a white screen (nothing in

@@ -401,8 +401,9 @@ static void hspi_read_and_timing(void)
     CHECK(mem_ld32(0x60000800u) & (1u << 9));                               // reset value 0x205 (read on a real board): HSPI sysclk bit set
     mem_st32(0x60000800u, mem_ld32(0x60000800u) & ~(1u << 9));              // firmware that wants a divider clears it (Arduino setClockDivider)
     CHECK(mem_ld32(H(0x18)) == 0x80003043u);                                // boot ROM value, measured on a real board
-    mem_st32(H(0x18), 0x1001u);                                             // first write after reset is lost (inferred from the board)
+    mem_st32(H(0x18), 0x1001u);                                             // CTRL still holds the ROM value: the write is lost (inferred from the board)
     CHECK(mem_ld32(H(0x18)) == 0);
+    mem_st32(H(0x08), 0);                                                   // Arduino / hspiClean order: CTRL first
     mem_st32(H(0x18), 0x1001u);
     CHECK(mem_ld32(H(0x18)) == 0x1001u);
     // 8-bit command + 24-bit address + 8 dummy + 32-bit MISO read, 20 MHz (pre=1,N=1 -> div 4)
