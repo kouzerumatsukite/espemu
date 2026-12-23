@@ -268,6 +268,21 @@ void soc_clock_changed(void)
 }
 
 // ---------------------------------------------------------------- reset
+// Real RAM is not cleared by a reset, so firmware that skips a C runtime and reads an
+// unset static sees leftovers. Default to seeded pseudo-random garbage (repeatable per
+// run and different at each reset); --ram-fill BYTE restores a constant fill.
+static void ram_fill(uint8_t *mem, size_t n)
+{
+    if (E.dram_fill >= 0) { memset(mem, E.dram_fill, n); return; }
+    uint64_t x = E.ram_seed ? E.ram_seed : 0x9E3779B97F4A7C15ull;
+    for (size_t i = 0; i < n; i += 8) {
+        x ^= x << 13; x ^= x >> 7; x ^= x << 17;     // xorshift64
+        size_t m = n - i < 8 ? n - i : 8;
+        memcpy(mem + i, &x, m);
+    }
+    E.ram_seed = x;
+}
+
 void soc_reset(bool keep_rtc)
 {
     // The RTC domain (0x60000700..0x600007FF: counter, SLP_VAL, scratch, wake status) survives every reset but a power cycle.
@@ -287,8 +302,8 @@ void soc_reset(bool keep_rtc)
     uart_reset();
     timers_reset();
     if (!keep_rtc) memset(mem_rtc, 0, sizeof mem_rtc);
-    memset(mem_dram, E.dram_fill, sizeof mem_dram);
-    memset(mem_iram, E.dram_fill, sizeof mem_iram);
+    ram_fill((uint8_t *)mem_dram, sizeof mem_dram);
+    ram_fill((uint8_t *)mem_iram, sizeof mem_iram);
     E.irq_lines = 0;
     rtc_reset(keep_rtc);
     E.flash_map_off = 0;

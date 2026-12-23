@@ -43,6 +43,24 @@ static void usr(uint8_t op, int has_addr, uint32_t addr, int dummy, int nmiso, u
     CHECK(R(CMD) == 0);
 }
 
+static void test_ram_garbage(void)
+{
+    // Real RAM is not cleared by a reset: garbage by default (seeded), constant on request.
+    uint8_t first[256], second[256];
+    reset(2, false); E.dram_fill = -1; E.ram_seed = 7; soc_reset(false);
+    memcpy(first, mem_dram, sizeof first);
+    int nonzero = 0; for (int i = 0; i < 256; i++) nonzero += first[i] != 0;
+    CHECK(nonzero > 128);
+    soc_reset(false); memcpy(second, mem_dram, sizeof second);
+    CHECK(memcmp(first, second, sizeof first) != 0);     // a new reset leaves different leftovers
+    reset(2, false); E.dram_fill = -1; E.ram_seed = 7; soc_reset(false);
+    CHECK(!memcmp(first, mem_dram, sizeof first));       // same seed, same garbage
+    reset(2, false); E.dram_fill = 0xA5; soc_reset(false);
+    CHECK(mem_dram[0] == 0xA5 && mem_dram[0x13fff] == 0xA5 && mem_iram[0] == 0xA5);
+    reset(2, false);                                      // the test harness default stays zero
+    CHECK(mem_dram[5] == 0 && mem_iram[5] == 0);
+}
+
 static void test_measured_rom_latency(void)
 {
     rom_init();
@@ -295,6 +313,7 @@ int main(void)
     CHECK(IC.miss_ticks == (8 + 24 + 8 + 128) * 2);
 
     test_power_cut();
+    test_ram_garbage();
     test_measured_rom_latency();
     free(E.flash);
     E.flash = NULL;

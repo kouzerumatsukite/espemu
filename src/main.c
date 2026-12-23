@@ -2290,7 +2290,7 @@ static void usage_exit(int code)
         "  --flash-size BYTES     set physical capacity (fixed for ESP8285 profiles)\n"
         "  --flash-id HEX         set the 24-bit JEDEC flash ID\n"
         "  --flash-latency NAME   hwtest18-28 (default), hwtest18-59, or off\n"
-        "  --ram-fill BYTE        power-on byte of DRAM/IRAM (default 0); real RAM is not zeroed, use e.g. 0xA5 to catch uninitialized statics\n"
+        "  --ram-fill MODE        DRAM/IRAM after reset: random (default, seeded garbage like real RAM), random:SEED, or a byte such as 0 or 0xA5\n"
         "  --reset-clock N        CPU/APB clock before the guest programs the PLL: 52 (default, the chip's real reset clock) or 80 (for images that rely on the SDK having already set 80 MHz)\n"
         "  --flash-mhz N          flash clock 20, 26, 40 or 80 MHz instead of the image header's (a real NodeMCU read a 40m DIO image as ~20 MHz: 7.6 us per cache line)\n"
         "  --flash-qe MODE        ignore (default) or strict: with strict, quad reads/programs fail (bus reads 0xFF)\n"
@@ -2409,6 +2409,7 @@ static int parse_tft_flip(const char *v)
 int main(int argc, char **argv)
 {
     E.flash_latency = 1; // HWTEST18 28 ms scenario by default in the native runner
+    E.dram_fill = -1;    // garbage RAM after reset, like real hardware
     uint32_t forced_size = 0, forced_id = 0;
     const char *network_profile = NULL, *network_capture = NULL;
     unsigned forwards[16][2], forward_count = 0, dns_count = 0;
@@ -2438,9 +2439,16 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--ram-fill") && v) {
-            char *end; unsigned long f = strtoul(v, &end, 0);
-            if (*end || f > 255) { fprintf(stderr, "--ram-fill takes a byte value (0..255)\n"); return 2; }
-            E.dram_fill = (uint8_t)f;
+            char *end;
+            if (!strncmp(v, "random", 6) && (!v[6] || v[6] == ':')) {
+                E.dram_fill = -1;
+                E.ram_seed = v[6] ? strtoull(v + 7, &end, 0) : 0;
+                if (v[6] && (!v[7] || *end)) { fprintf(stderr, "--ram-fill random:SEED needs a number\n"); return 2; }
+            } else {
+                unsigned long f = strtoul(v, &end, 0);
+                if (!*v || *end || f > 255) { fprintf(stderr, "--ram-fill takes random, random:SEED or a byte (0..255)\n"); return 2; }
+                E.dram_fill = (int16_t)f;
+            }
             i++;
         }
         else if (!strcmp(a, "--flash-latency") && v) {
@@ -2865,6 +2873,7 @@ int wasm_boot_mem(const uint8_t *data, uint32_t len, uint32_t forced_size)
     memcpy(E.flash, data, len);
     E.flash_size = fsize;
     E.flash_latency = 1; // same HWTEST18 28 ms default as the native CLI
+    E.dram_fill = -1;    // garbage RAM after reset, like real hardware
     int cap = 0; while ((1u << cap) < fsize) cap++;
     E.flash_id = 0xEFu | (0x40u << 8) | ((uint32_t)cap << 16);
     E.chip_profile = selected_chip ? selected_chip : chip_profile_find("esp8266");
