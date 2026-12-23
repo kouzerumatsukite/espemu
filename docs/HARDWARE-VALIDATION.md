@@ -43,6 +43,21 @@ Image sources: `examples/hwtest/` (`hwtest.c`, `build.sh`, `README.md` with the 
 | 18 | 1 MiB OTA flash erase, four program bit-density patterns, 256 B readback | yes (160 MHz, 6 MS/s) | PASS: all 8,448 operation pulses and UART agree; [physical timing report](HWTEST18_FLASH_TIMING.md). Program/erase/read ROM-call timing is modelled (`--flash-latency`, default `hwtest18-28`). |
 | 19 | Balanced page-program probe: 16 sectors x 8 rounds, FF/FE/AA/00 at every page position, ascending then descending ([PROGRAM_CONTROLS.md](../examples/hwtest/PROGRAM_CONTROLS.md)) | yes (160 MHz CPU, 40m header, 6 MS/s LA, UART log) | PASS, 2,048 records. Program time depends on the data pattern only: FF 328.0 us, FE 594.4 us, AA 595.9 us, 00 599.5 us. No page-parity, sector-parity or direction effect (<=1.3 us mean, one 00 cell ~1.8 us). HWTEST18's parity pattern was an artifact of its pattern rotation. Emulator constants (328.11/594.49/595.69/598.10 us) already agree within 1.5 us, so no model change. |
 
+### HWTEST19 logic-analyzer capture (6 MS/s, D6 = GPIO4)
+
+The `.sr` capture has exactly 2,048 GPIO4 pulses, one per program call. Matched pulse by pulse to the UART records, the analyzer reads 0.14 us longer on average (sd 0.07 us, max 0.29 us), within one 0.17 us sample. Each round starts after a ~937 ms gap (erase plus verify of the previous round). Per-pattern distribution over 512 writes each (forward and reverse):
+
+| Pattern | Mean | p50 | p95 | p99 | Max | sd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FF | 328.11 us | 328.17 | 328.33 | 328.33 | 328.33 | 0.10 |
+| FE | 594.53 us | 594.33 | 595.9 | 597.3 | 598.8 | 0.7 |
+| AA | 595.78 us | 594.5 | 600.3 | 603.2 | 605.2 | 2.1 |
+| 00 | 600.31 us | 598.9 | 609.5 | 615.3 | 618.5 | 5.0 |
+
+- FF is deterministic. The spread grows with the number of zero bits, as upward excursions from a near-constant median. The emulator models the mean only, with no jitter.
+- No page-parity, sector-parity, direction or round effect. The one high 00 cell (sector parity 1, page parity 0, ~1.6 us) is the tail.
+- 83 of 512 00 writes exceeded 605 us; 66 of them were in sectors 7-15 and 17 in sectors 0-6. No link to the previous write's pattern or the page offset was found. Suggestive only; cause unknown.
+
 ## 3. Verified facts (measured on the real chip)
 
 - **Clock tree.** Reset clock is 52 MHz (CPU = APB). PLL is programmed with `rom_i2c_writeReg(0x67, 4, reg, val)`: (reg1 0x88, reg2 0x91) = 80 MHz,

@@ -718,8 +718,8 @@ The native `esp8266emu` CLI defaults to the `hwtest18-28` scenario. Use
 or `--flash-latency off` for instant flash. The 28 ms scenario represents the
 slightly more common fast population in that run; it does not reproduce its
 full bimodal distribution. These are scenarios for one measured board, not a
-model of all flash devices or their wear. The web/WASM runner retains instant
-flash.
+model of all flash devices or their wear. The web/WASM runner uses the same
+`hwtest18-28` default; it has no selector for the other scenarios.
 
 Only successful blocking ROM HLE calls are modeled. A 4 KiB sector erase is
 28 or 59 ms; an aligned 256-byte read to word-aligned RAM is 78.32 µs. A ROM
