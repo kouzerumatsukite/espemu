@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-22 22:48 UTC by `tools/gen_code_map.py` (fingerprint `85b89a040fec`). Read this first, then open only the target file or line range.
+Generated 2026-12-22 23:56 UTC by `tools/gen_code_map.py` (fingerprint `02449217b2ea`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -33,7 +33,7 @@ Generated 2026-12-22 22:48 UTC by `tools/gen_code_map.py` (fingerprint `85b89a04
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 78 | 2.1 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 198 | 11.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 199 | 11.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
@@ -141,6 +141,7 @@ Generated 2026-12-22 22:48 UTC by `tools/gen_code_map.py` (fingerprint `85b89a04
 | `tests/test_chip_cli.py` | 59 | 2.9 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1054 | 54.8 | Test / example / support file. |
+| `tests/test_hwtest19.py` | 51 | 2.1 | Test / example / support file. |
 | `tests/test_icache_spi.c` | 208 | 8.1 | Test / example / support file. |
 | `tests/test_network_profile.py` | 189 | 8.6 | Test / example / support file. |
 | `tests/test_network_services.py` | 172 | 9.6 | Test / example / support file. |
