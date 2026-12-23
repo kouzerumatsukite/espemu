@@ -1199,7 +1199,7 @@ void ctrace_log(uint32_t from, uint32_t to)
 
 // --indirect-trace FILE: at exit writes the flash offset (hex, one per line) of every CALLX0/JX target seen in the cache window,
 // i.e. the absolute jump/call destinations that a static scan of the image cannot see.
-static const char *itrace_path;
+static const char *itrace_path, *xtrace_path;
 void itrace_log(uint32_t target)
 {
     if (target - 0x40200000u < 0x100000u) { uint32_t o = target - 0x40200000u; E.itrace[o >> 4] |= (uint8_t)(1u << ((o >> 1) & 7)); }
@@ -2242,8 +2242,26 @@ static void idle_gui_loop(void)
     }
 }
 
+static void write_xtrace(void)
+{
+    if (!E.xtrace || !xtrace_path) return;
+    FILE *f = fopen(xtrace_path, "w");
+    if (f) {
+        for (uint32_t o = 0; o < 0x100000; o++)
+            if (E.xtrace[o >> 3] & (1u << (o & 7))) fprintf(f, "%x\n", o);
+        fclose(f);
+        if (E.xfrom) {                                  // FILE.from: "offset predecessor-pc" for each first execution
+            char pn[1024]; snprintf(pn, sizeof pn, "%s.from", xtrace_path);
+            FILE *g = fopen(pn, "w");
+            if (g) { for (uint32_t o = 0; o < 0x100000; o++) if (E.xfrom[o]) fprintf(g, "%x %x\n", o, E.xfrom[o]); fclose(g); }
+        }
+    }
+    E.xtrace = NULL;
+}
+
 static void write_itrace(void)
 {
+    write_xtrace();
     if (!E.itrace || !itrace_path) return;
     FILE *f = fopen(itrace_path, "w");
     if (!f) return;
@@ -2346,6 +2364,9 @@ static void usage_exit(int code)
         "  --gpio-pins LIST       monitor/export only listed GPIO pins/ranges (e.g. 2,4,5 or 12-15 or all);\n"
         "                         `used` = all, but raw/VKZ drop channels that never changed\n"
         "  --report FILE          JSON summary at exit\n"
+        "  --flash-read-trace FILE log every 32-bit data load from the flash window: pc, offset, value in hex\n"
+        "  --force-branches       always take conditional branches unless the target already ran (walks unseen code; use with --exec-trace)\n"
+        "  --exec-trace FILE      write flash offsets of every executed instruction start (a code map; slows the run)\n"
         "  --indirect-trace FILE  write flash offsets of CALLX0/JX targets seen (code entry points a static scan misses)\n"
         "  --i2s-out FILE         write every I2S-transmitted 32-bit word (raw little-endian) to FILE\n"
         "  --i2s-in FILE          feed FILE's 32-bit words to the I2S receiver (zeros after the end)\n"
@@ -2578,6 +2599,9 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--report") && v) { report_path = v; i++; }
+        else if (!strcmp(a, "--flash-read-trace") && v) { E.frtrace = fopen(v, "w"); i++; }
+        else if (!strcmp(a, "--force-branches")) { E.fbr = (uint8_t *)1; if (!E.xtrace) E.xtrace = calloc(0x20000, 1); }
+        else if (!strcmp(a, "--exec-trace") && v) { xtrace_path = v; E.xtrace = calloc(0x20000, 1); E.xfrom = calloc(0x100000, 4); i++; }
         else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--i2s-in") && v) { if (!i2s_open_in_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
@@ -3018,6 +3042,35 @@ void wasm_cmd(const char *line)
     }
     flush_uart();
     fflush(stdout);
+}
+
+// Code map for the flasher's "shift around bad sectors": call wasm_trace_start() before wasm_boot_mem(), step the emulator, then read the
+// two bitmaps (which 0: executed instruction starts, 1: flash offsets loaded as window pointers; one bit per byte offset, 128 KiB each).
+EMSCRIPTEN_KEEPALIVE
+void wasm_trace_start(void)
+{
+    free(E.xtrace); free(E.frptr);
+    E.xtrace = calloc(0x20000, 1);
+    E.frptr = calloc(0x20000, 1);
+}
+
+EMSCRIPTEN_KEEPALIVE
+uintptr_t wasm_trace_ptr(int which)
+{
+    return which ? (uintptr_t)E.frptr : (uintptr_t)E.xtrace;
+}
+
+EMSCRIPTEN_KEEPALIVE
+uint32_t wasm_trace_us(void)
+{
+    return (uint32_t)total_us();
+}
+
+EMSCRIPTEN_KEEPALIVE
+void wasm_trace_stop(void)
+{
+    free(E.xtrace); free(E.frptr);
+    E.xtrace = NULL; E.frptr = NULL;
 }
 
 EMSCRIPTEN_KEEPALIVE

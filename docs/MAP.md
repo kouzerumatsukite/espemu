@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-23 10:12 UTC by `tools/gen_code_map.py` (fingerprint `7aabe42d67a6`). Read this first, then open only the target file or line range.
+Generated 2026-12-23 15:27 UTC by `tools/gen_code_map.py` (fingerprint `5bcabb709bc0`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -34,20 +34,21 @@ Generated 2026-12-23 10:12 UTC by `tools/gen_code_map.py` (fingerprint `7aabe42d
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 206 | 12.2 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 207 | 12.3 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
-| `gui/flasher.html` | 2132 | 98.0 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
+| `gui/flasher.html` | 2190 | 102.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
 | `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
-| `gui/relocate.js` | 262 | 15.0 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
+| `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
 | `gui/server.py` | 1491 | 67.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
+| `gui/shift_trace.js` | 34 | 1.9 | Test / example / support file. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
-| `gui/wasm_worker.js` | 530 | 16.9 | Web worker for native ESP8266 WASM build. |
+| `gui/wasm_worker.js` | 552 | 18.2 | Web worker for native ESP8266 WASM build. |
 | `gui/xz_stub.js` | 7 | 6.2 | Generated: base64 of the ESP8266 xz flasher stub (tools/xzstub/embed.py). |
 | `scripts/build_reference.py` | 314 | 13.7 | Test / example / support file. |
 | `scripts/elfsyms.py` | 36 | 1.5 | Test / example / support file. |
@@ -110,28 +111,28 @@ Generated 2026-12-23 10:12 UTC by `tools/gen_code_map.py` (fingerprint `7aabe42d
 | `src/components/wasm_jit_bridge.h` | 53 | 1.6 | Test / example / support file. |
 | `src/components/watchdog.c` | 89 | 2.4 | Hardware WDT. |
 | `src/components/watchdog.h` | 13 | 0.4 | Watchdog hooks. |
-| `src/cpu.c` | 993 | 41.9 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
+| `src/cpu.c` | 1008 | 42.9 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
 | `src/crypto.c` | 195 | 8.6 | Minimal crypto stubs for SDK Wi-Fi/TLS. |
 | `src/crypto.h` | 15 | 1.0 | Test / example / support file. |
-| `src/emu.h` | 493 | 24.1 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
+| `src/emu.h` | 499 | 24.7 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
 | `src/gui_sdl.c` | 4021 | 194.7 | Native SDL2 GUI, audio mixer, 9-tab debugger, serial KB/mouse capture. |
 | `src/host_dns.c` | 313 | 10.7 | Local DNS responder for virtual network. |
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3034 | 130.5 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3087 | 132.7 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
 | `src/net_profile.h` | 18 | 0.6 | Network profile API. |
-| `src/rom.c` | 1066 | 45.0 | ROM HLE routines (Cache_Read_*, _UserExceptionVector, Flash/UART helpers). |
-| `src/soc.c` | 395 | 14.6 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
+| `src/rom.c` | 1067 | 45.1 | ROM HLE routines (Cache_Read_*, _UserExceptionVector, Flash/UART helpers). |
+| `src/soc.c` | 398 | 14.9 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
 | `src/soc_internal.h` | 15 | 0.8 | Internal SoC backing arrays/helpers shared with components. |
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
 | `tests/flasher_log.mjs` | 87 | 3.8 | Test / example / support file. |
-| `tests/flasher_xz.mjs` | 157 | 8.7 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
+| `tests/flasher_xz.mjs` | 170 | 9.4 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
 | `tests/host_dns.c` | 288 | 11.0 | Test / example / support file. |
 | `tests/host_net.c` | 61 | 1.9 | Test / example / support file. |
 | `tests/i2s_slc.c` | 257 | 10.5 | Test / example / support file. |
@@ -141,10 +142,11 @@ Generated 2026-12-23 10:12 UTC by `tools/gen_code_map.py` (fingerprint `7aabe42d
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
 | `tests/peripherals.c` | 468 | 19.4 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.2 | Test / example / support file. |
-| `tests/relocate_boot.mjs` | 37 | 2.4 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
+| `tests/relocate_boot.mjs` | 55 | 4.2 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
 | `tests/rtc.c` | 88 | 3.7 | Test / example / support file. |
 | `tests/scheduler.c` | 75 | 2.7 | Test / example / support file. |
+| `tests/shift_page.mjs` | 42 | 3.3 | Test / example / support file. |
 | `tests/spiflash.c` | 418 | 20.7 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |

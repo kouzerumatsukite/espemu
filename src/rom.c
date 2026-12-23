@@ -496,6 +496,7 @@ static void xtos_c_wrapper(void)
 
 static void xtos_unhandled(void)
 {
+    if (E.fbr) longjmp(E.reset_jmp, RJ_EXT);   // --force-branches: a forced path faulted, restart and keep the code map
     emu_halt("unhandled exception cause %u at epc1 %08x, excvaddr %08x", C.exccause, C.epc[1], C.excvaddr);
 }
 

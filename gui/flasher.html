@@ -457,6 +457,9 @@
         <input id="avoidSectors" type="text" size="16" placeholder="0x3FB000,...">
       </label>
       <label class="inline" title="Experimental. Before flashing, move the data in the Avoid sectors to free sectors behind the image and re-point every 32-bit pointer to it (strings, PROGMEM, rodata). Code that runs from those sectors is not handled."><input id="relocateChk" type="checkbox"> Relocate avoided data</label>
+      <label class="inline" title="xz mode, ESP8266. Before flashing, writes and reads back every sector from 0x10000 up to a little past the end of the image (all 0x00, then erased), adds the sectors that fail to the Avoid list, and then flashes around them. This ERASES everything in that range, so only use it when you are replacing the whole firmware."><input id="scanChk" type="checkbox"> Find bad sectors first (erases the range)</label>
+      <label class="inline" title="Experimental, ESP8266. Boots the image in the built-in emulator to learn where code and data are, then leaves the Avoid sectors empty and moves everything behind them up (in 16 KiB steps, so timing stays the same). Pointers and PC-relative instructions are fixed. Worked on every sector of a test firmware except two; anything reading flash by absolute offset (file systems, OTA) is not adjusted. Needs the emulator files next to this page."><input id="shiftChk" type="checkbox"> Shift image around avoided sectors</label>
+      <label class="inline" title="Emulated seconds the image is run to find its code.">run <input id="shiftSecs" type="number" min="1" max="60" value="4" style="width:3.5em"> s</label>
       <label class="inline"><input id="autoMonitor" type="checkbox" checked> Open serial monitor after flash</label>
     </div>
     <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
@@ -503,6 +506,7 @@
 <script src="lzma_enc.js"></script>
 <script src="xz_stub.js"></script>
 <script src="relocate.js"></script>
+<script src="shift_trace.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1081,6 +1085,9 @@
   const keepGoingChk = $('keepGoingChk');
   const avoidSectors = $('avoidSectors');
   const relocateChk = $('relocateChk');
+  const shiftChk = $('shiftChk');
+  const scanChk = $('scanChk');
+  const shiftSecs = $('shiftSecs');
   const ESP_XZ_BADLIST = 0xDB, ESP_XZ_SKIP = 0xDC;
   let xzBad = [];
   let stubRunning = false;
@@ -1224,7 +1231,8 @@
     const bv = new DataView(begin.buffer);
     bv.setUint32(0, seg.offset, true); bv.setUint32(4, data.length, true); bv.setUint32(8, comp.length, true);
     bv.setUint32(12, LzmaEnc.PROPS | (LzmaEnc.DICT_BITS << 8), true);
-    bv.setUint32(16, keepGoingChk.checked ? 1 : 0, true);
+    const tolerant = keepGoingChk.checked || seg.tolerant;
+    bv.setUint32(16, tolerant ? 1 : 0, true);
     await sendCommand(ESP_XZ_BEGIN, begin, 0, 5000);
     const t1 = performance.now();
     for (let seq = 0; seq < numBlocks; ++seq) {
@@ -1241,7 +1249,7 @@
     const end = await sendCommand(ESP_XZ_END, new Uint8Array(0), 0, 30000);
     const want = crc32(data);
     if (end.val !== want) throw new Error(`CRC mismatch after writing ${seg.name}: stub ${end.val.toString(16)}, expected ${want.toString(16)}`);
-    if (keepGoingChk.checked) {
+    if (tolerant) {
       const bl = await sendCommand(ESP_XZ_BADLIST, new Uint8Array(0), 0, 3000);
       const dv = new DataView(bl.body.buffer, bl.body.byteOffset, bl.body.byteLength);
       const cnt = dv.getUint32(0, true);
@@ -1249,6 +1257,17 @@
       if (cnt) log(`[WARN] ${seg.name}: ${cnt} sector(s) could not be written and were skipped: ${xzBad.slice(-cnt).map(a => '0x' + a.toString(16)).join(', ')}`);
     }
     log(`[VERIFY] ${seg.name}: CRC-32 ${want.toString(16).padStart(8, '0')} confirmed by the stub`);
+  }
+
+  // Writes 0x00 and then erases (0xFF) every sector in [from, to) through the xz stub in tolerant mode; returns the sectors that failed.
+  async function scanBadSectors(from, to) {
+    xzBad = [];
+    for (const pat of [0x00, 0xFF]) {
+      await flashSegmentXz({ offset: from, name: `scan 0x${pat.toString(16).padStart(2, '0')}`, data: new Uint8Array(to - from).fill(pat), tolerant: true }, 0, 30);
+    }
+    const found = [...new Set(xzBad.map(a => a & ~0xFFF))].sort((x, y) => x - y);
+    xzBad = [];
+    return found;
   }
 
   async function readReg(addr) {
@@ -1450,6 +1469,24 @@
       } else {
         log(`[WARN] Unexpected chip magic 0x${magic.toString(16)} (expected ESP8266 0xfff0c101 or ESP32 0x00f01d83)`);
       }
+      let scanStubStarted = false;
+      if (scanChk.checked && detectedChip === 'esp8266') {
+        if (compressMode.value !== 'xz' || typeof LzmaEnc === 'undefined' || typeof XZ_STUB === 'undefined') {
+          log('[WARN] "Find bad sectors first" needs the xz mode and its files; skipping the scan.');
+        } else {
+          await startStub(XZ_STUB); scanStubStarted = true;
+          let top = 0;
+          for (const sg of segments) top = Math.max(top, sg.offset + sg.data.length);
+          const from = 0x10000, to = Math.min(0x100000 + 0x10000, Math.ceil((top + 0x10000) / 0x1000) * 0x1000);
+          log(`[SCAN] Testing sectors 0x${from.toString(16)} - 0x${to.toString(16)} (write 0x00, then erase)...`);
+          const found = await scanBadSectors(from, to);
+          if (found.length) {
+            const have = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16) & ~0xFFF);
+            avoidSectors.value = [...new Set([...have, ...found])].sort((a, b) => a - b).map(a => '0x' + a.toString(16)).join(', ');
+            log(`[SCAN] ${found.length} bad sector(s) found and added to Avoid: ${found.map(a => '0x' + a.toString(16)).join(', ')}`);
+          } else log('[SCAN] No bad sectors found.');
+        }
+      }
       let plan = segments;
       const avoidList = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16)).filter(v => v >= 0).map(v => v & ~0xFFF);
       if (relocateChk.checked && avoidList.length && detectedChip === 'esp8266') {
@@ -1465,6 +1502,25 @@
         for (const m of rr.moves) plan.push({ offset: m.to, name: `relocated 0x${m.from.toString(16)}`, data: rr.image.slice(m.to, m.to + 0x1000), source: 'relocate' });
         plan.sort((x, y) => x.offset - y.offset);
       }
+      if (shiftChk.checked && avoidList.length && detectedChip === 'esp8266') {
+        if (typeof FlashRelocate === 'undefined' || typeof ShiftTrace === 'undefined') throw new Error('relocate.js / shift_trace.js not loaded');
+        let top = 0;
+        for (const sg of segments) top = Math.max(top, sg.offset + sg.data.length);
+        const flat = new Uint8Array(top).fill(0xFF);
+        for (const sg of segments) flat.set(getPatchedData(sg), sg.offset);
+        log(`[SHIFT] Booting the image in the emulator for ${shiftSecs.value || 4} s to map its code...`);
+        let tr = null;
+        try { tr = await ShiftTrace.run(flat, Number(shiftSecs.value) || 4); }
+        catch (e) { log(`[WARN] shift: emulator not available (${e.message}); using a plain scan of the image, which is much less reliable.`); }
+        const objectStarts = tr ? tr.ptrs.map(o => o & ~0) : undefined;
+        const rr = FlashRelocate.shift(flat, avoidList, tr ? { exec: tr.exec, execPrimary: tr.exec, objectStarts } : {});
+        if (tr) log(`[SHIFT] ${tr.exec.length} instruction starts and ${tr.ptrs.length} loaded pointers found.`);
+        for (const m of rr.moves) log(`[SHIFT] 0x${m.from.toString(16)} is left empty; the image behind 0x${m.holeAt.toString(16)} moved up by 0x${m.holeSize.toString(16)}`);
+        for (const w of rr.warnings) log(`[WARN] shift: ${w}`);
+        const seg0 = segments.find(sg => sg.offset === 0 && segments.length === 1);
+        plan = [{ offset: 0, name: 'shifted image', data: rr.image, source: 'shift', chip: segments[0] && segments[0].chip }];
+        if (seg0) plan[0].chip = seg0.chip;
+      }
       const mismatchSeg = plan.find(seg => seg.chip && seg.chip !== detectedChip);
       if (mismatchSeg) {
         throw new Error(`Chip mismatch: connected ${detectedChip.toUpperCase()}, but ${mismatchSeg.name} was built for ${mismatchSeg.chip.toUpperCase()}.`);
@@ -1477,11 +1533,13 @@
       let useDefl = canDeflate && detectedChip === 'esp32';
       let useXz = false;
       if (detectedChip === 'esp8266' && mode === 'xz' && !canXz) log('[WARN] xz support files not loaded (lzma_enc.js / xz_stub.js); using zlib.');
+      if (scanStubStarted && plan.some(s => s.offset % 4096)) throw new Error('The scan already started the xz stub, but a segment is not 4 KiB aligned; flash again without the scan.');
       if (canXz && detectedChip === 'esp8266' && plan.some(s => s.offset % 4096)) {
         log('[WARN] A segment is not 4 KiB aligned; the xz stub works on whole sectors, using zlib.');
       } else if (canXz && detectedChip === 'esp8266') {
         try {
-          await startStub(XZ_STUB); useXz = true;
+          if (!scanStubStarted) await startStub(XZ_STUB);
+          useXz = true;
           const avoid = avoidSectors.value.split(/[\s,;]+/).filter(Boolean).map(t => parseInt(t, 16)).filter(v => v >= 0).map(v => v & ~0xFFF);
           if (avoid.length) {
             const ap = new Uint8Array(4 * avoid.length), av = new DataView(ap.buffer);

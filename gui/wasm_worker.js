@@ -513,6 +513,28 @@ self.onmessage = async ev => {
     } else if (msg.type === 'cmd') {
       const data = await handleCmd(msg.cmd);
       self.postMessage({ type: 'res', id, ok: true, data });
+    } else if (msg.type === 'trace') {
+      // Run an image headless at full speed and return its code map: executed instruction starts and loaded window pointers.
+      const mod = await ensureModule();
+      stopLoop();
+      const bin = msg.bytes instanceof Uint8Array ? msg.bytes : new Uint8Array(msg.bytes);
+      if (bin.length < 16 || bin[0] !== 0xe9) throw new Error('Not a valid ESP8266 image (expected magic byte 0xE9 at offset 0).');
+      mod._wasm_trace_start();
+      const p = mod._malloc(bin.length);
+      mod.HEAPU8.set(bin, p);
+      const rc = mod._wasm_boot_mem(p, bin.length, 0);
+      mod._free(p);
+      if (rc !== 0) throw new Error('Firmware boot failed (code ' + rc + ')');
+      sendCCommand('speed 0');
+      const limit = Math.max(1, msg.seconds || 4) * 1e6, t0 = Date.now();
+      while (mod._wasm_trace_us() < limit && Date.now() - t0 < (msg.wallMs || 120000)) {
+        const rc2 = mod._wasm_step(8);
+        if (rc2 !== 0) break;
+      }
+      const x = mod.HEAPU8.slice(mod._wasm_trace_ptr(0), mod._wasm_trace_ptr(0) + 0x20000);
+      const f = mod.HEAPU8.slice(mod._wasm_trace_ptr(1), mod._wasm_trace_ptr(1) + 0x20000);
+      mod._wasm_trace_stop();
+      self.postMessage({ type: 'res', id, ok: true, data: { exec: x.buffer, ptrs: f.buffer, us: limit } }, [x.buffer, f.buffer]);
     } else if (msg.type === 'get_flash') {
       if (!M || !lastImage) throw new Error('No firmware loaded');
       const ptr = M._wasm_flash_ptr();

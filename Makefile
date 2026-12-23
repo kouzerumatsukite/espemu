@@ -34,7 +34,7 @@ WASM_LDFLAGS ?= \
 	-sWASM_BIGINT=1 \
 	-sSUPPORT_LONGJMP=wasm \
 	-sASSERTIONS=0 \
-	-sEXPORTED_FUNCTIONS='["_wasm_boot_mem","_wasm_step","_wasm_cmd","_wasm_flash_ptr","_wasm_flash_size","_wasm_jit_get_info","_wasm_jit_set_enabled","_malloc","_free"]' \
+	-sEXPORTED_FUNCTIONS='["_wasm_boot_mem","_wasm_step","_wasm_cmd","_wasm_flash_ptr","_wasm_flash_size","_wasm_trace_start","_wasm_trace_ptr","_wasm_trace_us","_wasm_trace_stop","_wasm_jit_get_info","_wasm_jit_set_enabled","_malloc","_free"]' \
 	-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPU8","HEAPU32","wasmMemory","stringToUTF8","lengthBytesUTF8"]'
 
 $(OUT): $(SRC) $(HEADERS)
@@ -55,7 +55,7 @@ $(GUI_OUT): $(SRC) src/gui_sdl.c $(HEADERS)
 
 gui: $(GUI_OUT)
 
-$(WASM_SITE)/esp8266emu.js: $(SRC) $(HEADERS) gui/index.html gui/flasher.html gui/lzma_enc.js gui/xz_stub.js gui/relocate.js gui/analyzer.html gui/wasm_worker.js gui/wasm_jit.js gui/esp32_worker.js
+$(WASM_SITE)/esp8266emu.js: $(SRC) $(HEADERS) gui/index.html gui/flasher.html gui/lzma_enc.js gui/xz_stub.js gui/relocate.js gui/shift_trace.js gui/analyzer.html gui/wasm_worker.js gui/wasm_jit.js gui/esp32_worker.js
 	@mkdir -p $(WASM_SITE)
 	$(EMCC) $(WASM_CFLAGS) $(SRC) -lm $(WASM_LDFLAGS) -o $(WASM_SITE)/esp8266emu.js
 	cp gui/index.html $(WASM_SITE)/index.html
@@ -64,6 +64,7 @@ $(WASM_SITE)/esp8266emu.js: $(SRC) $(HEADERS) gui/index.html gui/flasher.html gu
 	cp gui/xz_stub.js $(WASM_SITE)/xz_stub.js
 	cp gui/relocate.js $(WASM_SITE)/relocate.js
 	cp gui/analyzer.html $(WASM_SITE)/analyzer.html
+	cp gui/shift_trace.js $(WASM_SITE)/shift_trace.js
 	cp gui/wasm_worker.js $(WASM_SITE)/wasm_worker.js
 	cp gui/wasm_jit.js $(WASM_SITE)/wasm_jit.js
 	cp gui/esp32_worker.js $(WASM_SITE)/esp32_worker.js
@@ -170,7 +171,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
 	@if command -v node >/dev/null 2>&1; then node tests/flasher_log.mjs; else echo "flasher_log: skipped (no node)"; fi
-	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs && node tests/relocate_unit.mjs && node tests/relocate_boot.mjs; else echo "flasher_xz: skipped (no node)"; fi
+	@if command -v node >/dev/null 2>&1; then node tests/lzma_enc.mjs && node tests/flasher_xz.mjs && node tests/relocate_unit.mjs && node tests/relocate_boot.mjs && node tests/shift_page.mjs; else echo "flasher_xz: skipped (no node)"; fi
 	ASAN_OPTIONS=detect_leaks=0 build/test-core
 	ASAN_OPTIONS=detect_leaks=0 build/test-scheduler
 	ASAN_OPTIONS=detect_leaks=0 build/test-mac
