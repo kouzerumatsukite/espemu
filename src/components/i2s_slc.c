@@ -459,10 +459,10 @@ static void slc_wr(uint32_t off, uint32_t v)
     case SLC_RX_LINK:
     case SLC_TX_LINK: {
         link_t *l = off == SLC_RX_LINK ? &SLC.rxl : &SLC.txl;
+        l->start_addr = v & LINK_ADDR;          // kept without START too: the Arduino core writes the address first
         if (v & LINK_STOP) l->active = 0;
         if (v & LINK_START) {
             if (off == SLC_RX_LINK) rxl_start(LINK_BASE | (v & LINK_ADDR)); else txl_start(LINK_BASE | (v & LINK_ADDR));
-            l->start_addr = v & LINK_ADDR;
         } else if ((v & LINK_RESTART) && l->desc) l->active = 1;
         tx_fill();
         rx_drain();

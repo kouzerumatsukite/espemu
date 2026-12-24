@@ -405,6 +405,10 @@ void soc_i2c_feed(int sda, int scl)
 void soc_i2c_step(void)
 {
     if (!ssd_enabled || ssd_bus_mode != SSD_BUS_I2C || ssd_sda_pin < 0 || ssd_scl_pin < 0) return;
+    // While HSPI drives both lines (dual-line I2C on GPIO13/12) only hspi_phase() feeds the bus. Reading the pins as
+    // GPIO here gave SDA = SCL = 1 on any other pin's edge, a false START in the middle of a transaction.
+    if (ssd_sda_pin <= 15 && ssd_scl_pin <= 15 && pin_func(ssd_sda_pin) != gpio_func_of(ssd_sda_pin)
+        && pin_func(ssd_scl_pin) != gpio_func_of(ssd_scl_pin)) return;
     soc_i2c_feed(i2c_master_level(ssd_sda_pin), i2c_master_level(ssd_scl_pin));
 }
 
