@@ -34,23 +34,26 @@ jobs:
       - name: Build and check the network backend
         run: make -j2 network check-network-backend CC=gcc
 
-  macos:
-    runs-on: macos-15   # Apple Silicon
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build with Apple clang
-        run: make -j3
-      - name: Sanitizers, Python tests and synthetic watchdog
-        # Logs need a sign-in; an annotation with the end of a failing run shows on the public run page.
-        run: |
-          make check > check.log 2>&1 && exit 0
-          tail -n 60 check.log
-          python3 -c "import sys; t = sys.stdin.read()[-3500:]; print('::error title=make check failed::' + t.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))" < check.log
-          exit 1
-      - name: Network runner with Homebrew libslirp
-        run: |
-          brew install libslirp pkg-config
-          make -j3 network check-network-backend
+# DISABLED ON PURPOSE (2026-12-24): this job never gets a macOS runner. It waits the full timeout with no steps, no runner and no logs,
+# then ends as "cancelled" and turns every PR red, on main as well. It was disabled before (153c79e) and restored by mistake (0a768dd).
+# Do not re-enable it unless macOS runners work for this repository again.
+#  macos:
+#    runs-on: macos-15   # Apple Silicon
+#    timeout-minutes: 20
+#    steps:
+#      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+#        with:
+#          persist-credentials: false
+#      - name: Build with Apple clang
+#        run: make -j3
+#      - name: Sanitizers, Python tests and synthetic watchdog
+#        # Logs need a sign-in; an annotation with the end of a failing run shows on the public run page.
+#        run: |
+#          make check > check.log 2>&1 && exit 0
+#          tail -n 60 check.log
+#          python3 -c "import sys; t = sys.stdin.read()[-3500:]; print('::error title=make check failed::' + t.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))" < check.log
+#          exit 1
+#      - name: Network runner with Homebrew libslirp
+#        run: |
+#          brew install libslirp pkg-config
+#          make -j3 network check-network-backend
