@@ -217,9 +217,27 @@ Times are from issuing the command to the call returning (ROM) or WIP clearing (
     | Flash with GPIO9 low, QE clear | RDID fails; works after 0x50 + 0x31 set QE | same (`--lax-flash-hold` ignores it); 0xFF as the answer is a guess |
 
     Not modelled: the FIFO is read while the transfer runs (a word can still be replaced about 2 bits before it goes out); 16 FIFO writes take 166 CPU
-    cycles (emulator 66); flash reads at 80 MHz were wrong in 57 of 256 blocks of 4 KB in one run while the sound pins moved, 0 of 256 in the next run
+    cycles (emulator 66); flash reads at 80 MHz were wrong in 57 of 256 blocks of 4 KB in one run while the sound pins moved, 0 of 256 in the next four
     and always 0 with quiet pins or at 40 MHz. How long a pin that was just let go keeps its level (2 us) is a guess: the board showed only that a
     read right after the switch still sees it.
+
+14. **HOST_INF_SEL (0x3FF00028) routing, not in the emulator (2026-12-25, issue #89)**: same board. HSPI and SPI0 sent known bits on four lines at the
+    same time, with the flash's CS held high as GPIO, while these bits were flipped. Which block reached the pin:
+
+    | Bits flipped | GPIO13 function 2 (IO0) | GPIO10 function 1 (IO2) | GPIO10 function 4 (IO2) |
+    |---|---|---|---|
+    | none, 20, 60, 80 | HSPI | SPI0 | HSPI |
+    | 02, 22, 42, A2 | SPI0 | HSPI | SPI0 |
+    | 40, 82, C0, C2 | SPI0 | SPI0 | SPI0 |
+    | 62, A0, E0, E2 | HSPI | HSPI | HSPI |
+
+    Bit 1 swaps the two blocks, bits 6 and 7 are the overlap modes, bit 5 gives HSPI the priority in them.
+15. **Pin functions that the pin tables leave open or mark with "?" (2026-12-25, issue #89)**: same board; the emulator already fits. GPIO4 and GPIO5
+    function 2 ("QSPI?") drive 0 and carry no SPI data, with any of the 16 routings above. Function 2 of GPIO0, GPIO3 and GPIO1 ("out? (0)") does not
+    drive 0. Function 3 of GPIO2 and functions 3 and 4 of GPIO4 and GPIO5 ("inp?") drive nothing; function 3 of GPIO0 fits an input, but the board's
+    pull-up is too fast to rule out that it drives 1. Functions 5 to 7 drive nothing on GPIO2, 4, 5, 10 and 13.
+    The test is `QUAD_TEST=1 ./build.sh` in `kouzerumatsukite/esp32-macro-tracker`, folder `esp8266`.
+    A trap: with a magnetic buzzer (a coil) between two pins, a pin that is let go shows the level of the other one. Test with nothing connected.
 
 ## 6. Gotchas for the next person
 
