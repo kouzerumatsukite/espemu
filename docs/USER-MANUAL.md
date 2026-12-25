@@ -670,6 +670,60 @@ its disassembly view to that address.
 
 ![Web UI Profilers (CPU + Flash iCache Call-Stack + .map Symbols)](images/showcase/web-profilers-debugger.png)
 
+### Line counters (what ran, what was read, what stalled)
+
+Line counters answer "how often was this address executed, read or written" for
+every address, and "which tables really cost flash stalls". They are off by
+default (one predicted branch per access) and are separate from the Profilers
+above. While they are on the WASM JIT is bypassed, so the emulator runs slower.
+
+**Counters per address** (`addr exec read write loads stores dhit dmiss imiss ldmiss`):
+
+| Column | Meaning |
+| --- | --- |
+| `exec` | instructions executed starting at this address |
+| `read` / `write` | data loads / stores whose effective address is this address (a literal pool word, a table entry, a register) |
+| `loads` / `stores` | loads / stores *issued by the instruction* at this address (how much data a line of code touches) |
+| `dhit` / `dmiss` | flash data reads (`PROGMEM`, `.rodata`) at this address that hit / missed the iCache |
+| `imiss` | instruction fetches at this address that missed the iCache (a refill stall) |
+| `ldmiss` | flash data-read misses issued by the instruction at this address |
+
+**Step by step**
+
+1. Run with the counters on and write a dump at exit:
+   `build/esp8266emu --flash fw.bin --symmap fw.elf --line-profile run.txt …`
+   (`--symmap` takes a linker `.map` or an `.elf`; the `.map` works on normal
+   builds without debug info).
+2. `run.txt` has one row per touched address. Because a symbol file was loaded,
+   `run.txt.sym` is written too: **totals per symbol**, sorted by `exec`, with the
+   same columns plus `addrs` (how many addresses of the symbol were touched).
+   A `PROGMEM` table shows `dhit` and `dmiss` here: many hits and few misses means
+   it is cheap in cache; many misses means it really costs flash stalls and is
+   worth moving to RAM. Each address is credited to the nearest symbol before it
+   in the same memory region (maps carry no sizes), and addresses without one go
+   to `(no symbol)`.
+3. For **C/C++ source lines**, build the firmware with `-g` and run
+   `scripts/line_profile_src.py run.txt fw.elf` (top lines) or
+   `scripts/line_profile_src.py run.txt fw.elf --annotate src/main.cpp`
+   (the file with `hits / loads / stores / ldmiss` beside each line).
+   `--sort ldmiss` ranks the lines whose flash reads miss most. It needs an
+   `addr2line` that reads Xtensa ELF files (`xtensa-lx106-elf-addr2line` from the
+   PlatformIO toolchain, or `llvm-addr2line`; `--addr2line PATH` to pick one).
+   `hits` is the count of the most executed instruction of the line (like gcov);
+   `insns` is the sum over its instructions.
+
+**Live (stdin, HTTP and web UI)**: `prof lines 1|0` turns the counters on or off,
+`prof lines reset` clears them, `prof lines dump FILE` and `prof lines syms FILE`
+write the two files above at any moment. In the web UI tick **Line counters** in
+the Profilers card; the Debugger's Disasm tab then shows `x…  r…  w…` (executed /
+read / written) beside each line, and a symbol map gives the names.
+
+**Limits**: ROM routines are emulated natively, so a call into the boot ROM
+counts one `exec` at its entry and the memory it touches inside is not counted.
+Counting stops silently when 262144 distinct addresses have been touched
+(`# dropped` is appended to the dump). `exec` counts the first byte of an
+instruction only.
+
 ### Debugger
 
 The **Debugger** card mirrors the native SDL2 debugger tabs and starts collapsed
@@ -1063,6 +1117,7 @@ To expand past the ESP8266's 17 native pins without slowing down runs that don't
 | `extgpio_snap` | Emit current 74HC595 / PCF8574 state immediately as an `extgpio` JSON event |
 | `icache_spi 0\|1` | Toggle full SPI0 flash chip transfer emulation for iCache & `PROGMEM` refills at runtime |
 | `watch SUB 0\|1` | Gate stdout telemetry for `pins`, `serial`, `buzz`, `net`, `dbg`, or `all` |
+| `prof lines 0\|1` / `prof lines reset` / `prof lines dump FILE` / `prof lines syms FILE` | Per-address exec / read / write / flash-miss counters and per-symbol totals; see [Line counters](#line-counters-what-ran-what-was-read-what-stalled) |
 | `prof cpu\|icache 0\|1` / `prof reset [cpu\|icache\|all]` | Enable, disable, or reset the live CPU and Flash iCache call-stack profilers |
 | `dbg pause 0\|1` / `dbg step [N]` | Pause/resume execution or step `N` instructions (`1..100000`) |
 | `dbg bp add\|del\|toggle HEX` / `dbg bp clear` | Add, delete, toggle, or clear execution breakpoints |

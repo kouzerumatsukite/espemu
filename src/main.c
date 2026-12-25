@@ -58,7 +58,7 @@ void soc_pin_state(int pin, int *level, char *mode);
 uint32_t soc_uart_baud(int u);
 int soc_uart_on_pad(int u);
 
-static const char *flash_path, *flash_out, *uart_log_path, *report_path, *profile_path;
+static const char *flash_path, *flash_out, *uart_log_path, *report_path, *profile_path, *line_profile_path;
 static const char *vcd_out_path, *gpio_csv_path, *gpio_raw_path, *gpio_vkz_path;
 static size_t gpio_vkz_chunk = 65536;
 static uint64_t gpio_export_rate_hz = 0;
@@ -499,7 +499,10 @@ static void emit_dbg(void)
         const char *ds = emu_sym_lookup(dpc, &sa);
         if (ds && ds[0] && sa == dpc) json_escape(sym_esc, sizeof sym_esc, ds);
         if (i) fputc(',', stdout);
-        printf("[%u,%d,\"%s\",%d,\"%s\"]", dpc, ilen, dis_esc, emu_dbg_bp_has(dpc) ? 1 : 0, sym_esc);
+        uint64_t lx = 0, lr = 0, lw = 0;
+        if (g_line_prof.active || g_line_prof.used) line_prof_get(dpc, &lx, &lr, &lw);
+        printf("[%u,%d,\"%s\",%d,\"%s\",%llu,%llu,%llu]", dpc, ilen, dis_esc, emu_dbg_bp_has(dpc) ? 1 : 0, sym_esc,
+               (unsigned long long)lx, (unsigned long long)lr, (unsigned long long)lw);
         dpc += (uint32_t)ilen;
     }
 
@@ -858,9 +861,17 @@ static void handle_command(char *line)
                 emu_prof_set_active(atoi(arg) != 0);
             } else if (!strcmp(sub, "icache")) {
                 ic_prof_set_active(atoi(arg) != 0);
+            } else if (!strcmp(sub, "lines")) {
+                char path[240] = {0};
+                if (!strcmp(arg, "reset")) line_prof_reset();
+                else if (!strcmp(arg, "syms")) {
+                    if (sscanf(line, "%*s %*s %*s %239s", path) == 1) printf("{\"t\":\"prof_lines\",\"path\":\"%s\",\"symbols\":%d}\n", path, line_prof_dump_symbols(path)), fflush(stdout);
+                } else if (!strcmp(arg, "dump")) {
+                    if (sscanf(line, "%*s %*s %*s %239s", path) == 1) printf("{\"t\":\"prof_lines\",\"path\":\"%s\",\"rows\":%d}\n", path, line_prof_dump(path)), fflush(stdout);
+                } else line_prof_set_active(atoi(arg) != 0);
             } else if (!strcmp(sub, "reset")) {
                 if (!strcmp(arg, "icache")) ic_prof_reset_icache();
-                else if (!strcmp(arg, "all")) { emu_prof_reset(); ic_prof_reset(); }
+                else if (!strcmp(arg, "all")) { emu_prof_reset(); ic_prof_reset(); line_prof_reset(); }
                 else emu_prof_reset();
             }
             emit_profilers();
@@ -1699,6 +1710,24 @@ int emu_sym_load_map(const char *path, char *err, size_t err_cap)
     FILE *f = fopen(path, "r");
     if (!f) { if (err) snprintf(err, err_cap, "cannot open: %s", strerror(errno)); return -1; }
 
+    // An ELF (magic 7f 'E' 'L' 'F') is read through its symbol table; anything else is parsed as a linker .map
+    unsigned char magic[4] = {0};
+    size_t mg = fread(magic, 1, 4, f);
+    if (mg == 4 && !memcmp(magic, "\x7f""ELF", 4)) {
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        uint8_t *buf = (sz > 0 && sz < (64l << 20)) ? malloc((size_t)sz) : NULL;
+        if (!buf) { fclose(f); if (err) snprintf(err, err_cap, "ELF too large or empty"); return -1; }
+        rewind(f);
+        size_t got = fread(buf, 1, (size_t)sz, f);
+        fclose(f);
+        if (got == (size_t)sz) load_elf_symbols(buf, got);
+        free(buf);
+        if (g_sym_cnt == 0 && err) snprintf(err, err_cap, "no symbols found in ELF");
+        return g_sym_cnt;
+    }
+    rewind(f);
+
     emu_sym_clear();
     char line[512];
     while (fgets(line, sizeof line, f)) {
@@ -2435,6 +2464,11 @@ static void usage_exit(int code)
         "  --gui-scale N          GUI integer pixel scale 1..12 (default 4)\n"
         "  --gui-fps N            GUI refresh rate 5..120 Hz (default 30)\n"
         "  --profile FILE         write PC sampling profile to FILE\n"
+        "  --symmap FILE          load symbols from a linker .map or .elf (names for --line-profile, GUI)\n"
+        "  --line-profile FILE    line counters: per address exec / data read / data write / flash (PROGMEM) iCache hit+miss,\n"
+        "                         written to FILE at exit, plus FILE.sym (totals per symbol) when --symmap is given.\n"
+        "                         Source lines: scripts/line_profile_src.py FILE fw.elf. Live: stdin `prof lines 1|0|reset|dump F|syms F`.\n"
+        "                         See docs/USER-MANUAL.md, \"Line counters\"\n"
         "  --script FILE          load scripted pin/input commands from FILE\n"
         "  --calltrace FROM:TO    log call targets between virtual cycle range FROM:TO\n"
         "  --mmiotrace LO:HI      log MMIO accesses in hex address range LO:HI\n"
@@ -2706,6 +2740,8 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--profile") && v) { profile_path = v; i++; }
+        else if (!strcmp(a, "--symmap") && v) { char err[128] = ""; if (emu_sym_load_map(v, err, sizeof err) < 0) { fprintf(stderr, "--symmap %s: %s\n", v, err); return 2; } i++; }
+        else if (!strcmp(a, "--line-profile") && v) { line_profile_path = v; line_prof_set_active(true); i++; }
         else if (!strcmp(a, "--script") && v) { load_script(v); i++; }
         else if (!strcmp(a, "--calltrace") && v) { unsigned long long f = 0, t = 0; sscanf(v, "%llu:%llu", &f, &t); E.ctrace_from = f; E.ctrace_to = t; E.ctrace = 1; i++; }
         else if (!strcmp(a, "--mmiotrace") && v) { unsigned long lo = 0, hi = 0; sscanf(v, "%lx:%lx", &lo, &hi); E.mtrace_lo = (uint32_t)lo; E.mtrace_hi = (uint32_t)hi; i++; }
@@ -2867,6 +2903,14 @@ int main(int argc, char **argv)
             else soc_ssd1306_save_ppm(ssd1306_out_path);
         }
         prof_dump();
+        if (line_profile_path) {
+            line_prof_dump(line_profile_path);
+            if (emu_sym_count() > 0) {
+                char sp[1100];
+                snprintf(sp, sizeof sp, "%s.sym", line_profile_path);
+                line_prof_dump_symbols(sp);
+            }
+        }
         gpio_export_close(E.tick);
         fflush(stdout);
         if (quiet) fprintf(stderr, "end: stage %s, %llu us virtual, %llu insn, loop() %llu, loop task %u\n",
