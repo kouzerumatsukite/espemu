@@ -177,7 +177,7 @@ Times are from issuing the command to the call returning (ROM) or WIP clearing (
 ## 5. Open items (what is left)
 
 1. **Captures wanted from the user**: none from the existing `hwtest` 0..17 set (all captured).
-2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15, UART TX lines (decoded bytes only), I2S RX pins (GPIO12/14/13). These block direct
+2. **Pin waveforms the emulator does not drive**: HSPI CLK/MOSI/CS on GPIO12..15 (except four-line writes, item 13), UART TX lines (decoded bytes only), I2S RX pins (GPIO12/14/13). These block direct
    waveform comparison with captures.
 3. **HSPI timing differences (hwtest3)**: duplex transfers (USR_MOSI + USR_MISO + DOUTDIN) clock 32 times on the real chip (MOSI phase then MISO phase) but 16 in
    the emulator; busy time per transfer is bits + ~7.4 beats on hardware against bits + 2 in the emulator (body 3049.8 us real vs 2801.0 us emulated). The
@@ -201,6 +201,25 @@ Times are from issuing the command to the call returning (ROM) or WIP clearing (
     after the CTRL write would tell). The reset SPI_CTRL bits 22 and 13 were only seen with a DIO header.
 12. **hwtest12 anomalies (2026-12-20)**: in all 81 bursts across all 27 frames (all 3 BCK speeds), `w[4]` transmitted as `0x5A5A0400` (expected `0x5A5A0434`) and
     `w[5]` as `0xA5A50530` (expected `0xA5A50534`), while all other 14 words were exact; and Frame 0 Variant 1 had `lead = 34` instead of `64`. Cause unknown.
+
+13. **HSPI four-line writes and pin functions (2026-12-25, issue #89)**: owner's NodeMCU v3 (flash ID 16405E), analyzer at 6 MS/s plus what the
+    test image read back and printed. One board, one flash chip.
+
+    | What | Board | Emulator |
+    |---|---|---|
+    | IO0, IO1, IO2, IO3 | GPIO13, GPIO12 (function 2), GPIO10, GPIO9 (function 4); top bit of a nibble on IO3 | same |
+    | After the last bit | IO0 0, IO2 = `SPI_WP_REG`, IO3 1; IO1 0, then let go: the analyzer saw 1 after 8.0 to 8.3 us (one run 10.3) at 156 kHz and 4.0 us at 3.4 MHz | same; IO1 up after 8.6 us at 156 kHz |
+    | IO1 read by the chip when `SPI_USR` clears (156 kHz) | 0 in 32 of 32 looks | same |
+    | 512 bits at 80 MHz / 23, 24, 25: longest wait for `SPI_USR` | 6028, 6292, 6534 CPU cycles | 6011, 6272, 6530 |
+    | Next transfer after the last bit, back to back at 156 kHz | 9.83 us | 9.94 us |
+    | GPIO_IN of a pin that is not on its GPIO function | 0 | same (`--lax-gpio-in` shows the level) |
+    | GPIO4, GPIO5 on function 2 | steady 0, also during HSPI and flash four-line transfers | same |
+    | Flash with GPIO9 low, QE clear | RDID fails; works after 0x50 + 0x31 set QE | same (`--lax-flash-hold` ignores it); 0xFF as the answer is a guess |
+
+    Not modelled: the FIFO is read while the transfer runs (a word can still be replaced about 2 bits before it goes out); 16 FIFO writes take 166 CPU
+    cycles (emulator 66); flash reads at 80 MHz were wrong in 57 of 256 blocks of 4 KB in one run while the sound pins moved, 0 of 256 in the next run
+    and always 0 with quiet pins or at 40 MHz. How long a pin that was just let go keeps its level (2 us) is a guess: the board showed only that a
+    read right after the switch still sees it.
 
 ## 6. Gotchas for the next person
 

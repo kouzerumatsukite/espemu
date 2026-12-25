@@ -4,6 +4,7 @@
 #include "components/ssd1306.h"
 #include "components/tft_spi.h"
 #include "components/gpio_expander.h"
+#include "components/gpio_export.h"
 
 // ---- HSPI (SPI1 @ 0x60000100) + External SPI TFT Component (src/components/tft_spi.c) ----
 #define SPI1 (0x100 / 4)
@@ -14,6 +15,67 @@ void soc_hspi_stats(uint64_t *tx_bytes, uint64_t *pixels)
 {
     if (tx_bytes) *tx_bytes = hspi_tx_bytes;
     if (pixels) *pixels = tft_spi_pixel_count();
+}
+
+// ---- Four-line writes on the pins ----
+// Measured on a NodeMCU v3 (issue #89, logic analyzer at 6 MS/s and the chip's own look at the pins): with SPI_FWRITE_QUAD the
+// data phase puts IO0..IO3 on GPIO13, GPIO12 (function 2), GPIO10 and GPIO9 (function 4), top bit of each nibble on IO3. Data
+// changes with the falling clock edge, the clock (GPIO14) idles low. After the last bit IO0 and IO1 go low at once, IO2 follows
+// SPI_WP_REG (CTRL bit 21) and IO3 goes high. IO1 is then let go and floats up slowly: the analyzer saw 1 after 4.0 us at 3.4 MHz and
+// after 8.0 to 8.3 us (one run: 10.3) at 156 kHz, but the chip itself still read 0 when SPI_USR cleared, about 10 us at 156 kHz.
+#define QUAD_RISE_TICKS (quad.clk * 3 / 4 + 38 * 16)     // through both analyzer values
+#define PIN_HOLD_TICKS     (2u * 160u)         // read right after the switch on the board; how long it lasts is a guess
+static struct { uint64_t from, clk; int n; uint8_t nib[160]; } quad;
+static struct { uint64_t until; int level; } held[16];
+
+static int quad_line(int pin) { return pin == 13 ? 0 : pin == 12 ? 1 : pin == 10 ? 2 : pin == 9 ? 3 : -1; }
+
+static int quad_line_level(int line)
+{
+    if (!quad.n || E.tick < quad.from) return -1;
+    uint64_t k = (E.tick - quad.from) / quad.clk;
+    if (k < (uint64_t)quad.n) return quad.nib[k] >> line & 1;
+    switch (line) {
+    case 0: return 0;
+    case 1: return E.tick - quad.from - quad.n * quad.clk < QUAD_RISE_TICKS ? 0 : -1;
+    case 2: return peri[SPI1 + 2] >> 21 & 1;
+    default: return 1;
+    }
+}
+
+int hspi_pin_level(int pin)
+{
+    int func = pin_func(pin), line = quad_line(pin);
+    if (pin == 14 && func == 2 && quad.n && E.tick >= quad.from) {
+        uint64_t t = E.tick - quad.from;
+        return t < quad.n * quad.clk && t % quad.clk >= quad.clk / 2;
+    }
+    if (line < 0 || func != (pin >= 12 ? 2 : 4)) return -1;
+    return quad_line_level(line);
+}
+
+void hspi_pin_released(int pin)
+{
+    int line = quad_line(pin), level = line < 0 ? -1 : quad_line_level(line);
+    held[pin].until = 0;
+    if (line == 1 && level < 0 && quad.n && E.tick < quad.from + quad.n * quad.clk + QUAD_RISE_TICKS + 4 * 160) level = 0;   // still rising
+    if (level < 0) return;
+    held[pin].level = level;
+    held[pin].until = E.tick + PIN_HOLD_TICKS;
+}
+int hspi_held_level(int pin) { return E.tick < held[pin].until ? held[pin].level : -1; }
+
+// Next tick at which one of the lines changes, only while somebody records pin edges.
+static uint64_t quad_next_edge(void)
+{
+    if (!quad.n || !(gpio_export_active() || soc_la_is_enabled())) return UINT64_MAX;
+    uint64_t end = quad.from + quad.n * quad.clk, now = gpio_last_eval_tick;
+    if (now < quad.from) return quad.from;
+    if (now < end) {
+        uint64_t bit = quad.from + (now - quad.from) / quad.clk * quad.clk, rise = bit + quad.clk / 2;
+        return pin_func(14) == 2 && now < rise ? rise : bit + quad.clk;
+    }
+    return now < end + QUAD_RISE_TICKS ? end + QUAD_RISE_TICKS : UINT64_MAX;
 }
 
 static void hspi_done(void);
@@ -176,6 +238,17 @@ void soc_hspi_command(uint32_t cmd)
             for (int i = 0; i < nr; i++) hspi_put_bit(i, rx[i], rd_be, rd_lsb, miso_base);
         }
     } else {
+        if (nm && ww == 4) {
+            uint64_t start = E.tick > hspi_busy_until ? E.tick : hspi_busy_until;
+            quad.clk = half_apb_ticks(2 * hspi_clk_apb());
+            quad.from = start + beats * quad.clk;
+            quad.n = (nm + 3) / 4;
+            for (int i = 0; i < quad.n; i++) {
+                quad.nib[i] = 0;
+                for (int j = 0; j < 4; j++) quad.nib[i] = (uint8_t)(quad.nib[i] << 1 | (4 * i + j < nm ? tx[4 * i + j] : 0));
+            }
+            gpio_eval();
+        }
         if (nm) beats += PH(HSPI_PH_DATA, tx, NULL, nm, ww, ww == 1 || fdual);
         if (nr) {
             memset(tx, 0, (size_t)nr);
@@ -188,7 +261,10 @@ void soc_hspi_command(uint32_t cmd)
     // rising CLK edge follows 1.5 clocks later with CS_SETUP set (0.5 without), and CS rises with the last falling CLK edge, but
     // SPI_USR stays set for about 6.5 more clocks (independent of CS_HOLD and SPI_CS_HOLD_TIME, which are not modelled).
     uint64_t start = E.tick > hspi_busy_until ? E.tick : hspi_busy_until;
-    hspi_busy_until = start + half_apb_ticks(2 * beats * hspi_clk_apb() + 13 * hspi_clk_apb());   // beats + 6.5 trailing clocks
+    // After a four-line write it is 1.5 clocks and about 24 APB clocks: 512 bits at 80 MHz / 23, 24 and 25 kept SPI_USR set for 3014, 3146
+    // and 3267 APB clocks (polling included), and at 80 MHz / 512 back-to-back transfers were 786 +- 13 APB clocks apart (NodeMCU v3, #89).
+    int quad_tail = nm && !nr && !duplex && ww == 4;
+    hspi_busy_until = start + half_apb_ticks((2 * beats + (quad_tail ? 3 : 13)) * hspi_clk_apb() + (quad_tail ? 48 : 0));
     if (hspi_busy_until <= E.tick) { hspi_done(); return; }
     peri[SPI1 + H_CMD] |= (1u << 18);              // SPI_USR stays set until the clocks have run
     soc_schedule();
@@ -212,6 +288,8 @@ static const struct { uint32_t off, v; } hspi_rom_regs[] = {
 void hspi_reset(void)
 {
     hspi_busy_until = 0;
+    memset(&quad, 0, sizeof quad);
+    memset(held, 0, sizeof held);
     if (E.lax_hspi) return;
     for (unsigned i = 0; i < sizeof hspi_rom_regs / sizeof hspi_rom_regs[0]; i++) peri[(0x100 + hspi_rom_regs[i].off) / 4] = hspi_rom_regs[i].v;
 }
@@ -237,9 +315,14 @@ uint32_t hspi_read_cmd(uint32_t backing)
     return (backing & ~(1u << 18)) | ((hspi_busy_until && E.tick < hspi_busy_until) ? (1u << 18) : 0);
 }
 
-uint64_t hspi_due(void) { return hspi_busy_until ? hspi_busy_until : UINT64_MAX; }
+uint64_t hspi_due(void)
+{
+    uint64_t edge = quad_next_edge(), done = hspi_busy_until ? hspi_busy_until : UINT64_MAX;
+    return edge < done ? edge : done;
+}
 
 void hspi_event(uint64_t now)
 {
+    if (now >= quad_next_edge()) gpio_eval();
     if (hspi_busy_until && now >= hspi_busy_until) hspi_done();
 }

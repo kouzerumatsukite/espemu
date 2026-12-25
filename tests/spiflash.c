@@ -1,5 +1,6 @@
 // SPI0 flash command model: status register, write enable, protection, read modes, USR path, QE.
 #include "../src/components/clock.h"
+#include "../src/components/spi_flash_chip.h"
 #include "emu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -393,6 +394,21 @@ int main(void)
         CHECK(E.flash[0x30FE] == 0x11 && E.flash[0x30FF] == 0x22 && E.flash[0x3000] == 0x33 && E.flash[0x3001] == 0x44);
         CHECK(E.flash[0x3100] == 0xFF);
     }
+
+    // HOLD (GPIO9 low) while QE is clear: the flash does not answer and does not take commands (NodeMCU v3, issue #89).
+    // 0x50 + 0x31 cannot get through either; with QE set first, the pin no longer matters.
+    reset(2, true);
+    flash_hold_low = true;
+    usr(0x9F, 0, 0, 0, 3, 0, BIT(23)); CHECK((R(W0) & 0xFFFFFF) == 0xFFFFFF);
+    E.lax_flash_hold = true;
+    usr(0x9F, 0, 0, 0, 3, 0, BIT(23)); CHECK((R(W0) & 0xFFFFFF) == 0x1640EFu);
+    E.lax_flash_hold = false;
+    flash_hold_low = false;
+    usr(0x9F, 0, 0, 0, 3, 0, BIT(23)); CHECK((R(W0) & 0xFFFFFF) == 0x1640EFu);
+    soc_flash_set_qe(true);
+    flash_hold_low = true;
+    usr(0x9F, 0, 0, 0, 3, 0, BIT(23)); CHECK((R(W0) & 0xFFFFFF) == 0x1640EFu);
+    flash_hold_low = false;
 
     // Cache miss timing follows SPI_CTRL (QIO at 40 MHz = 84 clocks x 4 ticks), not just the header.
     reset(0, false);

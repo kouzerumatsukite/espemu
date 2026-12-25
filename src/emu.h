@@ -137,6 +137,8 @@ typedef struct {
     bool lax_uart_rx;                // --lax-uart-rx: host serial input reaches UART0 even when GPIO3 is not on U0RXD (default: dropped)
     bool lax_gpio16;                 // --lax-gpio16: GPIO16 output reaches the pin without the GPIO pad function (default: reads 0, measured)
     uint8_t hspi_clock_lost;         // --hspi-clock-lost: 0 rom (default), 1 ctrl, 2 off; see hspi.c (inferred)
+    bool lax_gpio_in;                // --lax-gpio-in: GPIO_IN shows pins that are not on their GPIO function too (default: they read 0, measured)
+    bool lax_flash_hold;             // --lax-flash-hold: the flash ignores its HOLD input (GPIO9) even with QE clear
     bool lax_hspi;                   // --lax-hspi: no HSPI quirks (ROM-left HSPI registers, first CLOCK write lost, TFT speed limit)
     bool lax_flash80;                // --lax-flash-80: 80 MHz flash refills read right without IO_MUX_CONF bit 8 (default: wrong words like the measured board)
     bool lax_non32;                  // --lax-non32: allow 8/16-bit access to IRAM / flash cache (default: raise EXCCAUSE 3 like real silicon)

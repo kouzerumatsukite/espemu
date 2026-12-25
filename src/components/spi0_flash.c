@@ -237,7 +237,8 @@ void soc_flash_command(uint32_t cmd)
 }
 
 // Emit bit-level SPI0 flash bus transitions on GPIO6..11 when those pins are monitored by gpio_export.
-// ESP8266 SPI0 pinout: GPIO6=CLK, GPIO7=IO1(MISO), GPIO8=IO0(MOSI), GPIO9=IO2(WP), GPIO10=IO3(HD), GPIO11=CS0#.
+// ESP8266 SPI0 pinout: GPIO6=CLK, GPIO7=IO1(MISO), GPIO8=IO0(MOSI), GPIO10=IO2(WP), GPIO9=IO3(HD), GPIO11=CS0#
+// (GPIO9 = IO3 measured on a NodeMCU v3, issue #89; pvvx eagle_soc.h: SD_DATA2 = SPIHD, SD_DATA3 = SPIWP).
 static inline void spi0_emit_pin(uint64_t tick, uint32_t mask, int *cur, int pin, int lv)
 {
     int bit = lv ? 1 : 0;
@@ -285,8 +286,8 @@ static void spi0_emit_waveforms(uint64_t start_tick, uint32_t ticks_per_clk,
         } else {
             spi0_emit_pin(t, mask, cur, 8, (int)(nib & 1u));
             spi0_emit_pin(t, mask, cur, 7, (int)((nib >> 1) & 1u));
-            spi0_emit_pin(t, mask, cur, 9, (int)((nib >> 2) & 1u));
-            spi0_emit_pin(t, mask, cur, 10, (int)((nib >> 3) & 1u));
+            spi0_emit_pin(t, mask, cur, 10, (int)((nib >> 2) & 1u));
+            spi0_emit_pin(t, mask, cur, 9, (int)((nib >> 3) & 1u));
         }
         t += half;
         spi0_emit_pin(t, mask, cur, 6, 1);
@@ -316,8 +317,8 @@ static void spi0_emit_waveforms(uint64_t start_tick, uint32_t ticks_per_clk,
             } else {
                 spi0_emit_pin(t, mask, cur, 8, (int)(nib & 1u));
                 spi0_emit_pin(t, mask, cur, 7, (int)((nib >> 1) & 1u));
-                spi0_emit_pin(t, mask, cur, 9, (int)((nib >> 2) & 1u));
-                spi0_emit_pin(t, mask, cur, 10, (int)((nib >> 3) & 1u));
+                spi0_emit_pin(t, mask, cur, 10, (int)((nib >> 2) & 1u));
+                spi0_emit_pin(t, mask, cur, 9, (int)((nib >> 3) & 1u));
             }
             t += half;
             spi0_emit_pin(t, mask, cur, 6, 1);

@@ -8,12 +8,15 @@
 #include "components/gpio_expander.h"
 #include "components/i2s_slc.h"
 #include "components/usb_ls.h"
+#include "components/hspi.h"
+#include "components/spi_flash_chip.h"
 
 // ---------------------------------------------------------------- GPIO
 uint32_t gpio_out, gpio_en, gpio_status, gpio_pin[16];
 static uint32_t gp16_out, gp16_en, gp16_conf, gp16_func;
 int ext_level[17];          // -1 = not driven (pull-up), 0/1 = driven by the outside world
 uint32_t level_now;         // current pin levels 0..16
+static uint32_t gpio_in;    // what GPIO_IN shows of them
 int pins_dirty;
 uint64_t gpio_last_eval_tick;
 
@@ -90,6 +93,14 @@ int pin_level(int pin)
     if (!is_gpio) {
         int lv = i2s_pin_level(pin, pin_func(pin));
         if (lv >= 0) return lv;
+        lv = hspi_pin_level(pin);
+        if (lv >= 0) return lv;
+        // Function 2 of GPIO4 and GPIO5 ("QSPI?" in pvvx's table): a steady 0 against the pull-up, also during four-line transfers
+        // of HSPI and of the flash's SPI (issue #89).
+        if ((pin == 4 || pin == 5) && pin_func(pin) == 2) return 0;
+    } else {
+        int lv = hspi_held_level(pin);
+        if (lv >= 0) return lv;
     }
     if (pin == 1 && !is_gpio) return 1;                         // U0TXD idles high
     if (ext_level[pin] >= 0) return ext_level[pin];
@@ -119,6 +130,10 @@ void gpio_eval(void)
         if (E.trace && ch) ev_log("gpio%d -> %u type %u hit %d status %04x", p, lv, type, hit, gpio_status);
     }
     level_now = nl;
+    // Measured (NodeMCU v3, issue #89): a pin that is not on its GPIO function reads 0, whatever its level. --lax-gpio-in shows it.
+    gpio_in = nl & 0xFFFF;
+    if (!E.lax_gpio_in) for (int p = 0; p < 16; p++) if (pin_func(p) != gpio_func_of(p)) gpio_in &= ~(1u << p);
+    flash_hold_low = !(nl >> 9 & 1);
     for (int p = 0; p <= 16; p++) {
         char m = pin_mode(p);
         if (m != mode_now[p] || (changed >> p & 1)) {
@@ -156,7 +171,7 @@ uint32_t gpio_read(uint32_t off)
     switch (off) {
     case 0x00: return gpio_out;
     case 0x0C: return gpio_en;
-    case 0x18: return (level_now & 0xFFFF) | (3u << 16);       // strapping: boot from flash
+    case 0x18: return gpio_in | (3u << 16);       // strapping: boot from flash
     case 0x1C: return gpio_status;
     case 0x70: return (1u << 31) | RTC_CAL_Q12;                 // RTC_CALIB_VALUE: ready, RTC clock period in us * 4096
     default:
@@ -233,5 +248,8 @@ int gpio16_write(uint32_t off, uint32_t v)
 
 void iomux_write(uint32_t off)
 {
+    if (off >= 0x800 && off < 0x844)
+        for (int p = 9; p <= 13; p++)                          // from HSPI to a GPIO input without pull-up: the level stays for a moment
+            if (iomux_off[p] == off - 0x800 && pin_mode(p) == 'z') hspi_pin_released(p);
     if (off >= 0x800 && off < 0x844) { pins_dirty = 1; gpio_eval(); i2s_iomux_changed(); }   // IO_MUX: function/pull-up change
 }

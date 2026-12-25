@@ -16,6 +16,8 @@ typedef struct {
 
 #define FLASH_SR2_QE 0x02u
 
+extern bool flash_hold_low;     // level of the HOLD input (IO3, GPIO9), kept up to date by the GPIO block
+
 void flash_chip_reset(flash_chip_t *c, bool qe);
 
 // One chip-select cycle. addr_bits/addr_lanes/dummy are what the SPI master drove between the opcode and the data,
