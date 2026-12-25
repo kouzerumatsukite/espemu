@@ -525,6 +525,11 @@ static void hspi_quad_pins(void)
             uint32_t before = mem_ld32(MUX(mux[line]));
             mem_st32(MUX(mux[line]), 3u << 4);                              // GPIO input, no pull-up
             CHECK(!!(mem_ld32(GPIO_IN_REG) & gpio_bit[line]) == (line == 2 ? wp : line == 3));
+            E.tick += 10 * 160; gpio_eval();                                // long enough for that to be over
+            uint32_t floating = mem_ld32(GPIO_IN_REG) & gpio_bit[line];
+            mem_st32(MUX(mux[line]), 1u << 4);                              // from another function there is no HSPI level to keep
+            mem_st32(MUX(mux[line]), 3u << 4);
+            CHECK((mem_ld32(GPIO_IN_REG) & gpio_bit[line]) == floating);
             mem_st32(MUX(mux[line]), before);
             E.tick += 1000 * 160; soc_events();
         }

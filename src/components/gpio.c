@@ -248,8 +248,11 @@ int gpio16_write(uint32_t off, uint32_t v)
 
 void iomux_write(uint32_t off)
 {
-    if (off >= 0x800 && off < 0x844)
-        for (int p = 9; p <= 13; p++)                          // from HSPI to a GPIO input without pull-up: the level stays for a moment
-            if (iomux_off[p] == off - 0x800 && pin_mode(p) == 'z') hspi_pin_released(p);
+    static int func_before[16];
+    for (int p = 9; p <= 13; p++) {                            // from HSPI to a GPIO input without pull-up: the level stays for a moment
+        if (iomux_off[p] != off - 0x800) continue;
+        if (func_before[p] == (p >= 12 ? 2 : 4) && pin_mode(p) == 'z') hspi_pin_released(p);
+        func_before[p] = pin_func(p);
+    }
     if (off >= 0x800 && off < 0x844) { pins_dirty = 1; gpio_eval(); i2s_iomux_changed(); }   // IO_MUX: function/pull-up change
 }
