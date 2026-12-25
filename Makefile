@@ -8,7 +8,7 @@ NET_SRC = src/net.c src/net_profile.c src/host_net.c src/host_dns.c
 COMPONENTS_SRC = src/components/tft_spi.c src/components/spi_flash_chip.c src/components/i2s_slc.c \
 	src/components/uart.c src/components/gpio.c src/components/rtc.c src/components/timers.c src/components/watchdog.c \
 	src/components/spi0_flash.c src/components/hspi.c src/components/ssd1306.c src/components/png_writer.c \
-	src/components/dport_mac.c src/components/icache.c src/components/icache_prof.c src/components/wasm_jit_bridge.c src/components/buzzer.c src/components/logic_analyzer.c src/components/gpio_export.c src/components/vkz.c src/components/vkz_vcd.c src/components/gpio_expander.c src/components/clock.c
+	src/components/dport_mac.c src/components/icache.c src/components/icache_prof.c src/components/wasm_jit_bridge.c src/components/buzzer.c src/components/logic_analyzer.c src/components/gpio_export.c src/components/vkz.c src/components/vkz_vcd.c src/components/gpio_expander.c src/components/clock.c src/components/usb_ls.c
 SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC)
 HEADERS = $(wildcard src/*.h src/components/*.h)
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
@@ -158,6 +158,10 @@ build/test-gpio-expander: tests/test_gpio_expander.c src/components/gpio_expande
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_gpio_expander.c src/components/gpio_expander.c src/components/gpio_export.c src/components/vkz.c
 
+build/test-usb-ls: tests/test_usb_ls.c src/components/usb_ls.c src/components/usb_ls.h src/emu.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_usb_ls.c src/components/usb_ls.c
+
 build/test-net: tests/net.c src/net.c src/net_profile.c $(HEADERS)
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/net.c src/net.c src/net_profile.c
@@ -166,7 +170,7 @@ build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/host_dns.c src/host_dns.c
 
-test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns
+test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns
 	ASAN_OPTIONS=detect_leaks=0 build/test-peripherals
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
@@ -183,6 +187,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	ASAN_OPTIONS=detect_leaks=0 build/test-icache-spi
 	ASAN_OPTIONS=detect_leaks=0 build/test-vkz-csv
 	ASAN_OPTIONS=detect_leaks=0 build/test-gpio-expander
+	ASAN_OPTIONS=detect_leaks=0 build/test-usb-ls
 	ASAN_OPTIONS=detect_leaks=0 build/test-spiflash
 	ASAN_OPTIONS=detect_leaks=0 build/test-rtc
 	ASAN_OPTIONS=detect_leaks=0 build/test-chip-profile

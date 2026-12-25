@@ -8,6 +8,7 @@
 #include "components/gpio_export.h"
 #include "components/spi_flash_chip.h"
 #include "components/vkz.h"
+#include "components/usb_ls.h"
 #include "components/gpio_expander.h"
 #include "components/clock.h"
 #include <stdio.h>
@@ -986,6 +987,15 @@ static void handle_command(char *line)
             soc_st7735_config_ex(&cfg);
             emit_displays(true);
         }
+    } else if (!strcmp(cmd, "usbkey")) {      // usbkey MODS [USAGE...] (hex); no usage = all keys released
+        unsigned m = 0, k[6] = {0}; int n = sscanf(line, "%*s %x %x %x %x %x %x %x", &m, &k[0], &k[1], &k[2], &k[3], &k[4], &k[5]);
+        uint8_t kk[6]; for (int i = 0; i < 6; i++) kk[i] = (uint8_t)k[i];
+        if (n >= 1) soc_usb_ls_key((uint8_t)m, kk, n > 1 ? n - 1 : 0);
+    } else if (!strcmp(cmd, "usbmouse")) {    // usbmouse BUTTONS DX DY
+        int b = 0, dx = 0, dy = 0;
+        if (sscanf(line, "%*s %d %d %d", &b, &dx, &dy) >= 1) soc_usb_ls_mouse((uint8_t)b, (int8_t)dx, (int8_t)dy);
+    } else if (!strcmp(cmd, "usbstat")) {
+        ev_log("%s", soc_usb_ls_status());
     } else if (!strcmp(cmd, "ssd1306")) {
         int en, bus, sda, scl, addr, mosi, sck, dc, cs, w, h, col, rot, ctrl = 0;
         int n = sscanf(line, "%*s %d %d %d %d %x %d %d %d %d %d %d %d %d %d",
@@ -2369,6 +2379,7 @@ static void usage_exit(int code)
         "  --exec-trace FILE      write flash offsets of every executed instruction start (a code map; slows the run)\n"
         "  --indirect-trace FILE  write flash offsets of CALLX0/JX targets seen (code entry points a static scan misses)\n"
         "  --i2s-out FILE         write every I2S-transmitted 32-bit word (raw little-endian) to FILE\n"
+        "  --usb-ls kbd|kbd+mouse simulate a USB low-speed keyboard (+ mouse) on D+ GPIO15 / D- GPIO0 (stdin: usbkey, usbmouse, usbstat)\n"
         "  --i2s-in FILE          feed FILE's 32-bit words to the I2S receiver (zeros after the end)\n"
         "  --gpio16-rst on|off    GPIO16 wired to RST (default on): the RTC timer wakes the chip from deep sleep;\n"
         "                         off: deep sleep lasts until a reset command\n"
@@ -2611,6 +2622,14 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--indirect-trace") && v) { itrace_path = v; E.itrace = calloc(0x10000, 1); i++; }
         else if (!strcmp(a, "--i2s-out") && v) { if (!i2s_open_out_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--i2s-in") && v) { if (!i2s_open_in_file(v)) { fprintf(stderr, "cannot open %s\n", v); return 2; } i++; }
+        else if (!strcmp(a, "--usb-ls") && v) {      // simulated USB low-speed keyboard (+ mouse) on D+ GPIO15 / D- GPIO0
+            usb_ls_cfg_t uc = { 1, 15, 0, strstr(v, "mouse") != NULL };
+            soc_usb_ls_config(&uc); i++;
+        }
+        else if (!strcmp(a, "--usb-ls-pins") && v) {  // DP,DM
+            int dp = 15, dm = 0; sscanf(v, "%d,%d", &dp, &dm);
+            usb_ls_cfg_t uc = { 1, dp, dm, 1 }; soc_usb_ls_config(&uc); i++;
+        }
         else if (!strcmp(a, "--gpio16-rst") && v) { E.rtc_unwired = !strcmp(v, "off"); i++; }
         else if (!strcmp(a, "--icache") && v) { IC.model = strcmp(v, "off") != 0; i++; }
         else if (!strcmp(a, "--icache-spi")) { IC.model = 1; IC.spi_emu = 1; }
