@@ -12,6 +12,7 @@
 #include "components/dport_mac.h"
 #include "components/icache.h"
 #include "components/i2s_slc.h"
+#include "components/usb_ls.h"
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -236,6 +237,7 @@ void soc_schedule(void)
     if ((d = hspi_due()) < n) n = d;
     if ((d = timers_due()) < n) n = d;
     if ((d = i2s_slc_due()) < n) n = d;
+    if ((d = soc_usb_ls_due()) < n) n = d;
     E.next_event = n;
 }
 
@@ -254,6 +256,7 @@ void soc_events(void)
         E.ccomp_tick += cyc_to_ticks(0x100000000ull);
     }
     timers_event(now);
+    if (now >= soc_usb_ls_due()) soc_usb_ls_event(now);
     if (now >= E.slice_end) {
         E.slice_end = now + SLICE_TICKS;
         soc_schedule();
@@ -318,6 +321,7 @@ void soc_power_on(void)
 {
     for (int i = 0; i <= 16; i++) ext_level[i] = -1;
     soc_reset(false);
+    soc_usb_ls_reset();
     soc_st7735_clear();   // the panel powers up with the board: frame memory back to its power-on content
 }
 
