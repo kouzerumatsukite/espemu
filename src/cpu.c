@@ -203,7 +203,7 @@ static inline uint32_t nsa(uint32_t x)
 }
 
 // Optional memory access watcher (zero overhead when inactive)
-static inline void dbg_watch_r(uint32_t a, uint32_t n)
+static inline void dbg_watch_r_fetch(uint32_t a, uint32_t n)
 {
     if (__builtin_expect(g_mem_watch.active, 0)) {
         uint32_t off = a - g_mem_watch.base;
@@ -214,8 +214,14 @@ static inline void dbg_watch_r(uint32_t a, uint32_t n)
         }
     }
 }
+static inline void dbg_watch_r(uint32_t a, uint32_t n)
+{
+    line_prof_read(a);
+    dbg_watch_r_fetch(a, n);
+}
 static inline void dbg_watch_w(uint32_t a, uint32_t n)
 {
+    line_prof_write(a);
     if (__builtin_expect(g_mem_watch.active, 0)) {
         uint32_t off = a - g_mem_watch.base;
         if (off < g_mem_watch.size) {
@@ -843,7 +849,7 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
     d=&decoded[((pc>>1)^(pc>>16))&(DECODE_SLOTS-1)]; \
     if(__builtin_expect(d->pc!=pc || (d->raw&0xffffff)!=raw, 0)) decode(d,pc,raw); \
     uint32_t ilen = d->raw>>24; \
-    if(__builtin_expect(observe, 0)) { dbg_watch_r(pc, ilen ? ilen : 3); dbg_prof_hit(pc); } \
+    if(__builtin_expect(observe, 0)) { dbg_watch_r_fetch(pc, ilen ? ilen : 3); dbg_prof_hit(pc); line_prof_exec(pc); } \
     npc=pc+ilen; r=d->r; s=d->s; t=d->t; imm=d->imm; \
 } while(0)
 #define END() do { C.pc=npc; E.cycles++; TICK1(); return; } while(0)
@@ -981,6 +987,7 @@ int cpu_run(uint32_t stop_pc)
             if (pc == stop_pc) { E.fault_jmp = prev; return STOP_RET; }
             uint32_t ra = C.a[0];
             if (pc < 0x4000FC00u) dbg_prof_hit(pc);
+            line_prof_exec(pc);
             rom_hle(pc);
             ic_prof_after_rom(pc, ra, C.pc, C.a[0]);
             E.cycles += 16;
@@ -992,7 +999,7 @@ int cpu_run(uint32_t stop_pc)
         uint64_t remaining = E.next_event > E.tick ? E.next_event - E.tick : 0;
         unsigned budget = !remaining ? 1 : remaining >= 512 ? 256 : (unsigned)ticks_to_cyc_ceil(remaining);
         if (budget > 256) budget = 256;
-        int observe = E.xtrace || E.sym_setup || E.sym_loop || E.watch_any || E.entry_hook || E.dbg_hook || g_mem_watch.active || g_prof.active;
+        int observe = E.xtrace || E.sym_setup || E.sym_loop || E.watch_any || E.entry_hook || E.dbg_hook || g_mem_watch.active || g_prof.active || g_line_prof.active;
 #ifdef __EMSCRIPTEN__
         int jmode = wasm_jit_get_mode();
         if (jmode && !observe && !E.tpf && !ic_prof_is_active() && budget >= 2 &&

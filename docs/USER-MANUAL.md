@@ -1063,6 +1063,7 @@ To expand past the ESP8266's 17 native pins without slowing down runs that don't
 | `extgpio_snap` | Emit current 74HC595 / PCF8574 state immediately as an `extgpio` JSON event |
 | `icache_spi 0\|1` | Toggle full SPI0 flash chip transfer emulation for iCache & `PROGMEM` refills at runtime |
 | `watch SUB 0\|1` | Gate stdout telemetry for `pins`, `serial`, `buzz`, `net`, `dbg`, or `all` |
+| `prof lines 0\|1` / `prof lines reset` / `prof lines dump FILE` / `prof lines syms FILE` | Per-address line counters: executions, data reads and data writes are separate counters for every address (`--line-profile FILE` enables them from the start and writes `addr exec read write symbol` rows at exit). The web Disasm tab shows `x/r/w` beside each line when the *Line counters* box is ticked. `prof lines syms FILE` (and `FILE.sym` from `--line-profile` when `--symmap MAP` is given) sums the counters per symbol of a loaded `.map`/`.elf`. Reads and writes are counted by effective address, so a literal pool or flash constant shows its read count next to its address |
 | `prof cpu\|icache 0\|1` / `prof reset [cpu\|icache\|all]` | Enable, disable, or reset the live CPU and Flash iCache call-stack profilers |
 | `dbg pause 0\|1` / `dbg step [N]` | Pause/resume execution or step `N` instructions (`1..100000`) |
 | `dbg bp add\|del\|toggle HEX` / `dbg bp clear` | Add, delete, toggle, or clear execution breakpoints |

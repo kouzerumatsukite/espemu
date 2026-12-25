@@ -450,6 +450,7 @@ typedef struct {
 } prof_entry_t;
 
 #include "components/icache_prof.h"
+#include "components/line_prof.h"
 #include "components/wasm_jit_bridge.h"
 
 void emu_prof_set_active(bool on);

@@ -405,6 +405,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
 .dbg-dis-row .pc-arr { width: 10px; text-align: center; color: #fcd34d; flex: none; }
 .dbg-dis-row .addr { color: var(--muted); flex: none; }
 .dbg-dis-row.is-pc .addr { color: #fcd34d; }
+.dbg-dis-row .lcnt { flex: none; color: #86efac; font-size: 10px; margin-left: auto; }
 .dbg-dis-row .ins { flex: 1; min-width: 0; }
 .dbg-dis-row .tgt { color: #7dd3fc; font-size: 10.5px; opacity: .9; }
 .dbg-sys-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px;
@@ -606,6 +607,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         <div class="mod-row" style="gap:8px;flex-wrap:wrap">
           <label><input type="checkbox" id="profCpuEn"> <b>CPU Hotspots</b></label>
           <label><input type="checkbox" id="profIcEn"> <b>iCache Call-Stack</b></label>
+          <label title="Count instruction executions, data reads and data writes for every address; shown beside each Disasm line as x / r / w"><input type="checkbox" id="profLineEn"> <b>Line counters</b></label>
           <select id="profViewMode" title="Choose which profiler view to show in Hotspots" style="font-size:11px">
             <option value="both">View: Both</option>
             <option value="icache">View: iCache</option>
@@ -4291,6 +4293,7 @@ if ($('profImportFile')) $('profImportFile').onchange = async ev => {
 
 if ($('profCpuEn')) $('profCpuEn').onchange = () => { cmd({ cmd: 'prof', sub: 'cpu', arg: $('profCpuEn').checked ? '1' : '0' }); renderProfUI(); };
 if ($('profIcEn')) $('profIcEn').onchange = () => { cmd({ cmd: 'prof', sub: 'icache', arg: $('profIcEn').checked ? '1' : '0' }); renderProfUI(); };
+if ($('profLineEn')) $('profLineEn').onchange = () => cmd({ cmd: 'prof', sub: 'lines', arg: $('profLineEn').checked ? '1' : '0' });
 if ($('profViewMode')) $('profViewMode').onchange = () => renderProfUI();
 if ($('profMetric')) $('profMetric').onchange = () => { profTreeAutoExpandedFor = ''; renderProfUI(); };
 if ($('profSearch')) $('profSearch').oninput = () => renderProfUI();
@@ -4382,7 +4385,7 @@ function renderDbgUI() {
     const list = $('dbgDisList');
     if (list && Array.isArray(e.dis)) {
       list.innerHTML = '';
-      for (const [addr, , text, isBp, cSym] of e.dis) {
+      for (const [addr, , text, isBp, cSym, nx, nr, nw] of e.dis) {
         const jsSym = symLookup(addr);
         const hdrSym = (jsSym && jsSym.off === 0) ? jsSym.name : (cSym || '');
         if (hdrSym) {
@@ -4395,7 +4398,7 @@ function renderDbgUI() {
         const isPc = (addr >>> 0) === (e.pc >>> 0);
         row.className = 'dbg-dis-row' + (isPc ? ' is-pc' : '') + (isBp ? ' is-bp' : '');
         const tgt = resolveInsTarget(text);
-        row.innerHTML = `<span class="bp-dot">${isBp ? '&#9679;' : '&middot;'}</span><span class="pc-arr">${isPc ? '&#9654;' : ' '}</span><span class="addr">${hex8(addr)}</span><span class="ins">${esc(text)}</span>${tgt ? `<span class="tgt">${esc(tgt)}</span>` : ''}`;
+        row.innerHTML = `<span class="bp-dot">${isBp ? '&#9679;' : '&middot;'}</span><span class="pc-arr">${isPc ? '&#9654;' : ' '}</span><span class="addr">${hex8(addr)}</span><span class="ins">${esc(text)}</span>${tgt ? `<span class="tgt">${esc(tgt)}</span>` : ''}${(nx || nr || nw) ? `<span class="lcnt" title="executed / read / written at this address">x${nx} r${nr} w${nw}</span>` : ''}`;
         row.title = `Click to ${isBp ? 'remove' : 'set'} breakpoint at 0x${hex8(addr)}`;
         row.onclick = () => cmd({ cmd: 'dbg', sub: 'bp', act: 'toggle', addr });
         list.appendChild(row);
