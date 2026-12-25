@@ -1112,7 +1112,7 @@ const WASM_EXAMPLES = {
     zipUrl: './examples/minespclone/minespclone_nonos.zip',
     filename: 'minespclone_nonos.bin',
     preset: {
-      st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc: 5, cs: 4 },
+      st: MINESPCLONE_ST7735(5, 4, true),
       ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: 2, scl: 12 },
       kb: 'minespclone'
     }
@@ -1123,7 +1123,7 @@ const WASM_EXAMPLES = {
     zipUrl: './examples/minespclone/minespclone_nosdk.zip',
     filename: 'minespclone_nosdk.bin',
     preset: {
-      st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc: 5, cs: 4 },
+      st: MINESPCLONE_ST7735(5, 4, true),
       ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: 2, scl: 12 },
       kb: 'minespclone'
     }
@@ -4592,6 +4592,12 @@ function applyDisplayPreset(preset) {
     if ($('stBus')) $('stBus').value = String(preset.st.bus);
     if ($('stRes')) $('stRes').value = preset.st.res;
     if ($('stRot')) $('stRot').value = String(preset.st.rot);
+    if (preset.st.xOff !== undefined) {
+      if ($('stVariant')) $('stVariant').value = 'custom';
+      if ($('stXOff')) $('stXOff').value = String(preset.st.xOff);
+      if ($('stYOff')) $('stYOff').value = String(preset.st.yOff || 0);
+      if ($('stWin')) $('stWin').value = String(preset.st.win || 0);
+    }
     if ($('stDc')) $('stDc').value = String(preset.st.dc);
     if ($('stCs')) $('stCs').value = String(preset.st.cs);
     syncSt7735();
@@ -4738,6 +4744,13 @@ function pickDefaultCloudFlash(entries, mhz, preferredFlash) {
   return opts.includes(40) ? 40 : opts[0];
 }
 
+// Minespclone's ST7735 module (firmware src/app/device_platform.h: 128x128, offset 2,31, setRotation(2)):
+// the glass sits at frame-memory column 2, row 31 and the module is mounted upside down relative to
+// memory row 0, so the firmware's MADCTL MY|MX picture is upright only with a fixed window and the viewer
+// turned 180 degrees. Owner's board, 2026-12-25: upright on Arduino, nosdk8266 and nonos8266.
+function MINESPCLONE_ST7735(dc, cs, en) {
+  return { en, controller: 'st7735', bus: 0, res: '128x128', rot: 2, dc, cs, xOff: 2, yOff: 31, win: 1 };
+}
 function buildMinespclonePreset(chip, mode) {
   if (!mode || mode === 'keep') return null;
   const isEsp32 = chip === 'esp32';
@@ -4749,20 +4762,20 @@ function buildMinespclonePreset(chip, mode) {
   const oledScl = isEsp32 ? 22 : 12;
   if (mode === 'tft') {
     return {
-      st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+      st: MINESPCLONE_ST7735(dc, cs, true),
       ssd: { en: false, bus: 0, res: '128x64', col: 0, sda: dualSda, scl: dualScl },
       kb: 'minespclone',
     };
   }
   if (mode === 'oled') {
     return {
-      st: { en: false, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+      st: MINESPCLONE_ST7735(dc, cs, false),
       ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: oledSda, scl: oledScl },
       kb: 'minespclone',
     };
   }
   return {
-    st: { en: true, controller: 'st7735', bus: 0, res: '128x128', rot: 0, dc, cs },
+    st: MINESPCLONE_ST7735(dc, cs, true),
     ssd: { en: true, bus: 0, res: '128x64', col: 0, sda: dualSda, scl: dualScl },
     kb: 'minespclone',
   };

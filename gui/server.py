@@ -563,6 +563,11 @@ class BodyError(ValueError):
 
 
 
+# Minespclone's ST7735 module: 128x128 glass at frame-memory column 2, row 31, mounted upside down
+# (firmware setRotation(2) sends MADCTL MY|MX), so use a fixed window and turn the view 180 degrees.
+MINESPCLONE_ST7735 = {'en': True, 'controller': 'st7735', 'bus': 0, 'res': '128x128', 'rot': 2, 'dc': 5, 'cs': 4,
+                      'xOff': 2, 'yOff': 31, 'win': 1}
+
 BUILTIN_EXAMPLES = [
     {
         'id': 'minespclone',
@@ -570,7 +575,7 @@ BUILTIN_EXAMPLES = [
         'file': os.path.join('examples', 'minespclone', 'minespclone_nonos.bin'),
         'description': 'Voxel engine demo with ST7735 128x128 TFT, SSD1306 128x64 OLED, and Serial KB/Mouse',
         'preset': {
-            'st': {'en': True, 'controller': 'st7735', 'bus': 0, 'res': '128x128', 'rot': 0, 'dc': 5, 'cs': 4},
+            'st': MINESPCLONE_ST7735,
             'ssd': {'en': True, 'bus': 0, 'res': '128x64', 'col': 0, 'sda': 2, 'scl': 12},
             'kb': 'minespclone',
         },
@@ -581,7 +586,7 @@ BUILTIN_EXAMPLES = [
         'file': os.path.join('examples', 'minespclone', 'minespclone_nosdk.bin'),
         'description': 'Bare-metal voxel engine demo (160 MHz, no Wi-Fi) with .elf/.map symbols',
         'preset': {
-            'st': {'en': True, 'controller': 'st7735', 'bus': 0, 'res': '128x128', 'rot': 0, 'dc': 5, 'cs': 4},
+            'st': MINESPCLONE_ST7735,
             'ssd': {'en': True, 'bus': 0, 'res': '128x64', 'col': 0, 'sda': 2, 'scl': 12},
             'kb': 'minespclone',
         },

@@ -11,7 +11,7 @@ Prebuilt [Minespclone](https://github.com/Kouzerumatsukite/Minespclone) V64ae fi
 - **Local Web UI**: Click **Load Example: Minespclone** in the header or Board drop area (`python3 gui/server.py`).
 - **Native SDL2 GUI**:
   ```bash
-  ./build/esp8266emu-gui --flash examples/minespclone/minespclone_nonos.bin --flash-size 4194304 --st7735-size 128x128 --st7735-dc 5 --st7735-cs 4 --ssd1306-sda 2 --ssd1306-scl 12 --gui --speed 1 --quiet
+  ./build/esp8266emu-gui --flash examples/minespclone/minespclone_nonos.bin --flash-size 4194304 --st7735-size 128x128 --st7735-dc 5 --st7735-cs 4 --tft-offset 2,31 --st7735-rot 2 --ssd1306-sda 2 --ssd1306-scl 12 --gui --speed 1 --quiet
   ```
 
 
