@@ -146,9 +146,9 @@ build/test-chip-profile: tests/chip_profile.c src/chip_profile.c src/chip_profil
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/chip_profile.c src/chip_profile.c
 
-build/test-icache-spi: tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c src/emu.h
+build/test-icache-spi: tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c src/emu.h
 	@mkdir -p build
-	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c
 
 build/test-vkz-csv: tests/test_vkz_csv.c src/components/vkz.c src/components/vkz_vcd.c src/components/vkz.h src/components/vkz_vcd.h
 	@mkdir -p build

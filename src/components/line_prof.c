@@ -35,9 +35,25 @@ static line_prof_row_t *slot(uint32_t addr)
     return NULL;
 }
 
-void line_prof_exec_slow(uint32_t pc)    { line_prof_row_t *r = slot(pc); if (r) r->exec++; }
-void line_prof_read_slow(uint32_t a)     { line_prof_row_t *r = slot(a);  if (r) r->read++; }
-void line_prof_write_slow(uint32_t a)    { line_prof_row_t *r = slot(a);  if (r) r->write++; }
+static uint32_t cur_pc;   // address of the instruction being executed
+
+void line_prof_exec_slow(uint32_t pc)    { cur_pc = pc; line_prof_row_t *r = slot(pc); if (r) r->exec++; }
+void line_prof_read_slow(uint32_t a)
+{
+    line_prof_row_t *r = slot(a);       if (r) r->read++;
+    r = slot(cur_pc);                   if (r) r->loads++;
+}
+void line_prof_icache_slow(uint32_t a, int data, int miss)
+{
+    line_prof_row_t *r = slot(a);
+    if (r) { if (!data) { if (miss) r->imiss++; } else if (miss) r->dmiss++; else r->dhit++; }
+    if (data && miss) { r = slot(cur_pc); if (r) r->ldmiss++; }
+}
+void line_prof_write_slow(uint32_t a)
+{
+    line_prof_row_t *r = slot(a);       if (r) r->write++;
+    r = slot(cur_pc);                   if (r) r->stores++;
+}
 
 void line_prof_get(uint32_t addr, uint64_t *exec, uint64_t *read, uint64_t *write)
 {
@@ -75,12 +91,15 @@ int line_prof_dump(const char *path)
     line_prof_row_t *rows = malloc(LINE_PROF_SLOTS * sizeof *rows);
     if (!rows) { fclose(f); return -1; }
     int n = line_prof_snapshot(rows, (int)LINE_PROF_SLOTS);
-    fputs("# addr exec read write symbol\n", f);
+    fputs("# addr exec read write loads stores dhit dmiss imiss ldmiss [symbol]\n# read/write/dhit/dmiss/imiss: accesses TO this address (dhit/dmiss: flash data reads that hit/missed the iCache; imiss: fetch misses)\n# loads/stores/ldmiss: accesses made BY the instruction at this address (ldmiss: its flash data reads that missed)\n", f);
     for (int i = 0; i < n; i++) {
         uint32_t sa = 0;
         const char *s = emu_sym_lookup(rows[i].addr, &sa);
-        fprintf(f, "%08x %llu %llu %llu", rows[i].addr, (unsigned long long)rows[i].exec,
-                (unsigned long long)rows[i].read, (unsigned long long)rows[i].write);
+        fprintf(f, "%08x %llu %llu %llu %llu %llu %llu %llu %llu %llu", rows[i].addr, (unsigned long long)rows[i].exec,
+                (unsigned long long)rows[i].read, (unsigned long long)rows[i].write,
+                (unsigned long long)rows[i].loads, (unsigned long long)rows[i].stores,
+                (unsigned long long)rows[i].dhit, (unsigned long long)rows[i].dmiss,
+                (unsigned long long)rows[i].imiss, (unsigned long long)rows[i].ldmiss);
         if (s && s[0]) {
             if (rows[i].addr > sa) fprintf(f, " %s+0x%x", s, rows[i].addr - sa);
             else fprintf(f, " %s", s);
@@ -93,7 +112,7 @@ int line_prof_dump(const char *path)
     return n;
 }
 
-typedef struct { uint32_t sym; char name[64]; uint64_t exec, read, write; uint32_t addrs; } sym_total_t;
+typedef struct { uint32_t sym; char name[64]; uint64_t exec, read, write, loads, stores, dhit, dmiss, imiss, ldmiss; uint32_t addrs; } sym_total_t;
 
 static int cmp_sym_total(const void *a, const void *b)
 {
@@ -138,17 +157,19 @@ int line_prof_dump_symbols(const char *path)
                 snprintf(e->name, sizeof e->name, "%s", s);
             }
         }
-        e->exec += rows[i].exec; e->read += rows[i].read; e->write += rows[i].write; e->addrs++;
+        e->exec += rows[i].exec; e->read += rows[i].read; e->write += rows[i].write; e->loads += rows[i].loads; e->stores += rows[i].stores; e->dhit += rows[i].dhit; e->dmiss += rows[i].dmiss; e->imiss += rows[i].imiss; e->ldmiss += rows[i].ldmiss; e->addrs++;
     }
     if (none.addrs) {
         if (cnt == cap) { cap++; t = realloc(t, (size_t)cap * sizeof *t); }
         t[cnt++] = none;
     }
     qsort(t, (size_t)cnt, sizeof *t, cmp_sym_total);
-    fputs("# exec read write addrs symbol\n", f);
+    fputs("# exec read write loads stores dhit dmiss imiss ldmiss addrs symbol\n", f);
     for (int i = 0; i < cnt; i++)
-        fprintf(f, "%llu %llu %llu %u %s\n", (unsigned long long)t[i].exec, (unsigned long long)t[i].read,
-                (unsigned long long)t[i].write, t[i].addrs, t[i].name);
+        fprintf(f, "%llu %llu %llu %llu %llu %llu %llu %llu %llu %u %s\n", (unsigned long long)t[i].exec, (unsigned long long)t[i].read,
+                (unsigned long long)t[i].write, (unsigned long long)t[i].loads, (unsigned long long)t[i].stores,
+                (unsigned long long)t[i].dhit, (unsigned long long)t[i].dmiss, (unsigned long long)t[i].imiss,
+                (unsigned long long)t[i].ldmiss, t[i].addrs, t[i].name);
     free(t);
     free(rows);
     fclose(f);

@@ -607,7 +607,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         <div class="mod-row" style="gap:8px;flex-wrap:wrap">
           <label><input type="checkbox" id="profCpuEn"> <b>CPU Hotspots</b></label>
           <label><input type="checkbox" id="profIcEn"> <b>iCache Call-Stack</b></label>
-          <label title="Count instruction executions, data reads and data writes for every address; shown beside each Disasm line as x / r / w"><input type="checkbox" id="profLineEn"> <b>Line counters</b></label>
+          <label title="Count executions (x), data reads (r) and data writes (w) for every address, shown beside each Disasm line. Load a .map/.elf for symbol names. Dump per-symbol totals with the server command: prof lines syms FILE. Slower while on. See the manual: Line counters."><input type="checkbox" id="profLineEn"> <b>Line counters</b></label>
           <select id="profViewMode" title="Choose which profiler view to show in Hotspots" style="font-size:11px">
             <option value="both">View: Both</option>
             <option value="icache">View: iCache</option>

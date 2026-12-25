@@ -1710,6 +1710,24 @@ int emu_sym_load_map(const char *path, char *err, size_t err_cap)
     FILE *f = fopen(path, "r");
     if (!f) { if (err) snprintf(err, err_cap, "cannot open: %s", strerror(errno)); return -1; }
 
+    // An ELF (magic 7f 'E' 'L' 'F') is read through its symbol table; anything else is parsed as a linker .map
+    unsigned char magic[4] = {0};
+    size_t mg = fread(magic, 1, 4, f);
+    if (mg == 4 && !memcmp(magic, "\x7f""ELF", 4)) {
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        uint8_t *buf = (sz > 0 && sz < (64l << 20)) ? malloc((size_t)sz) : NULL;
+        if (!buf) { fclose(f); if (err) snprintf(err, err_cap, "ELF too large or empty"); return -1; }
+        rewind(f);
+        size_t got = fread(buf, 1, (size_t)sz, f);
+        fclose(f);
+        if (got == (size_t)sz) load_elf_symbols(buf, got);
+        free(buf);
+        if (g_sym_cnt == 0 && err) snprintf(err, err_cap, "no symbols found in ELF");
+        return g_sym_cnt;
+    }
+    rewind(f);
+
     emu_sym_clear();
     char line[512];
     while (fgets(line, sizeof line, f)) {
@@ -2447,7 +2465,10 @@ static void usage_exit(int code)
         "  --gui-fps N            GUI refresh rate 5..120 Hz (default 30)\n"
         "  --profile FILE         write PC sampling profile to FILE\n"
         "  --symmap FILE          load symbols from a linker .map or .elf (names for --line-profile, GUI)\n"
-        "  --line-profile FILE    count exec/read/write per address, write \"addr exec read write symbol\" to FILE at exit\n"
+        "  --line-profile FILE    line counters: per address exec / data read / data write / flash (PROGMEM) iCache hit+miss,\n"
+        "                         written to FILE at exit, plus FILE.sym (totals per symbol) when --symmap is given.\n"
+        "                         Source lines: scripts/line_profile_src.py FILE fw.elf. Live: stdin `prof lines 1|0|reset|dump F|syms F`.\n"
+        "                         See docs/USER-MANUAL.md, \"Line counters\"\n"
         "  --script FILE          load scripted pin/input commands from FILE\n"
         "  --calltrace FROM:TO    log call targets between virtual cycle range FROM:TO\n"
         "  --mmiotrace LO:HI      log MMIO accesses in hex address range LO:HI\n"
