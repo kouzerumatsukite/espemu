@@ -1216,7 +1216,7 @@ def make_handler(hub, emu, port, workdir, allow_hosts=()):
             if sub == 'reset':
                 arg = str(c.get('arg', 'all')).strip() or 'all'
                 return emu.send(f'prof reset {arg}')
-            if sub in ('cpu', 'icache'):
+            if sub in ('cpu', 'icache', 'lines'):
                 arg = ('1' if c.get('on') else '0') if c.get('arg') is None else str(c.get('arg')).strip()
                 return emu.send(f'prof {sub} {arg}'.strip())
         elif cmd == 'dbg':

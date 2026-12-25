@@ -8,7 +8,7 @@ NET_SRC = src/net.c src/net_profile.c src/host_net.c src/host_dns.c
 COMPONENTS_SRC = src/components/tft_spi.c src/components/spi_flash_chip.c src/components/i2s_slc.c \
 	src/components/uart.c src/components/gpio.c src/components/rtc.c src/components/timers.c src/components/watchdog.c \
 	src/components/spi0_flash.c src/components/hspi.c src/components/ssd1306.c src/components/png_writer.c \
-	src/components/dport_mac.c src/components/icache.c src/components/icache_prof.c src/components/wasm_jit_bridge.c src/components/buzzer.c src/components/logic_analyzer.c src/components/gpio_export.c src/components/vkz.c src/components/vkz_vcd.c src/components/gpio_expander.c src/components/clock.c src/components/usb_ls.c
+	src/components/dport_mac.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/wasm_jit_bridge.c src/components/buzzer.c src/components/logic_analyzer.c src/components/gpio_export.c src/components/vkz.c src/components/vkz_vcd.c src/components/gpio_expander.c src/components/clock.c src/components/usb_ls.c
 SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC)
 HEADERS = $(wildcard src/*.h src/components/*.h)
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
@@ -146,9 +146,9 @@ build/test-chip-profile: tests/chip_profile.c src/chip_profile.c src/chip_profil
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/chip_profile.c src/chip_profile.c
 
-build/test-icache-spi: tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c src/emu.h
+build/test-icache-spi: tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c src/emu.h
 	@mkdir -p build
-	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_icache_spi.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/spi0_flash.c src/components/spi_flash_chip.c src/components/gpio_export.c src/components/vkz.c
 
 build/test-vkz-csv: tests/test_vkz_csv.c src/components/vkz.c src/components/vkz_vcd.c src/components/vkz.h src/components/vkz_vcd.h
 	@mkdir -p build
