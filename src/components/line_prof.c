@@ -4,14 +4,21 @@
 #include <string.h>
 
 line_prof_state_t g_line_prof;
-static line_prof_row_t tab[LINE_PROF_SLOTS];
+static line_prof_row_t *tab;   // allocated on first use: 8 MB, kept out of .bss (the WASM build has a fixed memory size)
 
-void line_prof_set_active(bool on) { g_line_prof.active = on; }
+void line_prof_set_active(bool on)
+{
+    if (on && !tab) {
+        tab = calloc(LINE_PROF_SLOTS, sizeof *tab);
+        if (!tab) return;
+    }
+    g_line_prof.active = on;
+}
 
 void line_prof_reset(void)
 {
     bool was = g_line_prof.active;
-    memset(tab, 0, sizeof tab);
+    if (tab) memset(tab, 0, LINE_PROF_SLOTS * sizeof *tab);
     memset(&g_line_prof, 0, sizeof g_line_prof);
     g_line_prof.active = was;
 }
@@ -36,7 +43,7 @@ void line_prof_get(uint32_t addr, uint64_t *exec, uint64_t *read, uint64_t *writ
 {
     uint64_t e = 0, rd = 0, w = 0;
     uint32_t h = (addr * 2654435761u) >> (32 - 18);
-    for (uint32_t k = 0; k < 16; k++) {
+    for (uint32_t k = 0; tab && k < 16; k++) {
         const line_prof_row_t *r = &tab[(h + k) & (LINE_PROF_SLOTS - 1u)];
         if (!r->used) break;
         if (r->addr == addr) { e = r->exec; rd = r->read; w = r->write; break; }
@@ -55,7 +62,7 @@ static int cmp_addr(const void *a, const void *b)
 int line_prof_snapshot(line_prof_row_t *out, int max_out)
 {
     int n = 0;
-    for (uint32_t i = 0; i < LINE_PROF_SLOTS && n < max_out; i++)
+    for (uint32_t i = 0; tab && i < LINE_PROF_SLOTS && n < max_out; i++)
         if (tab[i].used) out[n++] = tab[i];
     qsort(out, (size_t)n, sizeof *out, cmp_addr);
     return n;
@@ -65,7 +72,8 @@ int line_prof_dump(const char *path)
 {
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    static line_prof_row_t rows[LINE_PROF_SLOTS];
+    line_prof_row_t *rows = malloc(LINE_PROF_SLOTS * sizeof *rows);
+    if (!rows) { fclose(f); return -1; }
     int n = line_prof_snapshot(rows, (int)LINE_PROF_SLOTS);
     fputs("# addr exec read write symbol\n", f);
     for (int i = 0; i < n; i++) {
@@ -80,6 +88,7 @@ int line_prof_dump(const char *path)
         fputc('\n', f);
     }
     if (g_line_prof.dropped) fprintf(f, "# dropped %llu accesses (table full)\n", (unsigned long long)g_line_prof.dropped);
+    free(rows);
     fclose(f);
     return n;
 }
@@ -98,7 +107,8 @@ int line_prof_dump_symbols(const char *path)
 {
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    static line_prof_row_t rows[LINE_PROF_SLOTS];
+    line_prof_row_t *rows = malloc(LINE_PROF_SLOTS * sizeof *rows);
+    if (!rows) { fclose(f); return -1; }
     int n = line_prof_snapshot(rows, (int)LINE_PROF_SLOTS);
     // rows are sorted by address and symbols are monotonic in address, so equal symbols are adjacent per region;
     // use a growing array keyed by (sym addr) with a linear scan of the last entry first, then a full search.
@@ -106,7 +116,7 @@ int line_prof_dump_symbols(const char *path)
     sym_total_t *t = malloc((size_t)cap * sizeof *t);
     sym_total_t none; memset(&none, 0, sizeof none);
     snprintf(none.name, sizeof none.name, "(no symbol)");
-    if (!t) { fclose(f); return -1; }
+    if (!t) { free(rows); fclose(f); return -1; }
     for (int i = 0; i < n; i++) {
         uint32_t sa = 0;
         const char *s = emu_sym_lookup(rows[i].addr, &sa);
@@ -119,7 +129,7 @@ int line_prof_dump_symbols(const char *path)
                 if (cnt == cap) {
                     cap *= 2;
                     sym_total_t *nt = realloc(t, (size_t)cap * sizeof *t);
-                    if (!nt) { free(t); fclose(f); return -1; }
+                    if (!nt) { free(t); free(rows); fclose(f); return -1; }
                     t = nt;
                 }
                 e = &t[cnt++];
@@ -140,6 +150,7 @@ int line_prof_dump_symbols(const char *path)
         fprintf(f, "%llu %llu %llu %u %s\n", (unsigned long long)t[i].exec, (unsigned long long)t[i].read,
                 (unsigned long long)t[i].write, t[i].addrs, t[i].name);
     free(t);
+    free(rows);
     fclose(f);
     return cnt;
 }
