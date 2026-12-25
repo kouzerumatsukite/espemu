@@ -1044,6 +1044,11 @@ assert.deepStrictEqual(buildMinespclonePreset('esp8266', 'oled').ssd.sda, 13);
 assert.deepStrictEqual(buildMinespclonePreset('esp8266', 'dual').ssd.sda, 2);
 assert.deepStrictEqual(buildMinespclonePreset('esp32', 'dual').st.dc, 2);
 assert.deepStrictEqual(buildMinespclonePreset('esp32', 'oled').ssd.sda, 21);
+// Minespclone's ST7735 module: glass at frame memory 2,31, fixed window, mounted 180 degrees
+assert.deepStrictEqual(
+  (({ rot, xOff, yOff, win }) => ({ rot, xOff, yOff, win }))(buildMinespclonePreset('esp8266', 'tft').st),
+  { rot: 2, xOff: 2, yOff: 31, win: 1 }
+);
 console.log('cloud-picker-node-ok');
 '''
             r = subprocess.run([node, '-e', js], capture_output=True, text=True, timeout=15)
