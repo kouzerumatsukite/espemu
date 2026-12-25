@@ -7,6 +7,7 @@
 #include "components/logic_analyzer.h"
 #include "components/gpio_expander.h"
 #include "components/i2s_slc.h"
+#include "components/usb_ls.h"
 
 // ---------------------------------------------------------------- GPIO
 uint32_t gpio_out, gpio_en, gpio_status, gpio_pin[16];
@@ -132,6 +133,7 @@ void gpio_eval(void)
     soc_buzzer_step(level_now);
     soc_la_step(level_now, changed);
     soc_gpio_expander_step();
+    soc_usb_ls_pins(E.tick);
 }
 
 int soc_get_input(int pin)
