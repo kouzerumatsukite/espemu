@@ -1,6 +1,7 @@
 // Register-level scenarios; no firmware image or private peripheral state needed.
 #include "components/clock.h"
 #include "emu.h"
+#include "components/gpio.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -477,15 +478,81 @@ static void hspi_duplex_quad(void)
     mem_st32(H(0x40), 0xDEADBEEFu);
     t0 = E.tick;
     mem_st32(H(0x00), 1u << 18);
-    E.tick = t0 + 8 * 2 + 13 - 1; CHECK(mem_ld32(H(0x00)) & (1u << 18));
-    E.tick = t0 + 8 * 2 + 13;     CHECK(!(mem_ld32(H(0x00)) & (1u << 18)));
+    // 1.5 clocks and 24 APB clocks after a four-line write (NodeMCU v3, issue #89), not 6.5 clocks
+    E.tick = t0 + 8 * 2 + 3 + 48 - 1; CHECK(mem_ld32(H(0x00)) & (1u << 18));
+    E.tick = t0 + 8 * 2 + 3 + 48;     CHECK(!(mem_ld32(H(0x00)) & (1u << 18)));
     soc_hspi_set_slave(NULL, NULL);
+}
+
+// Four-line write on the pins, as captured on a NodeMCU v3 (issue #89).
+#define MUX(o) (0x60000800u + (o))
+#define GPIO_IN_REG 0x60000318u
+static int line_level(int line) { static const int pin[4] = {13, 12, 10, 9}; gpio_eval(); return (int)(level_now >> pin[line] & 1); }
+static int all_lines(void) { return line_level(0) | line_level(1) << 1 | line_level(2) << 2 | line_level(3) << 3; }
+static void hspi_quad_pins(void)
+{
+    static const uint32_t mux[4] = {0x08, 0x04, 0x2C, 0x28}, gpio_bit[4] = {1u << 13, 1u << 12, 1u << 10, 1u << 9};
+    for (int wp = 0; wp < 2; wp++) {
+        reset();
+        mem_st32(MUX(0x08), 2u << 4); mem_st32(MUX(0x04), 2u << 4);         // GPIO13, GPIO12: HSPID, HSPIQ
+        mem_st32(MUX(0x2C), 1u << 8); mem_st32(MUX(0x28), 1u << 8);         // GPIO10, GPIO9: HSPIWP, HSPIHD
+        mem_st32(MUX(0x0C), 2u << 4);                                       // GPIO14: HSPICLK
+        mem_st32(H(0x08), 0);
+        mem_st32(H(0x18), (63u << 12) | (31u << 6) | 63u);                  // 80 MHz / 64: 128 ticks per clock
+        mem_st32(H(0x08), (uint32_t)wp << 21);                              // SPI_WP_REG
+        mem_st32(H(0x1C), (1u << 27) | (1u << 13) | (1u << 11));            // MOSI, FWRITE_QUAD, top byte first
+        mem_st32(H(0x20), 63u << 17);
+        mem_st32(H(0x40), 0x84218421u); mem_st32(H(0x44), 0x95309530u);
+        uint64_t t0 = E.tick;
+        mem_st32(H(0x00), 1u << 18);
+        for (int k = 0; k < 16; k++) {
+            E.tick = t0 + (uint64_t)k * 128 + 32;
+            CHECK(all_lines() == (int)((k < 8 ? 0x84218421u : 0x95309530u) >> (28 - 4 * (k & 7)) & 15));
+            CHECK(!(level_now >> 14 & 1));                                  // clock low in the first half of a bit
+            E.tick += 64; gpio_eval();
+            CHECK(level_now >> 14 & 1);
+            CHECK(!(mem_ld32(GPIO_IN_REG) & 0x7600));                       // and the chip itself sees nothing of all this
+        }
+        E.tick = t0 + 16 * 128 + 16;                                        // rest: IO0 0, IO1 0, IO2 = WP, IO3 1
+        CHECK(all_lines() == (wp ? 12 : 8));
+        E.tick = t0 + 16 * 128 + 5 * 160;                                   // IO1 has been let go: up
+        CHECK(all_lines() == (wp ? 14 : 10));
+        // A pin that is taken away from HSPI keeps its level for a moment: that is how the board looked at IO2
+        for (int line = 0; line < 4; line++) {
+            soc_events();
+            mem_st32(H(0x00), 1u << 18);
+            t0 = E.tick; E.tick = t0 + 16 * 128 + 16;
+            uint32_t before = mem_ld32(MUX(mux[line]));
+            mem_st32(MUX(mux[line]), 3u << 4);                              // GPIO input, no pull-up
+            CHECK(!!(mem_ld32(GPIO_IN_REG) & gpio_bit[line]) == (line == 2 ? wp : line == 3));
+            mem_st32(MUX(mux[line]), before);
+            E.tick += 1000 * 160; soc_events();
+        }
+    }
+}
+
+// Pins that are not on their GPIO function read 0 in GPIO_IN; function 2 of GPIO4 and GPIO5 drives 0 (NodeMCU v3 pin scan, issue #89).
+static void gpio_in_other_functions(void)
+{
+    static const struct { int pin; uint32_t mux, gpio; } p[] = {{4, 0x3C, 0}, {5, 0x40, 0}, {0, 0x34, 0}, {2, 0x38, 0}, {3, 0x14, 3}};
+    for (int lax = 0; lax < 2; lax++) {
+        reset();
+        E.lax_gpio_in = lax;
+        for (unsigned i = 0; i < sizeof p / sizeof p[0]; i++)
+            for (uint32_t f = 0; f < 8; f++) {
+                mem_st32(MUX(p[i].mux), (f & 3) << 4 | (f & 4) << 6 | 0x80);
+                int in = (int)(mem_ld32(GPIO_IN_REG) >> p[i].pin & 1);
+                if (f == p[i].gpio) CHECK(in == 1);
+                else if (!lax) CHECK(in == 0);
+                if (p[i].pin >= 4 && f == 2) CHECK(!(level_now >> p[i].pin & 1));
+            }
+    }
 }
 
 int main(void)
 {
     uart_rx(); uart_rx_needs_u0rxd(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
-    hspi_read_and_timing(); hspi_duplex_quad();
+    hspi_read_and_timing(); hspi_duplex_quad(); hspi_quad_pins(); gpio_in_other_functions();
     printf("peripherals: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;
 }

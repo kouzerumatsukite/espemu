@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c00f7d`). Read this first, then open only the target file or line range.
+Generated 2026-12-25 13:00 UTC by `tools/gen_code_map.py` (fingerprint `11569d47e21b`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -34,17 +34,17 @@ Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c0
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 212 | 12.6 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 212 | 12.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
 | `gui/flasher.html` | 2190 | 102.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
-| `gui/index.html` | 6112 | 305.8 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
+| `gui/index.html` | 6128 | 307.1 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
 | `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
-| `gui/server.py` | 1502 | 68.4 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
+| `gui/server.py` | 1507 | 68.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/shift_trace.js` | 34 | 1.9 | Test / example / support file. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -54,6 +54,7 @@ Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c0
 | `scripts/elfsyms.py` | 36 | 1.5 | Test / example / support file. |
 | `scripts/evidence.py` | 140 | 6.2 | Test / example / support file. |
 | `scripts/fetch_esp_emu.sh` | 22 | 0.7 | Fetches esp-emu WASM runtime & virtual modules into build/site/esp32. |
+| `scripts/line_profile_src.py` | 105 | 4.4 | Test / example / support file. |
 | `scripts/mask.py` | 151 | 7.0 | Test / example / support file. |
 | `scripts/network_check.py` | 679 | 31.2 | Test / example / support file. |
 | `scripts/network_profile.py` | 259 | 12.2 | Test / example / support file. |
@@ -72,29 +73,31 @@ Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c0
 | `src/components/clock.h` | 10 | 0.8 | Test / example / support file. |
 | `src/components/dport_mac.c` | 143 | 5.5 | DPORT, eFuse, WDEV, MAC TX completion. |
 | `src/components/dport_mac.h` | 9 | 0.3 | DPORT/MAC hooks. |
-| `src/components/gpio.c` | 237 | 9.0 | GPIO, GPIO16, IO_MUX, sigma-delta, pin levels, soc_set_input. |
+| `src/components/gpio.c` | 255 | 10.1 | GPIO, GPIO16, IO_MUX, sigma-delta, pin levels, soc_set_input. |
 | `src/components/gpio.h` | 23 | 1.2 | GPIO component hooks. |
 | `src/components/gpio_expander.c` | 342 | 10.8 | Test / example / support file. |
 | `src/components/gpio_expander.h` | 49 | 1.9 | Test / example / support file. |
 | `src/components/gpio_export.c` | 595 | 21.9 | Test / example / support file. |
 | `src/components/gpio_export.h` | 53 | 2.8 | Test / example / support file. |
-| `src/components/hspi.c` | 245 | 12.0 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
-| `src/components/hspi.h` | 13 | 0.7 | HSPI component hooks. |
+| `src/components/hspi.c` | 328 | 16.0 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
+| `src/components/hspi.h` | 17 | 1.0 | HSPI component hooks. |
 | `src/components/i2s_slc.c` | 494 | 17.6 | I2S + SLC DMA (128-word FIFOs, descriptor chains, INUM_SLC). |
 | `src/components/i2s_slc.h` | 35 | 1.8 | I2S/SLC hooks. |
-| `src/components/icache.c` | 127 | 5.5 | Flash instruction cache (DPORT 0x0C/0x24, miss ticks). |
+| `src/components/icache.c` | 128 | 5.6 | Flash instruction cache (DPORT 0x0C/0x24, miss ticks). |
 | `src/components/icache.h` | 6 | 0.2 | icache hooks. |
 | `src/components/icache_prof.c` | 469 | 13.7 | Test / example / support file. |
 | `src/components/icache_prof.h` | 98 | 2.8 | Test / example / support file. |
+| `src/components/line_prof.c` | 177 | 7.2 | Test / example / support file. |
+| `src/components/line_prof.h` | 59 | 2.9 | Test / example / support file. |
 | `src/components/logic_analyzer.c` | 333 | 11.9 | Logic analyzer ring buffer, divider, trigger, duration cap. |
 | `src/components/logic_analyzer.h` | 5 | 0.2 | Logic analyzer hooks. |
 | `src/components/png_writer.c` | 108 | 3.5 | Zero-dep PNG writer for TFT/OLED snapshots. |
 | `src/components/rtc.c` | 88 | 3.9 | RTC timer (absolute E.tick), deep sleep (0x708/0x744), wake. |
 | `src/components/rtc.h` | 13 | 0.6 | RTC component hooks. |
-| `src/components/spi0_flash.c` | 379 | 17.9 | SPI0 flash controller & spi_flash_* helpers. |
+| `src/components/spi0_flash.c` | 380 | 18.0 | SPI0 flash controller & spi_flash_* helpers. |
 | `src/components/spi0_flash.h` | 19 | 1.2 | SPI0 flash controller API. |
-| `src/components/spi_flash_chip.c` | 242 | 10.1 | SPI flash chip model (commands, status/QE/WEL, USR path). |
-| `src/components/spi_flash_chip.h` | 31 | 1.7 | SPI flash chip API. |
+| `src/components/spi_flash_chip.c` | 251 | 10.6 | SPI flash chip model (commands, status/QE/WEL, USR path). |
+| `src/components/spi_flash_chip.h` | 33 | 1.8 | SPI flash chip API. |
 | `src/components/ssd1306.c` | 534 | 19.4 | I2C/SPI/bit-bang SSD1306 OLED with 1/2/3/4-bit mixing. |
 | `src/components/ssd1306.h` | 9 | 0.3 | SSD1306 component hooks. |
 | `src/components/tft_spi.c` | 591 | 22.2 | MIPI DBI SPI TFT (ST7735/ST7789/ILI9341/ILI9488/GC9A01/ST7796): full GRAM, MADCTL MV/MX/MY, glass window, scroll/partial/idle/sleep, 12/16/18-bit, flip, backlight. |
@@ -113,16 +116,16 @@ Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c0
 | `src/components/wasm_jit_bridge.h` | 53 | 1.6 | Test / example / support file. |
 | `src/components/watchdog.c` | 89 | 2.4 | Hardware WDT. |
 | `src/components/watchdog.h` | 13 | 0.4 | Watchdog hooks. |
-| `src/cpu.c` | 1008 | 42.9 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
+| `src/cpu.c` | 1015 | 43.1 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
 | `src/crypto.c` | 195 | 8.6 | Minimal crypto stubs for SDK Wi-Fi/TLS. |
 | `src/crypto.h` | 15 | 1.0 | Test / example / support file. |
-| `src/emu.h` | 506 | 25.6 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
+| `src/emu.h` | 509 | 25.9 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
 | `src/gui_sdl.c` | 4021 | 194.7 | Native SDL2 GUI, audio mixer, 9-tab debugger, serial KB/mouse capture. |
 | `src/host_dns.c` | 313 | 10.7 | Local DNS responder for virtual network. |
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3118 | 135.3 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3166 | 138.6 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
@@ -142,17 +145,17 @@ Generated 2026-12-25 02:19 UTC by `tools/gen_code_map.py` (fingerprint `f491a2c0
 | `tests/lzma_enc.mjs` | 23 | 1.8 | Checks stock xz decodes the JS LZMA encoder's output. |
 | `tests/mac.c` | 62 | 3.2 | Test / example / support file. |
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
-| `tests/peripherals.c` | 491 | 21.0 | Test / example / support file. |
+| `tests/peripherals.c` | 558 | 24.8 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.4 | Test / example / support file. |
 | `tests/relocate_boot.mjs` | 55 | 4.3 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
 | `tests/rtc.c` | 88 | 3.7 | Test / example / support file. |
 | `tests/scheduler.c` | 75 | 2.7 | Test / example / support file. |
 | `tests/shift_page.mjs` | 42 | 3.3 | Test / example / support file. |
-| `tests/spiflash.c` | 418 | 20.7 | Test / example / support file. |
+| `tests/spiflash.c` | 434 | 21.5 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
-| `tests/test_gui.py` | 1054 | 54.8 | Test / example / support file. |
+| `tests/test_gui.py` | 1059 | 55.1 | Test / example / support file. |
 | `tests/test_hwtest19.py` | 51 | 2.1 | Test / example / support file. |
 | `tests/test_hwtest20.py` | 47 | 1.8 | Test / example / support file. |
 | `tests/test_hwtest21.py` | 44 | 1.7 | Test / example / support file. |

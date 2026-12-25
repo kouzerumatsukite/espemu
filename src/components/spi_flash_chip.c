@@ -3,6 +3,8 @@
 #include <string.h>
 #include <stdbool.h>
 
+bool flash_hold_low;
+
 void flash_chip_reset(flash_chip_t *c, bool qe)
 {
     bool strict = c->strict_qe;
@@ -74,6 +76,13 @@ void flash_chip_xfer(flash_chip_t *c, uint8_t op, uint32_t addr, int addr_bits, 
                      int data_lanes, const uint8_t *mosi, uint32_t nmosi, uint8_t *miso, uint32_t nmiso)
 {
     memset(miso, 0xFF, nmiso);
+    // IO3 is the HOLD input while QE is clear. Measured on a NodeMCU v3 (flash ID 16405E, issue #89): with GPIO9 low RDID failed, and
+    // after 0x50 + 0x31 had set QE it worked. What a held chip puts on the bus was not captured; 0xFF stands for a floating bus.
+    if (flash_hold_low && !(c->sr2 & FLASH_SR2_QE) && !E.lax_flash_hold) {
+        static bool told;
+        if (!told) { told = true; ev_log("flash command %02x lost: GPIO9 is low and the flash's QE bit is clear, so the flash is on HOLD (--lax-flash-hold ignores it)", op); }
+        return;
+    }
     if (c->dpd) {
         if (op == 0xAB) { c->dpd = false; if (nmiso) miso[0] = 0x16; }
         return;
