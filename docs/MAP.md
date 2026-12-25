@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-25 13:35 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6c8b7`). Read this first, then open only the target file or line range.
+Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6c8b7`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
