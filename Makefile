@@ -201,6 +201,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	python3 -I tests/test_network_services.py
 	python3 -I tests/test_reference_build.py
 	python3 -I tests/test_runner.py
+	python3 -I tests/test_profile_esp32.py
 	python3 -I tests/test_hwtest19.py
 	python3 -I tests/test_hwtest20.py
 	python3 -I tests/test_hwtest21.py

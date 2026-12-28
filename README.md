@@ -193,6 +193,29 @@ Launch the native desktop window directly with **no arguments** (double-click `b
 - **Board & Serial (`Board` / `Ser` tabs)**: Toggle external GPIO0..16 input states directly on the ESP-12F pinout, monitor the 6-stage boot timeline and Wi-Fi status, or send UART0 RX lines from the `Ser` tab.
 - **KB & Mouse Capture**: Toggle Serial KB / Mouse capture to forward keystrokes and relative mouse motion directly to UART0 for interactive firmware such as Minespclone.
 
+#### Native ESP32 profiling (headless)
+
+The browser uses Espressif's `esp-emu` WASM backend for ESP32-family chips. On
+desktop, install the matching [esp-emu v1.6.0 native binary](https://github.com/espressif/esp-emulator/releases/tag/v1.6.0)
+and run the same firmware without QEMU:
+
+```bash
+python3 scripts/profile_esp32.py firmware.merged.bin --chip esp32 --seconds 15 --out build/profile32
+# With a matching app ELF, capture a task/PC trace for Perfetto:
+python3 scripts/profile_esp32.py firmware.merged.bin --elf app.elf --out build/profile32-trace
+# Independent firmware variants, tested in parallel:
+python3 scripts/profile_esp32.py a.bin b.bin --jobs 2 --out build/profile32-sweep
+```
+
+Pass `--emu /path/to/esp-emu` if it is not on PATH. Each run saves its
+UART log, optional I²S WAV (`--no-audio` disables it), report JSON, and
+`trace.json` when a matching ELF is supplied. A CSV summarizes all runs.
+The optional DSP percentages are firmware-reported ESP32Synth telemetry,
+not calibrated hardware utilization. The duration is host wall time; the
+captured audio duration can be shorter. This is an independent native
+backend, not a new LX6 interpreter or a change to the ESP8266 timing model.
+No firmware is flashed to a physical board.
+
 #### 2. Local Web UI
 
 Start the local web dashboard on Linux, macOS, or Windows (auto-detects `build/esp8266emu` or `build\esp8266emu.exe`, using Python 3 standard library):
