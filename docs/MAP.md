@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6c8b7`). Read this first, then open only the target file or line range.
+Generated 2026-12-28 04:03 UTC by `tools/gen_code_map.py` (fingerprint `6f0c422a26df`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -17,6 +17,7 @@ Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6
 | HSPI / SPI_FWRITE_DUAL / MISO slave | src/components/hspi.{h,c} |
 | Web UI TFT/OLED controls & dropdowns | gui/index.html (#dispcard, TFT_VARIANTS, TFT_CTRL_RES, filterTftDropdowns) |
 | ESP32 co-sim & virtual modules | gui/esp32_worker.js, scripts/fetch_esp_emu.sh |
+| Native ESP32 profiling & I2S captures | scripts/profile_esp32.py, tests/test_profile_esp32.py |
 | Web UI ↔ native CLI protocol | src/main.c (handle_command, emit_*) ↔ gui/server.py ↔ gui/index.html |
 | CLI flags (--tft-controller, --tft-offset/-gram/-flip/-bl, --st7735-*) | src/main.c |
 | SDL2 debugger / 9-tab panel | src/gui_sdl.c |
@@ -34,7 +35,7 @@ Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 212 | 12.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 213 | 12.7 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/tft_scroller/TFT_eSPI.h` | 69 | 3.0 | Test / example / support file. |
 | `examples/tft_scroller/build.sh` | 19 | 1.4 | Test / example / support file. |
 | `examples/tft_scroller/main_scroller.cpp` | 9 | 0.3 | Test / example / support file. |
@@ -60,6 +61,7 @@ Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6
 | `scripts/network_profile.py` | 259 | 12.2 | Test / example / support file. |
 | `scripts/ota_rehearsal.py` | 189 | 9.6 | Test / example / support file. |
 | `scripts/prof.py` | 18 | 0.7 | Test / example / support file. |
+| `scripts/profile_esp32.py` | 113 | 5.2 | Native Espressif ESP32 backend profiling, parallel image runs, I2S WAV and trace. |
 | `scripts/profiles.py` | 75 | 3.3 | Test / example / support file. |
 | `scripts/regression.py` | 216 | 9.8 | Test / example / support file. |
 | `scripts/romcalls.py` | 46 | 1.8 | Test / example / support file. |
@@ -163,6 +165,7 @@ Generated 2026-12-25 14:07 UTC by `tools/gen_code_map.py` (fingerprint `cba77cd6
 | `tests/test_icache_spi.c` | 234 | 9.4 | Test / example / support file. |
 | `tests/test_network_profile.py` | 189 | 8.6 | Test / example / support file. |
 | `tests/test_network_services.py` | 172 | 9.6 | Test / example / support file. |
+| `tests/test_profile_esp32.py` | 59 | 2.4 | Test / example / support file. |
 | `tests/test_profiler.c` | 289 | 9.5 | Test / example / support file. |
 | `tests/test_reference_build.py` | 40 | 1.8 | Test / example / support file. |
 | `tests/test_runner.py` | 218 | 9.7 | Test / example / support file. |
