@@ -1,0 +1,169 @@
+// esp32emu: classic ESP32 (PRO CPU) runner with a cycle cost model and profiler.
+#include "esp32.h"
+#include "x32_internal.h"
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+extern int x32_flash_mode_override;
+uint64_t x32_spi_bytes(int n);
+
+static void usage(int code)
+{
+    fprintf(code ? stderr : stdout,
+        "usage: esp32emu [options] IMAGE\n"
+        "  IMAGE                 flash image (bootloader at 0x1000 + partition table), app image (0xE9..., placed at 0x10000) or ELF\n"
+        "  --elf FILE            symbols for the profiler and messages (default: IMAGE when it is an ELF)\n"
+        "  --ms N                stop after N ms of emulated time (default 10000)\n"
+        "  --cycles N            stop after N CPU cycles\n"
+        "  --serial-in TEXT      bytes for UART0 RX (\\n, \\r and \\xHH escapes)\n"
+        "  --cpenable            start with CPENABLE = 1 (FPU on). Default 0: the bootloader is not known to enable it\n"
+        "  --flash-mode M        qio | qout | dio | dout: override the image header for cache refill timing\n"
+        "  --flash-mhz N         flash SPI clock for cache refills (default: from the image header)\n"
+        "  --xtal N              crystal MHz (default 40)\n"
+        "  --cycle-model FILE    load cost table overrides ('name value' lines); --print-cycle-model shows the table\n"
+        "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause)\n"
+        "  --prof-lines FILE     per-instruction-address cycles\n"
+        "  --prof-folded FILE    call stacks with cycles (flamegraph.pl / speedscope 'folded' format)\n"
+        "  --prof-from SYMBOL    start profiling when PC first reaches SYMBOL (e.g. loop); default: from the entry\n"
+        "  --trace N             print the first N instructions to stderr\n"
+        "  --stats-json FILE     write the run summary as JSON\n"
+        "  -q                    no emulator messages (UART output still goes to stdout)\n"
+        "  -h, --help            this text\n"
+        "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
+    exit(code);
+}
+
+static size_t unescape(const char *s, uint8_t *out, size_t cap)
+{
+    size_t n = 0;
+    for (; *s && n < cap; s++) {
+        if (*s != '\\') { out[n++] = (uint8_t)*s; continue; }
+        s++;
+        if (*s == 'n') out[n++] = '\n';
+        else if (*s == 'r') out[n++] = '\r';
+        else if (*s == 'x' && s[1] && s[2]) { char h[3] = { s[1], s[2], 0 }; out[n++] = (uint8_t)strtoul(h, NULL, 16); s += 2; }
+        else if (*s) out[n++] = (uint8_t)*s;
+        else break;
+    }
+    return n;
+}
+
+static const char *cat_name[X32_C_N] = { "issue", "interlock", "branch", "ifetch", "dfetch", "periph", "div", "exc", "rom" };
+
+int main(int argc, char **argv)
+{
+    const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
+    const char *cm = NULL, *serial = NULL, *stats_json = NULL;
+    double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
+    XE.xtal_mhz = 40;
+    x32_costs_default(&X32C);
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+#define NEXT() (i + 1 < argc ? argv[++i] : (usage(2), ""))
+        if (!strcmp(a, "-h") || !strcmp(a, "--help")) usage(0);
+        else if (!strcmp(a, "--elf")) elf = NEXT();
+        else if (!strcmp(a, "--ms")) ms = atof(NEXT());
+        else if (!strcmp(a, "--cycles")) max_cycles = strtoull(NEXT(), NULL, 0);
+        else if (!strcmp(a, "--serial-in")) serial = NEXT();
+        else if (!strcmp(a, "--cpenable")) cpen = 1;
+        else if (!strcmp(a, "--flash-mode")) {
+            const char *m = NEXT();
+            x32_flash_mode_override = !strcmp(m, "qio") ? 0 : !strcmp(m, "qout") ? 1 : !strcmp(m, "dio") ? 2 : !strcmp(m, "dout") ? 3 : (usage(2), 0);
+        }
+        else if (!strcmp(a, "--flash-mhz")) XE.flash_mhz = atoi(NEXT());
+        else if (!strcmp(a, "--xtal")) XE.xtal_mhz = (uint32_t)atoi(NEXT());
+        else if (!strcmp(a, "--cycle-model")) cm = NEXT();
+        else if (!strcmp(a, "--print-cycle-model")) print_cm = 1;
+        else if (!strcmp(a, "--prof")) prof = NEXT();
+        else if (!strcmp(a, "--prof-lines")) prof_lines = NEXT();
+        else if (!strcmp(a, "--prof-folded")) prof_folded = NEXT();
+        else if (!strcmp(a, "--prof-from")) prof_from = NEXT();
+        else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
+        else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
+        else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
+        else image = a;
+    }
+    if (cm && x32_costs_load(&X32C, cm)) { fprintf(stderr, "cannot load cycle model %s\n", cm); return 2; }
+    if (print_cm) { x32_costs_print(stdout, &X32C); if (!image) return 0; }
+    if (!image) usage(2);
+    x32_uart_out = stdout;
+    XE.trace_left = trace;
+
+    x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
+    x32_mem_reset();
+    x32_peri_reset();
+    x32_cpu_reset();
+    char err[256];
+    if (x32_load_image(image, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return 1; }
+    if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
+    x32_rom_install();
+
+    // Enter the app as the bootloader does: CALLX8 entry with interrupts off, windowed code, a ROM stack.
+    X.pc = XE.entry;
+    X.ps = X32_PS_WOE | X32_PS_UM | (2u << X32_PS_CALLINC_SH);
+    X.wb = 0; X.ws = 1;
+    X.ar[1] = 0x3FFE3F20u;                   // bootloader stack (inferred: ROM/bootloader stack top region)
+    // The bootloader's own frame may be spilled by a window overflow: its base save area (a1 - 12)
+    // has to point at a stack frame of its caller, as on the chip. Give it one just above.
+    { uint32_t up = X.ar[1] + 0x40; uint8_t *sp = x32_ram_ptr(X.ar[1] - 12, 4); if (sp) memcpy(sp, &up, 4); }
+    X.ar[8] = (2u << 30) | 0x00000000u;      // return address of the bootloader frame: returning there halts
+    X.cpenable = cpen ? 1 : 0;
+    if (serial) { uint8_t buf[4096]; size_t n = unescape(serial, buf, sizeof buf); x32_uart_rx_push(buf, n); }
+
+    uint32_t prof_pc = 0;
+    if (prof || prof_lines || prof_folded) {
+        if (prof_from) {
+            prof_pc = x32_sym_addr(prof_from);
+            if (!prof_pc) { fprintf(stderr, "esp32emu: symbol %s not found\n", prof_from); return 2; }
+        } else { x32_prof_enable(true); x32_prof_call(XE.entry, 0); }
+    }
+    if (!x32_quiet) x32_log("entry %08x, flash %u KiB, %s %d MHz", XE.entry, XE.flash_size >> 10,
+                            XE.flash_lines == 4 ? (XE.flash_addr_lines == 4 ? "QIO" : "QOUT") : (XE.flash_addr_lines == 2 ? "DIO" : "DOUT"), XE.flash_mhz);
+
+    clock_t t0 = clock();
+    uint64_t lim_tick = (uint64_t)(ms * 480000.0);
+    while (!XE.stop) {
+        uint64_t chunk = XE.cycles + 100000;
+        if (max_cycles && chunk > max_cycles) chunk = max_cycles;
+        if (prof_pc && !x32_prof_on) {
+            uint64_t end = chunk;
+            while (!XE.stop && XE.cycles < end && X.pc != prof_pc) x32_step();
+            if (X.pc == prof_pc) { x32_prof_enable(true); x32_prof_call(prof_pc, 0); if (!x32_quiet) x32_log("profiling from %s at cycle %llu", prof_from, (unsigned long long)XE.cycles); }
+        } else x32_run(chunk);
+        if (max_cycles && XE.cycles >= max_cycles) { XE.stop = 2; XE.stop_why = "cycle limit"; }
+        if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
+        if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
+    }
+    double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
+    fflush(stdout);
+
+    uint64_t tot = XE.cycles;
+    if (!x32_quiet) {
+        fprintf(stderr, "[esp32] stopped: %s at pc %08x\n", XE.stop_why ? XE.stop_why : "?", X.pc);
+        fprintf(stderr, "[esp32] %llu cycles, %llu instructions, CPI %.3f, %.3f ms emulated at %u MHz, host %.2f s (%.1f MIPS)\n",
+                (unsigned long long)tot, (unsigned long long)XE.insns, XE.insns ? (double)tot / (double)XE.insns : 0.0,
+                (double)XE.tick / 480000.0, XE.cpu_mhz, host, host > 0 ? (double)XE.insns / host / 1e6 : 0.0);
+        fprintf(stderr, "[esp32] cycles by cause:");
+        for (int i = 0; i < X32_C_N; i++) fprintf(stderr, " %s %.1f%%", cat_name[i], tot ? 100.0 * (double)XE.cat[i] / (double)tot : 0.0);
+        fprintf(stderr, "\n[esp32] flash cache: %llu hits, %llu misses (refill %u cycles); VSPI %llu bytes\n",
+                (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses(), x32_flash_line_cycles(),
+                (unsigned long long)x32_spi_bytes(1));
+    }
+    if (stats_json) {
+        FILE *f = fopen(stats_json, "w");
+        if (f) {
+            fprintf(f, "{\"stop\":\"%s\",\"pc\":%u,\"cycles\":%llu,\"insns\":%llu,\"ms\":%.6f,\"cpu_mhz\":%u,\"cache_hits\":%llu,\"cache_misses\":%llu,\"cat\":{",
+                    XE.stop_why ? XE.stop_why : "", X.pc, (unsigned long long)tot, (unsigned long long)XE.insns, (double)XE.tick / 480000.0, XE.cpu_mhz,
+                    (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses());
+            for (int i = 0; i < X32_C_N; i++) fprintf(f, "%s\"%s\":%llu", i ? "," : "", cat_name[i], (unsigned long long)XE.cat[i]);
+            fprintf(f, "}}\n");
+            fclose(f);
+        }
+    }
+    if (prof && x32_prof_dump_functions(prof)) fprintf(stderr, "esp32emu: cannot write %s\n", prof);
+    if (prof_lines && x32_prof_dump_lines(prof_lines)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_lines);
+    if (prof_folded && x32_prof_dump_folded(prof_folded)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_folded);
+    return XE.stop == 1 && XE.stop_why && strstr(XE.stop_why, "exception") ? 3 : 0;
+}

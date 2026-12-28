@@ -216,6 +216,20 @@ captured audio duration can be shorter. This is an independent native
 backend, not a new LX6 interpreter or a change to the ESP8266 timing model.
 No firmware is flashed to a physical board.
 
+#### Classic ESP32 cycle profiling (`build/esp32emu`)
+
+For cycle counts, `make esp32` builds this repository's own classic ESP32
+(LX6) interpreter with a cycle cost model and a cycle profiler. It runs
+bare-metal firmware such as Minespclone `nosdk32` (not ESP-IDF/FreeRTOS apps
+yet) and reports cycles per function, per address and per call stack:
+
+```bash
+build/esp32emu --ms 3000 --cpenable --prof prof.txt --prof-folded stacks.txt firmware.elf
+```
+
+The cost table is inferred until the HWTEST23 timing image
+(`examples/esp32/hwtest_cycles`) has run on a board. See `docs/ESP32.md`.
+
 #### 2. Local Web UI
 
 Start the local web dashboard on Linux, macOS, or Windows (auto-detects `build/esp8266emu` or `build\esp8266emu.exe`, using Python 3 standard library):

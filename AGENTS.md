@@ -19,10 +19,12 @@ Read **`docs/MAP.md` first** to locate the exact file/symbol, then open only the
 
 10. **Clock tree (`src/components/clock.c`)**: CPU and APB are separate (`E.cpu_khz`, `E.apb_khz`; ticks are 160 MHz, fractional via `E.tpc_fp`). PLL I2C writes (block 0x67 regs 1/2, via ROM i2c entries) and DPORT 0x14 bit 0 (CPU x2) change them. Table verified on hardware for 52/80/115/160/173/231/320 (hwtest14); 0xC8/0x11 and 0xC8/0xA1 pairs are inferred. Reset clock is 52 MHz (hardware); `--reset-clock 80` is only for images that expect the clock already set. SDK images program the PLL themselves. Peripherals must use `apb_to_ticks`/`cyc_to_ticks`, not `E.tpc`. FRC1/FRC2 interrupts are gated by DPORT `0x3FF00004` bits 1/2 (measured). Hardware-validation history, findings and open items: `docs/HARDWARE-VALIDATION.md`.
 
+11. **Classic ESP32 runner (`src/esp32/`, `build/esp32emu`, docs `docs/ESP32.md`)**: separate from the ESP8266 code (own state `X`/`XE`, no shared globals). Every timing number lives in `struct x32_costs` (`src/esp32/esp32.h`) and is inferred until HWTEST23 (`examples/esp32/hwtest_cycles`) runs on a board; keep `tools/esp32_cycle_compare.py derive()` in step when a cost or a bench changes (`tests/test_esp32.py` checks the round trip). ROM functions are C at their ROM addresses in `src/esp32/rom32.c` (addresses from ESP-IDF `esp32.rom.ld`); window vectors are real code from `src/esp32/rom/vectors.S`, regenerated with `tools/esp32_rom_vectors.sh`. Prebuilt `examples/esp32/*/*.elf|.bin` are committed (CI has no Xtensa toolchain); rebuild them with their `build.sh` when the sources change.
+
 ## Verify Before Finishing
 
 ```bash
-make -j4 && make check                    # native CLI + C/Python tests (0 warnings)
+make -j4 && make check                    # native CLI + C/Python tests (0 warnings), includes build/esp32emu
 make gui -j4                              # requires libsdl2-dev
 make wasm                                 # requires emsdk (CI runs this on push)
 python3 -m py_compile gui/server.py       # web server syntax
