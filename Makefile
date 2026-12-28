@@ -11,6 +11,9 @@ COMPONENTS_SRC = src/components/tft_spi.c src/components/spi_flash_chip.c src/co
 	src/components/dport_mac.c src/components/icache.c src/components/icache_prof.c src/components/line_prof.c src/components/wasm_jit_bridge.c src/components/buzzer.c src/components/logic_analyzer.c src/components/gpio_export.c src/components/vkz.c src/components/vkz_vcd.c src/components/gpio_expander.c src/components/clock.c src/components/usb_ls.c
 SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC)
 HEADERS = $(wildcard src/*.h src/components/*.h)
+# Classic ESP32 (LX6) runner with the cycle model: separate binary, shares no code with the ESP8266 emulator.
+ESP32_SRC = src/esp32/cpu32.c src/esp32/mem32.c src/esp32/periph32.c src/esp32/rom32.c src/esp32/boot32.c src/esp32/prof32.c src/esp32/main32.c
+ESP32_HEADERS = src/esp32/esp32.h src/esp32/x32_internal.h src/esp32/rom/vectors.inc
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 WIN_GUI_LDFLAGS := $(if $(filter Windows_NT,$(OS)),-mconsole -lcomdlg32,)
 OUT = build/esp8266emu$(EXE)
@@ -47,6 +50,17 @@ build/esp8266emu-net: $(SRC) $(HEADERS)
 	$(CC) $(CFLAGS) -DHAVE_SLIRP $(SLIRP_CFLAGS) -o $@ $(SRC) -lm $(SLIRP_LIBS)
 
 network: build/esp8266emu-net
+
+ESP32_OUT = build/esp32emu$(EXE)
+$(ESP32_OUT): $(ESP32_SRC) $(ESP32_HEADERS)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Isrc/esp32 -o $@ $(ESP32_SRC) -lm
+
+build/esp32emu-asan: $(ESP32_SRC) $(ESP32_HEADERS)
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc/esp32 -o $@ $(ESP32_SRC) -lm
+
+esp32: $(ESP32_OUT)
 
 $(GUI_OUT): $(SRC) src/gui_sdl.c $(HEADERS)
 	@mkdir -p build
@@ -170,7 +184,7 @@ build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/host_dns.c src/host_dns.c
 
-test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns
+test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan
 	ASAN_OPTIONS=detect_leaks=0 build/test-peripherals
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi
@@ -206,8 +220,9 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	python3 -I tests/test_hwtest20.py
 	python3 -I tests/test_hwtest21.py
 	python3 -I tests/test_hwtest22.py
+	ASAN_OPTIONS=detect_leaks=0 python3 -I tests/test_esp32.py
 
 check: $(OUT) test
 	python3 -I scripts/watchdog_check.py --out build/watchdog-check.json
 
-.PHONY: clean test check network gui wasm wasm-vkz check-network-backend
+.PHONY: clean test check network gui wasm wasm-vkz check-network-backend esp32

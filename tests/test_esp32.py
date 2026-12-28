@@ -1,0 +1,123 @@
+"""ESP32 (LX6) runner: instruction results, image formats, the cycle model round trip and the profiler.
+
+Runs build/esp32emu-asan (built with sanitizers by `make test`) on the prebuilt images in examples/esp32.
+"""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import esp32_cycle_compare  # noqa: E402
+
+EMU = ROOT / 'build' / ('esp32emu-asan' if (ROOT / 'build' / 'esp32emu-asan').exists() else 'esp32emu')
+SELFTEST = ROOT / 'examples' / 'esp32' / 'selftest'
+HWTEST = ROOT / 'examples' / 'esp32' / 'hwtest_cycles'
+
+
+def run(*args, timeout=300):
+    env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0')
+    p = subprocess.run([str(EMU), *map(str, args)], capture_output=True, text=True, timeout=timeout, env=env)
+    return p.returncode, p.stdout, p.stderr
+
+
+class Esp32Tests(unittest.TestCase):
+    def test_selftest_passes(self):
+        rc, out, err = run('-q', '--ms', '300', SELFTEST / 'selftest.elf')
+        self.assertEqual(rc, 0, err)
+        self.assertIn('ST DONE 0', out, out)
+        self.assertNotIn('ST FAIL', out)
+        self.assertGreaterEqual(out.count('ST PASS'), 33)
+        self.assertIn('ST fmt [0000beef] [-42  ] [    7] [ok] [Z]', out)
+
+    def test_app_image_matches_elf(self):
+        a = run('-q', '--ms', '300', SELFTEST / 'selftest.elf')[1]
+        b = run('-q', '--ms', '300', SELFTEST / 'selftest.bin')[1]
+        self.assertEqual(a, b)
+
+    def test_flash_image_with_partition_table(self):
+        # 4 MiB flash: no bootloader needed, a partition table at 0x8000 pointing at the app at 0x20000.
+        app = (SELFTEST / 'selftest.bin').read_bytes()
+        img = bytearray(b'\xff' * 0x20000)
+        entry = bytes([0xAA, 0x50, 0x00, 0x00]) + (0x20000).to_bytes(4, 'little') + (0x100000).to_bytes(4, 'little') + b'factory'.ljust(16, b'\0') + b'\0' * 4
+        img[0x8000:0x8000 + 32] = entry
+        img += app
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'flash.bin'
+            path.write_bytes(bytes(img))
+            rc, out, err = run('--ms', '300', path)
+        self.assertIn('ST DONE 0', out, err)
+        self.assertIn('<- flash 0x03', err)   # DROM mapped from the 0x20000 app
+
+    def test_cycle_model_round_trip(self):
+        # The hwtest image measures the model's own costs: deriving a model from the emulator's
+        # output must give back the defaults it ran with.
+        rc, out, err = run('-q', '--ms', '1500', HWTEST / 'hwtest_cycles.elf')
+        self.assertIn('HWT end', out, err)
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / 'emu.log'
+            log.write_text(out)
+            parsed = esp32_cycle_compare.parse(str(log))
+        derived = esp32_cycle_compare.derive(parsed, 240)
+        rc, model, _ = run('--print-cycle-model')
+        defaults = {ln.split()[0]: int(ln.split()[1]) for ln in model.splitlines() if ln and not ln.startswith('#')}
+        self.assertGreater(len(derived), 12)
+        for k, v in derived.items():
+            self.assertEqual(v, defaults[k], k)
+        self.assertEqual(parsed[(240, 'load_use')], 3.0)
+        self.assertEqual(parsed[(240, 'br_taken')], 3.0)
+        self.assertEqual(parsed[(80, 'add_dep')], 1.0)
+
+    def test_cycle_model_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            good = Path(d) / 'm.txt'
+            good.write_text('# slower divide\ndiv_cycles 33\n')
+            rc, out, _ = run('-q', '--ms', '1500', '--cycle-model', good, HWTEST / 'hwtest_cycles.elf')
+            self.assertIn('HWT 240 quou_small 3300', out)
+            bad = Path(d) / 'bad.txt'
+            bad.write_text('no_such_field 1\n')
+            rc, _, err = run('--cycle-model', bad, '--print-cycle-model')
+            self.assertEqual(rc, 2)
+            self.assertIn('unknown cycle-model field', err)
+
+    def test_profiler(self):
+        with tempfile.TemporaryDirectory() as d:
+            prof, folded, lines = Path(d) / 'p.txt', Path(d) / 'f.txt', Path(d) / 'l.txt'
+            rc, out, err = run('-q', '--ms', '300', '--prof', prof, '--prof-folded', folded, '--prof-lines', lines,
+                               SELFTEST / 'selftest.elf')
+            self.assertIn('ST DONE 0', out)
+            rows = {ln.split('| ')[-1]: ln.split() for ln in prof.read_text().splitlines() if not ln.startswith('#')}
+            fib = rows['fib']
+            # Calls from CALL8 / RETW tracking: every CALL8 inside fib, plus the one from call_start_cpu0.
+            # (GCC turns fib's second recursion into a loop, so this is not 2 * fib(26) - 1.)
+            inner = [ln.split() for ln in lines.read_text().splitlines() if ln.endswith(' fib+0xe')]
+            self.assertEqual(len(inner), 1, 'expected the CALL8 at fib+0xe')
+            self.assertEqual(int(fib[3]), int(inner[0][1]) + 1)
+            self.assertGreater(int(fib[3]), 100000)
+            self.assertGreaterEqual(int(fib[2]), int(fib[1]))   # inclusive >= self
+            self.assertIn('call_start_cpu0;fib;fib;fib', folded.read_text())
+            self.assertIn('_WindowOverflow8', prof.read_text())
+            self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
+
+    def test_fpu_needs_cpenable(self):
+        # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction
+        # raises Coprocessor0Disabled (cause 32), which the ROM vector cannot handle: the run stops.
+        code = bytes([0x50, 0x12, 0xFA, 0x06, 0xFF, 0xFF])
+        seg = code + b'\0' * (-len(code) % 4)
+        hdr = bytes([0xE9, 1, 2, 0x20]) + (0x40080000).to_bytes(4, 'little') + bytes([0xEE, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0])
+        img = hdr + (0x40080000).to_bytes(4, 'little') + len(seg).to_bytes(4, 'little') + seg
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'fp.bin'
+            path.write_bytes(img)
+            rc, out, err = run('--ms', '1', path)
+            self.assertEqual(rc, 3, err)
+            self.assertIn('Coprocessor0Disabled', err)
+            rc, out, err = run('--ms', '1', '--cpenable', path)
+            self.assertEqual(rc, 0, err)
+            self.assertIn('time limit', err)
+
+if __name__ == '__main__':
+    unittest.main()

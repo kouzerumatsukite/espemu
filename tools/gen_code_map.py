@@ -9,11 +9,27 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "MAP.md")
 
-INDEX_DIRS = ["src", "src/components", "gui", "scripts", "tests", "examples/tft_scroller", "tools/xzstub"]
-INDEX_EXTS = {".c", ".h", ".js", ".mjs", ".py", ".sh", ".html", ".cpp"}
+INDEX_DIRS = ["src", "src/components", "src/esp32", "gui", "scripts", "tests", "examples/tft_scroller", "examples/esp32/selftest", "examples/esp32/hwtest_cycles", "tools", "tools/xzstub"]
+INDEX_EXTS = {".c", ".h", ".js", ".mjs", ".py", ".sh", ".html", ".cpp", ".S"}
 EXTRA_FILES = ["Makefile", ".github/workflows/wasm-pages.yml"]
 
 PURPOSES = {
+    "src/esp32/esp32.h": "Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files.",
+    "src/esp32/x32_internal.h": "Glue between the ESP32 runner files (issue cycle, fault longjmp, log).",
+    "src/esp32/cpu32.c": "Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE.",
+    "src/esp32/mem32.c": "ESP32 memory map, flash MMU, PRO CPU flash cache model and refill timing, peripheral bus waits.",
+    "src/esp32/periph32.c": "ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time.",
+    "src/esp32/rom32.c": "ESP32 mask ROM: window vectors (rom/vectors.S) and C versions of ets_printf, SPIRead, ets_delay_us, ...",
+    "src/esp32/boot32.c": "ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols.",
+    "src/esp32/prof32.c": "ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks.",
+    "src/esp32/main32.c": "esp32emu CLI: run limits, --cycle-model, --prof*, run summary.",
+    "src/esp32/rom/vectors.S": "Window overflow/underflow handlers assembled into the emulated ESP32 ROM.",
+    "examples/esp32/selftest/selftest.c": "ESP32 instruction-result checks (windows, loops, div, FPU div/sqrt, S32C1I, ROM helpers).",
+    "examples/esp32/hwtest_cycles/hwtest_cycles.c": "HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu.",
+    "examples/esp32/hwtest_cycles/bench.S": "HWTEST23 benchmark loops (one instruction class per function).",
+    "tools/esp32_cycle_compare.py": "Compare HWTEST23 board/emulator logs; derive an esp32emu --cycle-model file.",
+    "tools/esp32_elf2image.py": "Minimal ESP32 ELF -> app image (.bin for 0x10000), stdlib only.",
+    "tests/test_esp32.py": "esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE.",
     "src/emu.h": "Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger).",
     "src/soc_internal.h": "Internal SoC backing arrays/helpers shared with components.",
     "src/cpu.c": "Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler.",
@@ -88,6 +104,7 @@ PURPOSES = {
 }
 
 WHERE_TO_LOOK = [
+    ("Classic ESP32 runner (LX6, cycle model, profiler)", "src/esp32/*.c, docs/ESP32.md, examples/esp32/, tests/test_esp32.py"),
     ("Memory map, MMIO dispatch, event order", "src/soc.c (peri_read/peri_write/soc_events), src/soc_internal.h"),
     ("Add a new peripheral", "src/components/<name>.{h,c} → add to COMPONENTS_SRC in Makefile → hook in src/soc.c → test in tests/"),
     ("SPI TFT (ST7735/ST7789/ILI9341/ILI9488/GC9A01/ST7796)", "src/components/tft_spi.{h,c}, gui/esp32_worker.js (st), gui/wasm_worker.js (case 'st7735'), tests/tft_spi.c, tests/tft_web.mjs"),
