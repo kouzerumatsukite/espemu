@@ -21,6 +21,8 @@ extern void hwt_putu(uint32_t v);
 extern void hwt_sp(void);
 extern uint32_t hwt_mhz(void);
 extern void hwt_int_set(uint32_t mask);
+extern void hwt_vec_begin(void);
+extern void hwt_vec_end(void);
 
 static inline uint32_t ccount(void) { uint32_t c; __asm__ volatile("rsr.ccount %0" : "=a"(c)); return c; }
 static void line(const char *tag, const char *name, uint32_t a, uint32_t b, int two)
@@ -269,11 +271,13 @@ static void run_timg(void)
     REG32(0x3FF0013Cu) = 27;
     REG32(TG0 + 0x98) = 1;                                            // INT_ENA: T0
     uint32_t d1 = 0xFFFFFFFFu, d2 = 0xFFFFFFFFu;
+    hwt_vec_begin();
     for (int r = 0; r < 5; r++) {
         uint32_t x = tg_irq_once(2000); if (x && x < d1) d1 = x;
         if (!x) break;                                               // no interrupt: do not wait out every repeat
         x = tg_irq_once(20000); if (x && x < d2) d2 = x;
     }
+    hwt_vec_end();
     REG32(TG0 + 0x98) = 0;
     if (d1 == 0xFFFFFFFFu || d2 == 0xFFFFFFFFu) { line("HWG", "tg0_alarm_irq_timeout", 0, 0, 0); return; }
     hwt_puts("HWG "); hwt_putu(hwt_mhz()); hwt_puts(" tg0_alarm_irq_ticks2000_20000_cycles "); hwt_putu(d1); hwt_sp(); hwt_putu(d2);

@@ -207,7 +207,7 @@ flash and one log (rows both would measure appear once). At each clock it runs H
 ```sh
 esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_all/hwtest_all.bin
 # capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 15 s)
-build/esp32emu -q --ms 8000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
+build/esp32emu -q --ms 12000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
 python3 tools/esp32_cycle_compare.py board.log emu.log --model board-model.txt       # HWTEST23 rows
 python3 tools/esp32_hwtest24_report.py board.log emu.log --model board-cache.txt     # HWTEST24/25 rows
 build/esp32emu --cycle-model board-model.txt ...        # costs from the board

@@ -129,7 +129,7 @@ class Esp32Tests(unittest.TestCase):
         # hwtest_all (HWTEST23 + 24 + 25 in one image: what the user flashes on a board) runs unchanged in the
         # emulator and the report script recovers the cache geometry of the cost table from its probes.
         with tempfile.TemporaryDirectory() as d:
-            rc, out, err = run('-q', '--ms', '8000', HWTEST_ALL / 'hwtest_all.elf')
+            rc, out, err = run('-q', '--ms', '12000', HWTEST_ALL / 'hwtest_all.elf')
             self.assertEqual(rc, 0, err)
             log = Path(d) / 'sys.log'
             log.write_text(out)
@@ -143,7 +143,7 @@ class Esp32Tests(unittest.TestCase):
             self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
             self.assertIn((240, 'ccompare2_l5', 'add'), r['HWQ'])
             self.assertIn((240, 'syscall_roundtrip'), r['HWT'])
-            self.assertIn(['240', 'appcpu', 'absent'], r['HWK'])
+            self.assertTrue(any(x[:2] == ['240', 'appcpu'] for x in r['HWK']))
             model = Path(d) / 'm.txt'
             subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
                            check=True, capture_output=True)

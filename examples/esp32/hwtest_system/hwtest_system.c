@@ -384,6 +384,14 @@ void hwt_putu(uint32_t v) { putu(v); }
 void hwt_sp(void) { sp(); }
 uint32_t hwt_mhz(void) { return mhz_now; }
 void hwt_int_set(uint32_t m) { int_set(m); }
+static uint32_t vb_ps, vb_vec;
+void hwt_vec_begin(void)      // own vector table + PS (UM, WOE, INTLEVEL 0) while a peripheral interrupt is tested
+{
+    vb_ps = get_ps(); vb_vec = get_vecbase();
+    set_vecbase((uint32_t)(uintptr_t)hwt_vectors);
+    set_ps((vb_ps & ~0x1Fu) | (1u << 5) | (1u << 18));
+}
+void hwt_vec_end(void) { int_set(0); set_ps(vb_ps); set_vecbase(vb_vec); }
 extern void hwt25_run(void);
 
 static void pass(void)
