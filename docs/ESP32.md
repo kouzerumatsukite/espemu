@@ -143,3 +143,12 @@ LEDC, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI
 but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
 240 MHz chip), 20 with the profiler on.
+
+## Extension points for peripheral, DMA and cache code (`src/esp32/dev32.{h,c}`)
+
+- **Layout.** New code goes in `src/esp32/<name>32.c` or `src/components/esp32_<name>.{c,h}`. The Makefile picks up both by wildcard; compile with `-Isrc/esp32`, so `#include "dev32.h"` works.
+- **Devices.** Fill an `x32_dev_t` (register window, `reset`, `read`, `write`, `next_event`, `event`) and register it with one line in `x32_dev_init_all()`. Windows are checked before the generic register file in `periph32.c`, so a device replaces only the range it claims. `*extra` is the CPU cycles beyond the cost-table APB/DPORT cost.
+- **Time.** Use `XE.tick` (480 ticks per us), `XE.tpc` and `x32_apb_ticks()`. A device reports its next action through `next_event()`. `x32_run` calls `event()` when the tick is reached, and WAITI wakes for it.
+- **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
+- **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
+- **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
