@@ -243,6 +243,14 @@ flash and one log (rows both would measure appear once). At each clock it runs H
 
 ```sh
 esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_all/hwtest_all.bin
+```
+
+**No bootloader on the board, or you want one file at offset 0?** `examples/esp32/hwtest_all/hwtest_all_flash0x0.bin` is a whole 4 MB-layout flash image (0x72930 bytes):
+ESP-IDF v5.3.2 second-stage bootloader (default config, DIO 40 MHz, 4 MB header) at 0x1000, `partitions.csv` (one `factory` app, 1 MB) at 0x8000 and `hwtest_all.bin` at 0x10000. Everything before 0x1000 is 0xFF.
+It boots in `esp32emu` (`HWT begin` .. `HWT end`).
+
+```
+esptool.py --chip esp32 write_flash 0x0 examples/esp32/hwtest_all/hwtest_all_flash0x0.bin
 # capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 15 s)
 build/esp32emu -q --ms 12000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
 python3 tools/esp32_cycle_compare.py board.log emu.log --model board-model.txt       # HWTEST23 rows
