@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e9208cd`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 08:21 UTC by `tools/gen_code_map.py` (fingerprint `99e70cc57b8d`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -172,7 +172,7 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | `tests/shift_page.mjs` | 42 | 3.3 | Test / example / support file. |
 | `tests/spiflash.c` | 434 | 21.5 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
-| `tests/test_esp32.py` | 123 | 6.2 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
+| `tests/test_esp32.py` | 147 | 7.7 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1059 | 55.1 | Test / example / support file. |
 | `tests/test_hwtest19.py` | 51 | 2.1 | Test / example / support file. |
@@ -198,6 +198,7 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | `tests/xzstub_emu.py` | 126 | 6.0 | Flashes real images through the xz stub in the emulator using xz-made streams. |
 | `tools/esp32_cycle_compare.py` | 86 | 3.5 | Compare HWTEST23 board/emulator logs; derive an esp32emu --cycle-model file. |
 | `tools/esp32_elf2image.py` | 92 | 3.5 | Minimal ESP32 ELF -> app image (.bin for 0x10000), stdlib only. |
+| `tools/esp32_hwtest24_report.py` | 162 | 7.7 | Test / example / support file. |
 | `tools/esp32_rom_vectors.sh` | 17 | 0.9 | Test / example / support file. |
 | `tools/gen_code_map.py` | 197 | 12.8 | Test / example / support file. |
 | `tools/relocate.mjs` | 41 | 4.0 | Test / example / support file. |

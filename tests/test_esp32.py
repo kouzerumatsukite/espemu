@@ -12,10 +12,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import esp32_cycle_compare  # noqa: E402
+import esp32_hwtest24_report  # noqa: E402
 
 EMU = ROOT / 'build' / ('esp32emu-asan' if (ROOT / 'build' / 'esp32emu-asan').exists() else 'esp32emu')
 SELFTEST = ROOT / 'examples' / 'esp32' / 'selftest'
 HWTEST = ROOT / 'examples' / 'esp32' / 'hwtest_cycles'
+HWTEST24 = ROOT / 'examples' / 'esp32' / 'hwtest_system'
 
 
 def run(*args, timeout=300):
@@ -101,6 +103,28 @@ class Esp32Tests(unittest.TestCase):
             self.assertIn('call_start_cpu0;fib;fib;fib', folded.read_text())
             self.assertIn('_WindowOverflow8', prof.read_text())
             self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
+
+    def test_hwtest24_runs_and_reports_the_cache_model(self):
+        # HWTEST24 (cache geometry, exception / interrupt latency, memory regions) runs unchanged in the emulator and
+        # the report script recovers the cache geometry of the cost table from its probes.
+        with tempfile.TemporaryDirectory() as d:
+            rc, out, err = run('-q', '--ms', '6000', HWTEST24 / 'hwtest_system.elf')
+            self.assertEqual(rc, 0, err)
+            log = Path(d) / 'sys.log'
+            log.write_text(out)
+            self.assertIn('HWT end', out)
+            self.assertNotIn('never_fired', out)
+            r = esp32_hwtest24_report.parse(str(log))
+            geo = esp32_hwtest24_report.cache_geometry(r['HWC'], 240)
+            self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
+            self.assertIn((240, 'ccompare2_l5', 'add'), r['HWQ'])
+            self.assertIn((240, 'syscall_roundtrip'), r['HWT'])
+            self.assertIn(['240', 'appcpu', 'absent'], r['HWK'])
+            model = Path(d) / 'm.txt'
+            subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
+                           check=True, capture_output=True)
+            rc, out, err = run('-q', '--ms', '10', '--cycle-model', model, SELFTEST / 'selftest.elf')
+            self.assertNotIn('unknown cycle-model field', err)
 
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction

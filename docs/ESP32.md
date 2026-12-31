@@ -112,6 +112,43 @@ The image overwrites the app at 0x10000; flash the normal firmware again afterwa
 `examples/esp32/hwtest_cycles/build.sh` (needs `xtensa-esp32-elf-gcc`). `tests/test_esp32.py`
 checks that the compare script recovers the emulator's own defaults from its own output.
 
+## HWTEST24: memory, cache, exceptions and interrupts on a board
+
+HWTEST23 times instruction classes. `examples/esp32/hwtest_system` times what the cost table cannot get
+from those: where data lives, how the flash cache is built, and what an exception or interrupt costs.
+It measures with CCOUNT only (no logic analyzer), prints ASCII lines at 115200 baud, runs at the
+bootloader's clock and then at 240 MHz, and runs unchanged in esp32emu.
+
+| Lines | What | Calibrates |
+| --- | --- | --- |
+| `HWI` | eFuse words (revision, package, APP CPU disable, MAC), `DPORT_PRO_CACHE_CTRL`/`CTRL1`, SPI0/SPI1 CTRL and CLOCK, VECBASE, PS, PRID | which chip it is, what the cache and flash clock registers say |
+| `HWT mem_*` | load, load+use, two loads, store, store+MEMW, store+load, pointer chase for DRAM, SRAM1, IRAM data, RTC fast/slow, ROM data/code, DPORT, UART0, GPIO, TIMG0, RTC_CNTL, eFuse, SPI1, I2S0, flash cache hit | `load_lat`, `iram_load`, `dport_load`, `periph_load_apb`, `periph_store_apb`, `cache_hit` |
+| `HWT` special registers | RSR/WSR/XSR, RUR/WUR, RSIL, SSL/SLL, SSAI/SRC, S32C1I | issue cost |
+| `HWC stride_*`, `capacity_lines_*`, `assoc_S*_K*` | average cycles per flash read, cold and second pass | `cache_line`, `cache_size`, `cache_ways`, refill cycles (`cache_miss` + SPI read) |
+| `HWC exec_512_nops` | 512 NOPs executed from flash, cold and warm | instruction fetch misses |
+| `HWT syscall_*`, `winchain_depth_*` | SYSCALL to the vector and round trip; a CALL8 chain 0..24 deep (spills start past 7) | `exc_entry`, `rfe`, window overflow/underflow |
+| `HWQ` | CCOMPARE0 (level 1), CCOMPARE1 (level 3), CCOMPARE2 (level 5): CCOUNT at the first vector instruction minus CCOMPARE, 64 samples each while the CPU runs ADD, MULL, QUOU, flash misses, APB reads, DRAM stores, MEMW | interrupt entry, latency behind long instructions and bus waits |
+| `HWK` | APP CPU started with a small IRAM loop; this core's DRAM, APB and flash-hit access while it hammers DRAM, APB or DPORT | not modelled (no APP CPU); `absent` in esp32emu |
+
+The image replaces VECBASE with its own table (window handlers copied from the ROM sources, level 1/3/5
+handlers that latch CCOUNT) only inside the exception and interrupt tests. Stores in the memory
+tests write back the word they read, so no register changes. Nothing writes flash.
+
+```sh
+esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_system/hwtest_system.bin
+# capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 10 s)
+build/esp32emu -q --ms 6000 examples/esp32/hwtest_system/hwtest_system.elf > emu.log
+python3 tools/esp32_hwtest24_report.py board.log emu.log --model board-cache.txt
+build/esp32emu --cycle-model board-cache.txt ...        # cache_line / cache_size / cache_ways from the board
+```
+
+The report names the chip, prints every row next to the cost-table field or device it calibrates and the
+emulator's value, and derives cache line size, capacity and associativity from the probes. If the board
+resets in the middle of a run, send the last lines; a hang tells which test to drop. `BOARD_ONLY=1 ./build.sh`
+adds regions esp32emu does not map (the DPORT AHB alias at 0x600C0000). Rebuild with `build.sh` (needs
+`xtensa-esp32-elf-gcc`). **Not run on a board yet**: the register addresses and the cache flush sequence
+(`DPORT_PRO_CACHE_CTRL` bit 4 then bit 5, as ESP-IDF's ROM `Cache_Flush` does) come from ESP-IDF headers.
+
 ## Findings
 
 - **nosdk32 never sets CPENABLE.** CPENABLE is 0 after reset on Xtensa cores (inferred for the ESP32),
