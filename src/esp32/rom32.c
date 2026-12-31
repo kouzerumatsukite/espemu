@@ -185,7 +185,7 @@ static void f_delay(void) { uint32_t us = arg(0); uint32_t tpu = 0; uint8_t *p =
                             charge(X32C.rom_call + (uint64_t)us * tpu); rom_ret(0); }
 static void f_set_freq(void) { uint32_t v = arg(0); uint8_t *p = x32_ram_ptr(G_TICKS_PER_US_PRO, 4); if (p) memcpy(p, &v, 4); XE.ticks_per_us_rom = v; charge(X32C.rom_call); rom_ret(0); }
 static void f_get_freq(void) { uint32_t tpu = 0; uint8_t *p = x32_ram_ptr(G_TICKS_PER_US_PRO, 4); if (p) memcpy(&tpu, p, 4); charge(X32C.rom_call); rom_ret(tpu); }
-static void f_reset(void) { x32_halt("software_reset() called"); rom_ret(0); }
+static void f_reset(void) { if (!XE.stop) { XE.stop = 4; XE.reboot_cause = 3; } rom_ret(0); }     // SW_RESET: the chip reboots
 static void f_i2c_w(void) { charge(X32C.rom_call + 40); rom_ret(0); }      // BBPLL / RF analog: values only matter on silicon
 static void f_i2c_r(void) { charge(X32C.rom_call + 40); rom_ret(0); }
 static void f_txone(void) { x32_uart_tx((uint8_t)arg(0)); charge(X32C.rom_printf_char); rom_ret(0); }
@@ -206,6 +206,7 @@ static void f_set_appcpu_boot_addr(void) { uint32_t v = arg(0); x32_peri_write(0
 static void f_nop0(void) { charge(X32C.rom_call); rom_ret(0); }
 static void f_reset_reason(void) { charge(X32C.rom_call); rom_ret((uint32_t)x32_last_reset); }     // 1 POWERON_RESET, else the cause of the last reboot
 static void f_xtal(void) { charge(X32C.rom_call); rom_ret(XE.xtal_mhz * 1000000u); }
+static void f_cache_flush(void) { x32_cache_flush(); charge(X32C.rom_call); rom_ret(0); }     // Cache_Flush(cpu)
 static void f_memcpy(void) { rom_memcpy(0); }
 static void f_memmove(void) { rom_memcpy(1); }
 
@@ -230,6 +231,7 @@ static const rom_fn table[] = {
     { 0x400067c4, "ets_intr_unlock", f_nop0 },
     { 0x400081d4, "rtc_get_reset_reason", f_reset_reason },
     { 0x40008588, "ets_get_detected_xtal_freq", f_xtal },
+    { 0x40009a14, "Cache_Flush", f_cache_flush },
     { 0x4000c2c8, "memcpy", f_memcpy },
     { 0x4000c3c0, "memmove", f_memmove },
     { 0x4000c44c, "memset", rom_memset },

@@ -148,6 +148,9 @@ static void IRAM cache_flush(void)
     uint32_t t = ccount();
     while (!(REG32(0x3FF00040u) & (1u << 5)) && ccount() - t < 2000000u) {}   // FLUSH_DONE (the emulator never sets it)
     REG32(0x3FF00040u) &= ~(1u << 4);
+    // The first board run showed flat probe rows (cold = warm) with the register flush alone, so also call the ROM's own
+    // Cache_Flush(0) (esp32.rom.ld: 0x40009a14), which IDF uses.
+    ((void (*)(int))0x40009a14u)(0);
 }
 
 static const volatile uint32_t *addrs[4096];
@@ -181,8 +184,20 @@ static const char *mkname(const char *a, int x, const char *b, int y)
     *o = 0; return nbuf;
 }
 
+static void IRAM first_access(void)
+{
+    // one load right after the flush and again: separates "the flush did nothing" from "the probe loop hides the misses"
+    uint32_t t0, t1, t2, v;
+    const volatile uint32_t *p = (const volatile uint32_t *)((const uint8_t *)flash_blob + 0x8000);
+    cache_flush();
+    __asm__ volatile("memw\n rsr.ccount %0\n l32i %3,%4,0\n add %3,%3,%3\n rsr.ccount %1\n l32i %3,%4,0\n add %3,%3,%3\n rsr.ccount %2\n"
+                     : "=&a"(t0), "=&a"(t1), "=&a"(t2), "=&a"(v) : "a"(p) : "memory");
+    puts_("HWC "); putu(mhz_now); puts_(" first_access_after_flush 1 "); putu((t1 - t0) * 100); sp(); putu((t2 - t1) * 100); puts_("\r\n");
+}
+
 static void run_cache(void)
 {
+    first_access();
     static const int strides[] = { 4, 8, 16, 32, 64, 128, 256 };
     for (unsigned s = 0; s < sizeof strides / sizeof strides[0]; s++) {          // line size and refill cost
         int n = 1024; if (strides[s] * n > 256 * 1024) n = 256 * 1024 / strides[s];
@@ -452,7 +467,7 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v2 (HWTEST23 + 24 + 25)\r\n");
+    puts_("\r\nHWT begin hwtest_all v3 (HWTEST23 + 24 + 25)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif
