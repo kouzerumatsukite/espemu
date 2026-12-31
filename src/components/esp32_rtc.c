@@ -162,6 +162,18 @@ void esp32_rtc_init(void)
     esp32_bus_register("syscon", 0x3FF66000u, 0x1000, ESP32_BUS_APB, &sops, NULL);
 }
 
+// App entered straight by the ROM (no second-stage bootloader): CPU and APB stay on the crystal, clock registers at reset values.
+void esp32_periph_rom_boot(void)
+{
+    esp32_clk_cfg.soc_clk_sel = 0;
+    esp32_clk_cfg.cpuperiod_sel = 0;
+    regs[R_CLK_CONF >> 2] = 0;
+    regs[R_STORE4 >> 2] = 0;
+    regs[(R_STORE4 >> 2) + 1] = 0;
+    esp32_dport_poke(0x3C, 0);
+    esp32_clk_update(esp32_dom_apb.base);
+}
+
 void esp32_periph_post_bootloader(void)
 {
     esp32_clk_cfg.soc_clk_sel = 1;

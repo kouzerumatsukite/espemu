@@ -155,6 +155,7 @@ typedef struct {
     uint32_t ticks_per_us_rom;// ROM g_ticks_per_us_pro (ets_update_cpu_frequency_rom)
 
     uint8_t *flash; uint32_t flash_size;
+    bool rom_boot;            // image has its app at flash 0x1000 (no second-stage bootloader): the ROM loads it, CPU stays on XTAL (40 MHz)
     int flash_lines;          // SPI data lines for cache refills: 1 (DOUT/DIO data on 2? see costs), 2 (DIO/DOUT), 4 (QIO/QOUT)
     int flash_addr_lines;     // address phase lines (1 for DOUT/QOUT, 2 DIO, 4 QIO)
     int flash_mhz;            // SPI flash clock
@@ -181,6 +182,7 @@ static inline uint32_t *x32_areg(unsigned n) { return &X.ar[(X.wb * 4 + n) & 63]
 void x32_exception(uint32_t cause, uint32_t vaddr, uint32_t pc);
 void x32_halt(const char *why);
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
+void x32_rom_boot_log(void);                         // the ROM bootloader messages of a direct boot from flash 0x1000
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
 
 // smp32.c: the two cores. X / XE always hold the *running* core; the other one is parked in a table, and
@@ -238,6 +240,7 @@ uint64_t x32_cache_hits(void), x32_cache_misses(void);
 uint32_t x32_peri_read(uint32_t a, uint32_t pc);
 void     x32_peri_write(uint32_t a, uint32_t v, uint32_t pc);
 void     x32_peri_reset(void);
+void     x32_peri_rom_boot(void);                             // clocks as the ROM leaves them (XTAL) for a direct boot
 void     x32_uart_tx(uint8_t c);                              // ROM output path (waits like the ROM if the FIFO is full)
 void     x32_uart_rx_push(const uint8_t *p, size_t n);        // host input for UART0
 extern FILE *x32_uart_out;
