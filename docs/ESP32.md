@@ -189,6 +189,9 @@ Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/ca
   exceptions show up as `_WindowOverflow8` and so on.
 - `--prof-lines FILE`: one row per instruction address with the same split.
 - `--prof-folded FILE`: call stacks with self cycles, for `flamegraph.pl` or speedscope.
+- **APP CPU:** the profile is kept per core. When the APP CPU ran, its reports are written beside the PRO CPU's with `.app`
+  added to each name (`FILE.app` for `--prof`, `--prof-lines` and `--prof-folded`). The PRO CPU's files are unchanged, and a
+  single-core run allocates nothing for the APP CPU.
 - `--prof-from SYMBOL`: start counting when the PC first reaches SYMBOL, for example `loop`.
 - The run summary on stderr gives cycles, instructions, CPI, emulated time, the share of each
   stall cause and the cache hit/miss count; `--stats-json FILE` writes the same as JSON.

@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ESP8266 = ROOT / 'build/esp8266emu'
 ESP32 = ROOT / 'build/esp32emu'
 SELFTEST = ROOT / 'examples/esp32/selftest/selftest.elf'
+SMPTEST = ROOT / 'tests/esp32/smptest/smptest.elf'
 
 spec = importlib.util.spec_from_file_location('gui_server', ROOT / 'gui/server.py')
 server = importlib.util.module_from_spec(spec)
@@ -55,6 +56,16 @@ class Esp32ProfileApiTests(unittest.TestCase):
         self.assertEqual(sum(f['self'] for f in res['functions']) <= res['stats']['cycles'], True)
         self.assertIn('call_start_cpu0;fib', res['folded'])
         self.assertIn('ST DONE', res['uart'])
+
+    def test_app_cpu_profile_is_separate(self):
+        res = server.run_esp32_profile(SMPTEST.read_bytes(), SMPTEST.read_bytes(), 100.0, True, '', 0)
+        self.assertEqual(res['functions'][0]['name'], 'call_start_cpu0')
+        self.assertTrue(res['app'])
+        self.assertEqual(res['app']['functions'][0]['name'], 'app_main')
+        self.assertNotIn('app_main', {f['name'] for f in res['functions']})
+        self.assertIn('app_main', res['app']['folded'])
+        single = server.run_esp32_profile(SELFTEST.read_bytes(), SELFTEST.read_bytes(), 50.0, True, '', 0)
+        self.assertIsNone(single['app'])
 
     def test_prof_from_and_bad_image(self):
         res = server.run_esp32_profile(SELFTEST.read_bytes(), None, 100.0, True, 'fib', 0)

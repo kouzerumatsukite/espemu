@@ -873,6 +873,7 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
           <label>Start at symbol <input type="text" id="e32ProfFrom" placeholder="e.g. loop" style="width:90px"></label>
           <label><input type="checkbox" id="e32ProfFpu" checked> FPU on (CPENABLE)</label>
           <button type="button" id="btnE32Prof" class="small">Run profile</button>
+          <select id="e32ProfCore" class="small" style="display:none" title="Which CPU's profile to show"><option value="pro">PRO CPU</option><option value="app">APP CPU</option></select>
           <button type="button" id="btnE32Folded" class="small" disabled>Download stacks</button>
         </div>
         <div id="e32ProfSummary" style="font-size:12px;color:#94a3b8"></div>
@@ -6063,7 +6064,7 @@ function renderEsp32Parts(parts) {
 
 
 // ---- ESP32 cycle profile: runs build/esp32emu through gui/server.py (/api/esp32/profile) ----
-let e32Folded = '';
+let e32Folded = '', e32Last = null;
 async function e32ProfStatus() {
   try {
     const r = await fetch('/api/esp32/status', { cache: 'no-store' });
@@ -6095,7 +6096,12 @@ async function e32ProfRun() {
     $('e32ProfSummary').textContent = 'failed: ' + err.message;
   } finally { $('btnE32Prof').disabled = false; }
 }
-function e32ProfShow(d) {
+function e32ProfShow(d, keepCore) {
+  e32Last = d;
+  const sel = $('e32ProfCore');
+  sel.style.display = d.app ? '' : 'none';
+  if (!keepCore || !d.app) sel.value = 'pro';
+  const view = (sel.value === 'app' && d.app) ? d.app : d;
   const st = d.stats || {};
   const cats = st.cat || {};
   const tot = st.cycles || 0;
@@ -6105,21 +6111,22 @@ function e32ProfShow(d) {
     ' | ' + share + ' | cache ' + (st.cache_hits || 0) + ' hits / ' + (st.cache_misses || 0) + ' misses');
   const heads = ['self %', 'self cyc', 'incl cyc', 'calls', 'insns', 'CPI', 'interlock', 'branch', 'ifetch', 'dfetch', 'periph', 'div', 'exc', 'rom', 'function'];
   let h = '<tr>' + heads.map(x => '<th style="text-align:right;padding:2px 6px;position:sticky;top:0;background:#111827">' + x + '</th>').join('') + '</tr>';
-  for (const f of d.functions || []) {
+  for (const f of view.functions || []) {
     const sc = f.stall || {};
     const cells = [f.pct.toFixed(2), f.self, f.incl, f.calls, f.insns, f.cpi.toFixed(2), sc.interlock, sc.branch, sc.ifetch, sc.dfetch, sc.periph, sc.div, sc.exc, sc.rom];
     h += '<tr>' + cells.map(c => '<td style="text-align:right;padding:1px 6px">' + c + '</td>').join('') +
          '<td style="padding:1px 6px;font-family:monospace">' + esc(String(f.name)) + '</td></tr>';
   }
   $('e32ProfTable').innerHTML = h;
-  e32Folded = d.folded || '';
+  e32Folded = view.folded || '';
   $('btnE32Folded').disabled = !e32Folded;
 }
 if ($('btnE32Prof')) $('btnE32Prof').onclick = e32ProfRun;
+if ($('e32ProfCore')) $('e32ProfCore').onchange = () => { if (e32Last) e32ProfShow(e32Last, true); };
 if ($('btnE32Folded')) $('btnE32Folded').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([e32Folded], { type: 'text/plain' }));
-  a.download = 'esp32-stacks.folded'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.download = ($('e32ProfCore').value === 'app' ? 'esp32-app-stacks.folded' : 'esp32-stacks.folded'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
 async function switchChipArch(arch) {

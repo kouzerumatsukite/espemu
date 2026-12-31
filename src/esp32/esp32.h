@@ -264,3 +264,8 @@ void x32_prof_exc_ret(void);
 int  x32_prof_dump_functions(const char *path);
 int  x32_prof_dump_lines(const char *path);
 int  x32_prof_dump_folded(const char *path);
+// The same for one core (0 PRO, 1 APP). x32_prof_core_used(1) is true once the APP core ran with the profiler on.
+int  x32_prof_core_used(int core);
+int  x32_prof_dump_functions_core(const char *path, int core);
+int  x32_prof_dump_lines_core(const char *path, int core);
+int  x32_prof_dump_folded_core(const char *path, int core);

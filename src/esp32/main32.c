@@ -28,7 +28,7 @@ static void usage(int code)
         "  --psram-mhz N         PSRAM SPI clock for cache refills and stores (40 or 80, default 40)\n"
         "  --xtal N              crystal MHz (default 40)\n"
         "  --cycle-model FILE    load cost table overrides ('name value' lines); --print-cycle-model shows the table\n"
-        "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause)\n"
+        "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause); the APP CPU, if it ran, goes to FILE.app\n"
         "  --prof-lines FILE     per-instruction-address cycles\n"
         "  --prof-folded FILE    call stacks with cycles (flamegraph.pl / speedscope 'folded' format)\n"
         "  --prof-from SYMBOL    start profiling when PC first reaches SYMBOL (e.g. loop); default: from the entry\n"
@@ -197,5 +197,16 @@ int main(int argc, char **argv)
     if (prof && x32_prof_dump_functions(prof)) fprintf(stderr, "esp32emu: cannot write %s\n", prof);
     if (prof_lines && x32_prof_dump_lines(prof_lines)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_lines);
     if (prof_folded && x32_prof_dump_folded(prof_folded)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_folded);
+    // The APP CPU's profile goes next to the PRO CPU's with ".app" added to the name, when it ran.
+    if (x32_prof_core_used(1)) {
+        const char *base[3] = { prof, prof_lines, prof_folded };
+        int (*dump[3])(const char *, int) = { x32_prof_dump_functions_core, x32_prof_dump_lines_core, x32_prof_dump_folded_core };
+        for (int k = 0; k < 3; k++) {
+            if (!base[k]) continue;
+            char app[1100];
+            snprintf(app, sizeof app, "%s.app", base[k]);
+            if (dump[k](app, 1)) fprintf(stderr, "esp32emu: cannot write %s\n", app);
+        }
+    }
     return XE.stop == 1 && XE.stop_why && strstr(XE.stop_why, "exception") ? 3 : 0;
 }
