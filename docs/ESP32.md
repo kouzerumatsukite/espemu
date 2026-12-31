@@ -38,7 +38,7 @@ own table, to be checked against a board with HWTEST23.
   bootloader itself is not run.
 - **Bare-metal firmware** that uses the ROM functions in `src/esp32/rom32.c` (ets_printf,
   ets_delay_us, ets_update_cpu_frequency_rom, SPIRead/SPIWrite/SPIEraseSector, rom_i2c_writeReg,
-  uart_tx_one_char, memcpy/memset, ...). A call to any other ROM address stops the run with its
+  uart_tx_one_char, uart_rx_one_char, memcpy/memset, ...). A call to any other ROM address stops the run with its
   address. ESP-IDF / Arduino-ESP32 apps need FreeRTOS, interrupts and many more ROM functions and do
   not run yet.
 - **Minespclone `nosdk32`** (V64fn) boots: clock switch to 240 MHz, LittleFS mount, TFT init over

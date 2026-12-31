@@ -165,6 +165,13 @@ class Esp32Tests(unittest.TestCase):
             # the HWTEST23 compare script reads the same combined log
             self.assertTrue(esp32_cycle_compare.derive(esp32_cycle_compare.parse(str(log)), 240))
 
+    def test_esp32fun_uartdemo_echoes_through_rom_rx(self):
+        # ESP32fun (MIT, ot0tot/ESP32fun) polls the ROM uart_rx_one_char and echoes what it reads
+        rc, out, err = run('-q', '--ms', '500', '--serial-in', 'hi\\n', ROOT / 'examples' / 'esp32' / 'esp32fun' / 'uartdemo.elf')
+        self.assertEqual(rc, 0, err)
+        self.assertIn('Count: 0\nhi\n', out)
+        self.assertIn('Count: 3', out)
+
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction
         # raises Coprocessor0Disabled (cause 32), which the ROM vector cannot handle: the run stops.
