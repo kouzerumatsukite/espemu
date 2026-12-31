@@ -38,7 +38,7 @@ ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R,
 (+ MULUH/MULSH), DIV32, NSA/MIN/MAX/SEXT/CLAMPS, booleans, single-precision FPU, 64 windowed AR
 registers with window overflow/underflow exceptions (handlers run as real code in the emulated ROM,
 `src/esp32/rom/vectors.S`), MOVSP, S32C1I, thread pointer, 32 interrupts at levels 1..5, debug (6),
-NMI (7), three CCOMPARE timers. Not modelled: MAC16, the APP CPU, the interrupt matrix, TLB/MPU.
+NMI (7), three CCOMPARE timers. Not modelled: MAC16, the APP CPU, TLB/MPU.
 
 DIV0.S, NEXP01.S, MADDN.S, DIVN.S and the other division/square-root helper instructions run with
 the timing of the real sequence, but their exact bit results are not public: the final DIVN.S of a
@@ -123,11 +123,39 @@ checks that the compare script recovers the emulator's own defaults from its own
   `__udivdi3` is 22.6 % of all cycles, called 2.3 million times from `nosdk_cycles64`/`millis`: every `millis()` divides a 64-bit
   cycle count. The menu loop itself (`appLoop`) is 28 %.
 
+## Basic peripherals (`src/components/esp32_*.c`)
+
+The register models live in a library that does not know the CPU: `esp32_periph_read/write(addr, cycle, &cost)` take the CPU cycle
+counter and return the stall of the access, `esp32_periph_due/event` run time-driven work, `esp32_irq_pending(core)` gives the
+interrupt-matrix output as a 32-bit CPU line mask. `src/esp32/devlib32.c` is the glue: it registers each library window as an `x32_dev_t`, passes accesses with `x32_now`, converts
+the library's next event (CPU cycles) to `XE.tick`, keeps `XE.cpu_mhz/apb_mhz` in step with the clock registers, and forwards the
+PRO CPU interrupt matrix to `x32_irq_route/x32_irq_set`. Tests: `tests/esp32_periph.c` (library, no CPU) and `tests/esp32_glue.c`
+(devices behind `x32_peri_read/write`, events, interrupts, clock).
+
+| Block | Modelled | Not modelled |
+| --- | --- | --- |
+| Clocks (RTC_CNTL CLK_CONF, DPORT CPU_PER_CONF, SYSCON pre-divider) | XTAL / PLL 80, 160, 240 / 8 MHz RC; APB 80 MHz on PLL; APB and RTC clock domains keep exact counts across changes | APLL, CPU 2x XTAL, RC_FAST calibration |
+| Interrupt matrix (DPORT 0x104/0x218 maps, status words, FROM_CPU 0..3) | 69 sources x 2 cores to 32 lines, level | NMI special handling |
+| UART 0..2 | 128-byte FIFOs, CLKDIV with fraction, frame length (data/parity/stop), TX drain time, TX empty/TX done/RX full/RX timeout/overflow interrupts | flow control, RS485, autobaud, break, pins (bytes only) |
+| GPIO + IO_MUX | OUT/ENABLE/IN regs and W1TS/W1TC, per-pin interrupts (edge and level, PRO/APP enables), output and input matrix, inversion, constant 0/1 inputs, MCU_SEL must be GPIO to use the matrix | direct IO_MUX peripheral paths, pad pull/drive, sleep hold |
+| TIMG0/1 | two 64-bit timers (divider, up/down, load, update, alarm, auto-reload, level interrupt), MWDT with 4 stages (interrupt, CPU/system reset, write protect, feed), RTC calibration | LACT timer, edge interrupts, flash-boot protection |
+| RTC_CNTL | TIME_UPDATE counter, main timer alarm, RTC watchdog, reset cause (RESET_STATE), STORE registers kept across system reset, SW reset bits | deep/light sleep, brown-out, power domains |
+| eFuse | BLK0..3 read registers, MAC, revision, read/program commands complete at once | burning fuses |
+| I2C 0/1 master | command list, 32-byte FIFOs, transaction time from the SCL periods, ACK check, interrupts, attachable device | slave mode, pins, clock stretching |
+| LEDC | HS and LS timers, 16 channels, duty latched at the next period, hpoint, waveform seen through the GPIO matrix, overflow interrupt | hardware fade, duty-change interrupt |
+
+Register access cost (`esp32_cost`, in APB clocks, converted to CPU cycles): APB read 7, APB write 4, DPORT read 3 / write 2,
+RTC_CNTL read 17 / write 14. `esp32emu` still charges its own `periph_load_apb` / `dport_load` table for every load; the library adds only the
+extra RTC_CNTL bridge cost (`extra` of the device read). The library numbers are what the HWTEST23 results should replace. Register offsets and bit positions of every block were compared with ESP-IDF v4.4 `soc/esp32/include/soc/*_reg.h`, `soc.h` and `gpio_sig_map.h`
+(three offsets differed and were corrected: LEDC low-speed channels at 0xA0, TIMG interrupt registers at 0x98..0xA4, eFuse command and interrupt
+registers at 0x104..0x114; plus the I2C END_DETECT bit, 3). Not in any header and still assumed: the eFuse MAC CRC algorithm (mask ROM
+`esp_rom_efuse_mac_address_crc8`), reset values of registers the headers do not give, I2C command op codes (`i2c_struct`), and the access cost numbers.
+
 ## Not modelled yet
 
-APP CPU, the interrupt matrix and peripheral interrupts, timers (TIMG), RMT, I2C controllers,
-LEDC, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
-but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep.
+APP CPU, RMT, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
+but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep, a CPU or system reset requested by a watchdog
+(the run stops with a message), UART/I2C pins.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
 240 MHz chip), 20 with the profiler on.
 
