@@ -205,6 +205,8 @@ void x32_run_smp(uint64_t max_cycles);             // like x32_run for the whole
 void x32_appcpu_ctrl_written(void);                // DPORT_APPCPU_CTRL_A (0x3FF0002C RESETTING), _B (CLKGATE_EN), _C (RUNSTALL), _D (boot address) were written
 void x32_prof_set_core(int core);                  // weak no-op unless the profiler overrides it
 uint64_t x32_core_cycles(int core), x32_core_insns(int core);
+const uint64_t *x32_core_cat(int core);           // cycles by cause (X32_C_N entries) of a core
+void x32_step_smp(void);                          // one instruction of whichever core is due, like x32_run_smp
 
 // mem32.c: data access. *cost gets the extra cycles of the access (cache refill, peripheral wait).
 // A fault raises the exception and longjmps out of the instruction.
@@ -271,3 +273,8 @@ void x32_prof_exc_ret(void);
 int  x32_prof_dump_functions(const char *path);
 int  x32_prof_dump_lines(const char *path);
 int  x32_prof_dump_folded(const char *path);
+// The same for one core (0 PRO, 1 APP). x32_prof_core_used(1) is true once the APP core ran with the profiler on.
+int  x32_prof_core_used(int core);
+int  x32_prof_dump_functions_core(const char *path, int core);
+int  x32_prof_dump_lines_core(const char *path, int core);
+int  x32_prof_dump_folded_core(const char *path, int core);
