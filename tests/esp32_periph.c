@@ -2,6 +2,11 @@
 #include "components/esp32_periph_internal.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
+#include <stdint.h>
+// the library links the linked-list DMA walker (UHCI0); this test has no guest RAM
+bool x32_dma_read(uint32_t a, void *dst, uint32_t n) { (void)a; (void)dst; (void)n; return false; }
+bool x32_dma_write(uint32_t a, const void *src, uint32_t n) { (void)a; (void)src; (void)n; return false; }
 
 static int failures;
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #e); failures++; } } while (0)

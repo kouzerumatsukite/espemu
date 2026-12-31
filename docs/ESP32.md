@@ -348,3 +348,13 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
 - **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+
+## UART1 + UHCI0 DMA (`src/components/esp32_uart.c`)
+
+UHCI0 (0x3FF54000) links UART1 to the shared linked-list DMA (`esp32_dma.c`): `DMA_OUT_LINK` (0x24) feeds the TX FIFO from descriptors as
+fast as the FIFO has room, `DMA_IN_LINK` (0x28) stores received bytes, and with `CONF0.UART_IDLE_EOF_EN` an idle gap of UART `IDLE_CONF`
+(0x40) source clocks after the last byte ends the packet (length written back, owner cleared, EOF, `IN_SUC_EOF`). Register and interrupt
+bit numbers are the ones ESP32fun's `fun_uart_udma_esp32.h` uses (ESP-IDF `uhci_reg.h`); everything about timing is inferred, and the
+classic-chip erratum of needing four spare bytes in the last RX descriptor is not modelled. UART baud generation now honours
+`CONF0.TICK_REF_ALWAYS_ON` (bit 27): cleared, the divider counts the 1 MHz REF_TICK, which ESP32fun uses for UART1.
+`--uart1-in TEXT [--uart1-in-ms N]` puts bytes on UART1's RX pin and `--uart1-out FILE` records what UART1 sends.

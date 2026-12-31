@@ -240,7 +240,8 @@ void     x32_peri_write(uint32_t a, uint32_t v, uint32_t pc);
 void     x32_peri_reset(void);
 void     x32_uart_tx(uint8_t c);                              // ROM output path (waits like the ROM if the FIFO is full)
 void     x32_uart_rx_push(const uint8_t *p, size_t n);        // host input for UART0
-extern FILE *x32_uart_out;
+extern FILE *x32_uart_out, *x32_uart1_out;
+void     x32_uart1_inject(const uint8_t *p, size_t n, double at_ms);   // host bytes on UART1 RX (the UHCI0 DMA examples)
 
 // rom32.c: vectors + C implementations of mask ROM functions (windowed ABI)
 void x32_rom_install(void);

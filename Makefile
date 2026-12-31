@@ -127,10 +127,10 @@ build/test-host.o: src/main.c $(HEADERS)
 	$(CC) $(TEST_CFLAGS) -Isrc -Dmain=emu_original_main -c $< -o $@
 
 # CPU-independent ESP32 peripheral library (also linked into esp32emu through src/esp32/devlib32.c)
-ESP32_LIB_SRC = $(addprefix src/components/esp32_,periph.c dport.c rtc.c uart.c gpio.c timg.c i2c.c ledc.c efuse.c)
+ESP32_LIB_SRC = $(addprefix src/components/esp32_,periph.c dport.c rtc.c uart.c gpio.c timg.c i2c.c ledc.c efuse.c dma.c)
 build/test-esp32-periph: tests/esp32_periph.c $(ESP32_LIB_SRC) $(wildcard src/components/esp32_periph*.h)
 	@mkdir -p build
-	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/esp32_periph.c $(ESP32_LIB_SRC)
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ tests/esp32_periph.c $(ESP32_LIB_SRC)
 
 build/test-esp32-glue: tests/esp32_glue.c $(ESP32_SRC) $(ESP32_HEADERS)
 	@mkdir -p build
