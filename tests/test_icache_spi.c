@@ -1,5 +1,6 @@
 // Unit tests for --icache-spi: SPI0 flash_chip_xfer() on iCache instruction & PROGMEM data refills + GPIO6..11 waveforms.
 #include "soc_internal.h"
+#include "storage_trace.h"
 #include "components/icache.h"
 #include "components/spi0_flash.h"
 #include "components/spi_flash_chip.h"
@@ -18,10 +19,21 @@ uint32_t dport[DPORT_SIZE / 4];
 void ev_log(const char *fmt, ...) { (void)fmt; }
 const char *emu_sym_lookup(uint32_t a, uint32_t *o) { (void)a; (void)o; return NULL; }
 
+// The standalone component test does not link the native host collector.
+static unsigned refill_count[2];
+static uint32_t refill_address[2];
+void storage_refill(uint32_t at, int data) {
+    unsigned index = !!data;
+    ++refill_count[index];
+    refill_address[index] = at;
+}
+
 static uint8_t test_flash[65536];
 
 static void setup_flash(uint8_t flash_mode, bool strict_qe)
 {
+    memset(refill_count, 0, sizeof refill_count);
+    memset(refill_address, 0, sizeof refill_address);
     memset(&E, 0, sizeof E);
     memset(&C, 0, sizeof C);
     memset(mem_iram, 0, sizeof mem_iram);
@@ -81,6 +93,8 @@ static void test_ifetch_and_progmem_refill(void)
     uint32_t w2 = icache_ld32(FLASHMAP_BASE + 0x2010, &ok);
     assert(ok == 1 && (w2 & 0xFFu) == 0xB0u);
     assert(IC.spi_xfers == 2 && IC.data_spi_xfers == 1);
+    assert(refill_count[0] == 1 && refill_address[0] == 0x1000);
+    assert(refill_count[1] == 1 && refill_address[1] == 0x2000);
 }
 
 static void test_strict_qe_and_dpd_enforcement(void)

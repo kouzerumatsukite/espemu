@@ -3,6 +3,7 @@
 // ROM address (CALL0 ABI: args a2..a7 then stack, result a2[:a3], return to a0). ROM code that calls
 // back into the firmware (putc1 hooks, interrupt handlers, ets_run tasks) does so with real guest calls.
 #include "emu.h"
+#include "storage_trace.h"
 #include "crypto.h"
 #include "components/clock.h"
 #include <stdio.h>
@@ -568,6 +569,7 @@ FN(r_spi_read) {
     if (!status && n) hle_write(A3, buf, n);
     free(buf);
     if (!status && measured) flash_rom_wait(start, 78320);
+    if(!status)storage_rom(A2,n,start,E.tick-start);
     RET(status);
 }
 FN(r_spi_write) {

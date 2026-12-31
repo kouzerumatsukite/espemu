@@ -1,3 +1,4 @@
+#include "storage_trace.h"
 // esp8266emu: host side. Loads a flash image, boots it through the open ROM, streams what the chip does as
 // JSON lines on stdout and takes commands on stdin (see README "Event protocol").
 #include "emu.h"
@@ -284,6 +285,7 @@ void uart_tx_byte(int u, uint8_t b)
     if (ulen[u] && w != uwire[u]) flush_one(u);
     uwire[u] = w;
     if (uart_log) fputc(b, uart_log);
+    storage_uart(u,b);
     uart_total[u]++;
     if (w) uart_wire[u]++;
     if (u == 0) emu_console_push_byte(b);

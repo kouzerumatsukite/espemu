@@ -1662,3 +1662,50 @@ esp8266emu
 | Scenario | A text file of timed commands, such as button presses, for repeatable runs ([section 10](#10-scenario-scripts)). |
 | Reference report | A reviewed `evidence.py` report that later runs are compared with exactly ([section 12](#12-reports-regression-and-ota-tests)). |
 | Profile | Five different things. A **GPIO profile** (`--profile-file`, `-ProfileFile`) names buttons, relays and LEDs for the GUI. A **chip profile** (`--chip`) sets chip identity and flash size. A **network profile** (`--net-profile`) binds the virtual network to one build. The runner's `--profile FILE` writes a CPU time histogram. `evidence.py --profile LABEL` is only a label stored in the report. |
+
+### Native ESP8266 CPU and storage traces
+
+These optional host diagnostics are only for the native LX106 runner
+(`build/esp8266emu`), not the browser/WASM or ESP32 runner. They complement the
+existing address/cache and source-line profilers. No trace is collected by
+default; output is written when the runner exits normally.
+
+```sh
+HOT_PROFILE=cpu.csv HOT_WINDOWS_MS=4500:19500,136500:145500 \
+STORAGE_PROFILE=storage.csv STORAGE_BIN_US=100000 \
+STORAGE_REGIONS=firmware:0:40000,cache:40000:100000,fs:200000:3f8000 \
+STORAGE_UART=uart.tsv \
+build/esp8266emu --flash movie.bin --max-seconds 150 --no-stdin --speed 0
+```
+
+Replace the physical flash ranges with the firmware's actual partition map.
+Ranges are half-open hexadecimal byte addresses; up to eight disjoint named
+ranges are supported, with unmatched addresses counted in `other`.
+`STORAGE_BIN_US` defaults to 100,000 microseconds; bins are numbered from
+process-start virtual time, not from each boot. The CSV includes ROM
+`SPIRead` successful calls/requested bytes/transfer ticks, mapped data word
+reads, and separate data and instruction cache line refill counts. Accesses
+are classified by physical starting address (a cross-boundary request is not
+split). These counters describe modeled operations, not physical SPI wire
+bytes or all flash traffic. Boot-loader reads, direct peripheral SPI reads,
+flash program and erase operations are not included. At 4,096 bins the
+collector stops extending its buffer and counts discarded observations in
+the final `# dropped_events=` comment. `STORAGE_UART` independently writes
+UART0 lines with timestamps (microseconds), useful for aligning guest phase
+markers with storage activity.
+
+`HOT_WINDOWS_MS` accepts one or two ordered, nonoverlapping half-open
+millisecond windows; omit it for the entire run. The CSV reports one row
+per executed PC per window: instruction executions, total modeled ticks
+(including stalls), fetch and data stall ticks, instruction and data cache
+misses, and ROM HLE calls. One tick is 1/160 of a microsecond, not necessarily
+one CPU cycle when the CPU is not running at 160 MHz. ROM HLE elapsed self
+time subtracts nested accounted execution/idle time; `ffffffff` aggregates
+scheduler idle time and PCs outside the represented address ranges.
+Instruction and ROM-call time is assigned according to entry time, while
+scheduler idle intervals are clipped to window boundaries. Exceptions,
+non-returning operations, and windows ending within instructions/calls can
+leave small residuals or overshoot. Treat the totals as emulator-modeled
+time attribution, not hardware-cycle measurements. Each enabled window
+uses roughly 63 MiB of host virtual counter storage (allocated on demand);
+no guest RAM is used.

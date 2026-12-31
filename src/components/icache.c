@@ -1,4 +1,5 @@
 #include "soc_internal.h"
+#include "storage_trace.h"
 #include "components/icache.h"
 #include "components/spi0_flash.h"
 
@@ -73,6 +74,7 @@ static const uint8_t *icache_line(uint32_t a, int data)
     IC.victim[set] = (uint8_t)(w ^ 1);         // next fill of this set goes to the other way
     IC.last_line = ~0u;                 // the refill may have evicted the CPU's fast-path line
     IC.misses++;
+    storage_refill(fo,data);
     if (data) IC.data_misses++;
     ic_prof_miss(data);
     line_prof_icache(a, data, 1);
