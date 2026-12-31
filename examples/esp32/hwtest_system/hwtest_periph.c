@@ -158,8 +158,14 @@ static void run_i2s(void)
     REG32(I2S0 + 0x20) = 0;                                           // FIFO_CONF: no DMA descriptors, mode 0
     REG32(I2S0 + 0x18) = 0xFFFFFFFFu;                                 // INT_CLR
     i2s_snap("after_reset");
+    hexline("HWB", "i2s0_clkm_conf_readback", REG32(I2S0 + 0xAC));
+    hexline("HWB", "i2s0_sample_rate_conf_readback", REG32(I2S0 + 0xB0));
+    hexline("HWB", "i2s0_conf_readback", REG32(I2S0 + 0x08));
     for (int i = 0; i < 16; i++) REG32(I2S0 + 0x00) = 0x11110000u * (uint32_t)(i & 15) + (uint32_t)i;
     i2s_snap("after_16_writes");
+    for (int i = 16; i < 64; i++) REG32(I2S0 + 0x00) = 0x11110000u * (uint32_t)(i & 15) + (uint32_t)i;   // past the 32-word FIFO threshold
+    i2s_snap("after_64_writes");
+    hexline("HWB", "i2s0_int_st_after_64_writes", REG32(I2S0 + 0x10));
     uint32_t t0 = ccount();
     REG32(I2S0 + 0x08) = 1u << 4;                                     // TX_START
     i2s_snap("tx_start_plus_0");
@@ -242,6 +248,7 @@ static void run_rom_uart(void)
 
 // ------------------------------------------------------------------ TIMG0 timer and its interrupt through the matrix
 #define TG0 0x3FF5F000u
+static uint32_t dbg_raw, dbg_st, dbg_cfg, dbg_ena, dbg_intpend, dbg_ps, dbg_vb;
 static uint32_t IRAM tg_irq_once(uint32_t ticks)
 {
     __asm__ volatile("movi a8, 0\n wsr.excsave6 a8" ::: "a8");
@@ -258,10 +265,23 @@ static uint32_t IRAM tg_irq_once(uint32_t ticks)
         if (r) break;
         if (ccount() - t0 > 6u * 1000u * 1000u) break;
     }
+    if (!r) {                                                     // no interrupt: keep what the timer and the CPU showed
+        dbg_raw = REG32(TG0 + 0x9C); dbg_st = REG32(TG0 + 0xA0); dbg_cfg = REG32(TG0 + 0x00);
+        __asm__ volatile("rsr.intenable %0" : "=a"(dbg_ena)); __asm__ volatile("rsr.interrupt %0" : "=a"(dbg_intpend)); __asm__ volatile("rsr.ps %0" : "=a"(dbg_ps)); __asm__ volatile("rsr.vecbase %0" : "=a"(dbg_vb));
+    }
     hwt_int_set(0);
     REG32(TG0 + 0x00) = 0;
     REG32(TG0 + 0xA4) = 1;
     return r ? r - t0 : 0;
+}
+
+// TIMG_T0UPDATE: bit 31 latches the counter into T0LO/T0HI and the hardware clears it when done (IDF timg_ll). At 240 MHz the CPU
+// read the old latch value when this waited for nothing (the v3 board log: tg0_ticks_per_cycles wrapped negative).
+static void tg0_update(void)
+{
+    REG32(TG0 + 0x0C) = 1u << 31;
+    uint32_t t = ccount();
+    while ((REG32(TG0 + 0x0C) >> 31) && ccount() - t < 2000u) {}
 }
 
 static void run_timg(void)
@@ -271,9 +291,9 @@ static void run_timg(void)
     // rate: ticks of timer 0 (APB / 2) per 10000 CPU cycles
     REG32(TG0 + 0x00) = 0; REG32(TG0 + 0x18) = 0; REG32(TG0 + 0x1C) = 0; REG32(TG0 + 0x20) = 1;
     REG32(TG0 + 0x00) = (1u << 31) | (1u << 30) | (2u << 13);
-    REG32(TG0 + 0x0C) = 1; uint32_t a = REG32(TG0 + 0x04); uint32_t c0 = ccount();
+    tg0_update(); uint32_t a = REG32(TG0 + 0x04); uint32_t c0 = ccount();
     while (ccount() - c0 < 1000000u) {}
-    REG32(TG0 + 0x0C) = 1; uint32_t b = REG32(TG0 + 0x04); uint32_t c1 = ccount();
+    tg0_update(); uint32_t b = REG32(TG0 + 0x04); uint32_t c1 = ccount();
     REG32(TG0 + 0x00) = 0;
     line("HWG", "tg0_ticks_per_cycles", b - a, c1 - c0, 1);
     // alarm -> CPU interrupt 27 (level 3) through DPORT_PRO_TG_T0_LEVEL_INT_MAP; two delays give the fixed part
@@ -288,10 +308,15 @@ static void run_timg(void)
     }
     hwt_vec_end();
     REG32(TG0 + 0x98) = 0;
-    if (d1 == 0xFFFFFFFFu || d2 == 0xFFFFFFFFu) { line("HWG", "tg0_alarm_irq_timeout", 0, 0, 0); return; }
+    if (d1 == 0xFFFFFFFFu || d2 == 0xFFFFFFFFu) { line("HWG", "tg0_alarm_irq_timeout", 0, 0, 0);
+        hexline("HWG", "tg0_diag_int_raw", dbg_raw); hexline("HWG", "tg0_diag_int_st", dbg_st); hexline("HWG", "tg0_diag_t0config", dbg_cfg);
+        hexline("HWG", "tg0_diag_intenable", dbg_ena); hexline("HWG", "tg0_diag_interrupt", dbg_intpend); hexline("HWG", "tg0_diag_ps", dbg_ps); hexline("HWG", "tg0_diag_vecbase", dbg_vb);
+        return; }
     hwt_puts("HWG "); hwt_putu(hwt_mhz()); hwt_puts(" tg0_alarm_irq_ticks2000_20000_cycles "); hwt_putu(d1); hwt_sp(); hwt_putu(d2);
     hwt_puts(" cycles_per_tick_x100 "); hwt_putu((d2 - d1) * 100 / 18000u);
-    hwt_puts(" fixed_x100 "); hwt_putu(d1 * 100 - 2000u * ((d2 - d1) * 100 / 18000u)); hwt_puts("\r\n");
+    hwt_puts(" fixed_x100 ");
+    { int64_t f = ((int64_t)d1 * 18000 - 2000 * (int64_t)(d2 - d1)) * 100 / 18000; if (f < 0) { hwt_puts("-"); f = -f; } hwt_putu((uint32_t)f); }
+    hwt_puts("\r\n");
 }
 
 void hwt25_run(void)

@@ -83,8 +83,10 @@ void x32_irq_reset(void)
 
 static void recompute(int line)
 {
-    for (int s = 0; s < X32_NSOURCES; s++) if (route[s] == line && level[s]) { X.intpend |= 1u << line; return; }
-    X.intpend &= ~(1u << line);
+    // The interrupt matrix feeds the PRO CPU: X holds whichever core is running right now, which may be the APP CPU.
+    uint32_t *ip = x32_core_intpend(X32_PRO);
+    for (int s = 0; s < X32_NSOURCES; s++) if (route[s] == line && level[s]) { *ip |= 1u << line; return; }
+    *ip &= ~(1u << line);
 }
 
 void x32_irq_route(int source, int cpu_line)
@@ -106,7 +108,7 @@ void x32_irq_set(int source, bool lv)
 void x32_irq_pulse(int source)
 {
     if (source < 0 || source >= X32_NSOURCES || route[source] < 0) return;
-    X.intpend |= 1u << route[source];
+    *x32_core_intpend(X32_PRO) |= 1u << route[source];
 }
 
 // ---- DMA ----

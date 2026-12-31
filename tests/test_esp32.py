@@ -156,6 +156,9 @@ class Esp32Tests(unittest.TestCase):
             self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
             self.assertIn((240, 'ccompare2_l5', 'add'), r['HWQ'])
             self.assertIn((240, 'syscall_roundtrip'), r['HWT'])
+            # the alarm interrupt reaches the PRO CPU even while the APP CPU is the core that is running (interrupt matrix output)
+            self.assertIn('HWG 80 tg0_alarm_irq_ticks2000_20000_cycles', out)
+            self.assertIn('HWG 240 tg0_alarm_irq_ticks2000_20000_cycles', out)
             self.assertTrue(any(x[:2] == ['240', 'appcpu'] for x in r['HWK']))
             model = Path(d) / 'm.txt'
             subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
