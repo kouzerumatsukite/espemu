@@ -9,8 +9,9 @@
 #include <string.h>
 
 emu_t E;                                             // only E.tick is used by tft_spi.c
-int x32_gpio_level(int pin);
-int pin_level(int pin) { return x32_gpio_level(pin); }
+#include "components/esp32_periph.h"
+static int gpio_level(int pin) { return pin < 0 ? 1 : esp32_gpio_pin_level(pin, XE.cycles); }
+int pin_level(int pin) { return gpio_level(pin); }
 
 static int dc_pin = 2, cs_pin = -1;
 static const char *out_path;
@@ -19,9 +20,9 @@ static uint32_t tft_slave(void *ctx, int phase, uint32_t out, int width, uint64_
 {
     (void)ctx; (void)width;
     // Command and address phases are not used by displays; data bytes only, gated by CS and split into command / data by DC.
-    if (phase == 2 && (cs_pin < 0 || x32_gpio_level(cs_pin) == 0)) {
+    if (phase == 2 && (cs_pin < 0 || gpio_level(cs_pin) == 0)) {
         E.tick = tick / 3;                           // 480 MHz ticks -> 160 MHz
-        tft_spi_feed_byte((uint8_t)out, x32_gpio_level(dc_pin));
+        tft_spi_feed_byte((uint8_t)out, gpio_level(dc_pin));
     }
     return 0xFF;
 }
