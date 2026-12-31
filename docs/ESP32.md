@@ -177,7 +177,7 @@ and `spi_ll`; the DMA descriptor layout is `lldesc_t`. esp32emu has no TIMG mode
 old stubs on `main`, so those rows read `0` or `timeout` in the emulator until the SPI/I2S/DMA and interrupt-matrix PRs
 land; the board values are the point.
 
-**Not in the image** (needs a different setup): PSRAM costs and refill clocks need the module's PSRAM
+**Not in the image** (needs a different setup): PSRAM costs and refill clocks are **unmeasured** (the user's board has no PSRAM; every `psram_*` cost stays inferred). They need the module's PSRAM
 initialised with ESP-IDF's driver (WROVER or similar), a separate ESP-IDF-built test that skips cleanly without PSRAM; GPIO output
 to input latency, GPIO matrix delays, SPI/I2S pin waveforms, UART/SPI loopback and external-device timing need a wire or a logic analyzer.
 
