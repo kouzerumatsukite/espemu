@@ -1,0 +1,167 @@
+DT BEGIN
+DT add 9fc64695
+DT addx2 c0bbe675
+DT addx4 ef9e3355
+DT addx8 bf295605
+DT sub eb1f1f89
+DT subx2 6c184135
+DT subx4 262332a5
+DT subx8 80d8b83d
+DT and 2c9554db
+DT or 53895a17
+DT xor 8be3bd61
+DT mull 844e254f
+DT muluh 740983e7
+DT mulsh 35ca33f1
+DT mul16u 3328254f
+DT mul16s 1049254f
+DT min 9d66bb32
+DT max 9fd1085e
+DT minu 9cf27e18
+DT maxu e96e5204
+DT src 4725116c
+DT sll 55271634
+DT srl 80377d3c
+DT sra a1657cba
+DT ssa8l f46dcad6
+DT ssa8b fb073e9d
+DT nsa 4ca744bc
+DT nsau 9eea076b
+DT neg d7a3d485
+DT abs 17ad9577
+DT sext7 9def9249
+DT sext15 3c10be49
+DT clamps 9ffbae86
+DT slli5 623675a5
+DT slli31 4a2bb865
+DT srli7 baf03f46
+DT srai9 065d3ee5
+DT srai25 6057b67d
+DT extui d9d67c33
+DT extui2 116abe49
+DT moveqz aad83ef5
+DT movnez aad83ef5
+DT movltz aad83ef5
+DT movgez aad83ef5
+DT quou 1a25c8ca
+DT quos 129b74f1
+DT remu f377183a
+DT rems a50af5d3
+DT umul_aa_ll e3232136
+DT umul_aa_hl bdd515d1
+DT umul_aa_lh 35d6aafd
+DT umul_aa_hh e5b7679e
+DT mul_aa_ll 5e50c976
+DT mul_aa_hl 700118a0
+DT mul_aa_lh d44671cc
+DT mul_aa_hh dc58bf8e
+DT mul_ad_ll 3e60e44d
+DT mul_ad_hl 2461a818
+DT mul_ad_lh 7442aa63
+DT mul_ad_hh d4d3595f
+DT mul_da_ll 42f72d7a
+DT mul_da_hl 33263f9f
+DT mul_da_lh 5d480a1b
+DT mul_da_hh 8ec22392
+DT mul_dd_ll 5d5f9cf9
+DT mul_dd_hl 96e3fad6
+DT mul_dd_lh 32ac647f
+DT mul_dd_hh 624c2f93
+DT mula_aa_ll 284a8554
+DT mula_aa_hl 74b0fd23
+DT mula_aa_lh 7c65921b
+DT mula_aa_hh 8da28f0e
+DT mula_ad_ll 813371cf
+DT mula_ad_hl 0fd9e6c5
+DT mula_ad_lh f5927a2e
+DT mula_ad_hh 1eea24ce
+DT mula_da_ll 8c602ed9
+DT mula_da_hl c7559b3e
+DT mula_da_lh 73fcd1a2
+DT mula_da_hh 3f70f2f6
+DT mula_dd_ll cd67f566
+DT mula_dd_hl 972a31f9
+DT mula_dd_lh b24adf5a
+DT mula_dd_hh ebcabedf
+DT muls_aa_ll 97f0fc60
+DT muls_aa_hl 4e7573b1
+DT muls_aa_lh 6743a0e2
+DT muls_aa_hh 2a0d24b3
+DT muls_ad_ll 5dc4252a
+DT muls_ad_hl 549892a1
+DT muls_ad_lh ecfa0976
+DT muls_ad_hh 9af9df7b
+DT muls_da_ll b5752556
+DT muls_da_hl 0574d3c6
+DT muls_da_lh b59cd017
+DT muls_da_hh 46169394
+DT muls_dd_ll 59e0db03
+DT muls_dd_hl c4d40b66
+DT muls_dd_lh 38acddb7
+DT muls_dd_hh 90ff34f9
+DT branches 0f8b6b29
+DT loadstore 76b06c31
+DT s32c1i 4145b2d5
+DT loops cda1ae0d
+DT call4 d669fea4
+DT call8 9e36f835
+DT call12 0b2d0ebd
+DT fadd 63a92a07
+DT fsub bf0feedb
+DT fmul 815189e4
+DT fmadd 5cc5075c
+DT fmsub 33ac6794
+DT fneg ea8eba90
+DT fabs 6a8eba90
+DT fmov ea8eba90
+DT fround0 21a711f2
+DT fround5 4ada43ea
+DT ftrunc0 be6bbf89
+DT ftrunc3 a35d13a0
+DT ffloor0 ce291156
+DT fceil0 26eb3822
+DT futrunc0 416482ea
+DT futrunc4 e1cbedc4
+DT ffloat0 52c4aafe
+DT ffloat6 e2c4aafe
+DT fufloat0 822526d5
+DT fufloat3 6a2526d5
+DT fun c11a8ca2
+DT foeq edb54dab
+DT fueq 985d7ed8
+DT folt a4ca61c2
+DT fult 17c271f1
+DT fole 1bc7e0f0
+DT fule 455de5ef
+DT fmoveqz b367f2da
+DT fmovnez 69e01730
+DT fmovltz ed8ed634
+DT fmovgez 2c9c1f0a
+DT fmovf 69e01730
+DT fdiv 215321bd
+DT exc illegal n=1 [0 400837e0 0 60030]
+DT exc syscall n=1 [1 400837ee 0 60030]
+DT exc div0 n=1 [6 40083803 0 60030]
+DT exc rem0 n=1 [6 40083813 0 60030]
+DT exc load0 n=1 [1c 40083821 0 60030]
+DT exc store0 n=1 [1d 4008382e 0 60030]
+DT exc cp0 n=1 [20 40083845 0 60030]
+DT exc double n=1 [200 40083862 0 60030]
+DT exc alloca n=0
+DT exc alloca_r 77
+DT exc soft7 n=1 [4 400838b9 0 60030]
+DT exc soft29 n=1 [103 400838d9 20000000 60021]
+DT exc two n=1 [103 40083907 20000080 60021]
+DT exc masked n=1 [103 40083936 20000000 60022]
+DT exc timer0 n=1 [4 40083962 0 60030]
+DT exc timer1 n=1 [103 40083989 8000 60020]
+DT exc timer2 n=1 [105 400839b1 10000 60020]
+DT exc rsil 20 23 25 20
+DT ldinc b2a0f527
+DT lddec 3cbba063
+DT mula_da_ll_ldinc 81282cd8
+DT mula_da_hh_lddec 631ff7a6
+DT mula_dd_ll_ldinc d7c62dc9
+DT mula_dd_lh_lddec d8ae2bf8
+DT mula_dd_hl_ldinc_self 4741753f
+DT END

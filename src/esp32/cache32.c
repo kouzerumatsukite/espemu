@@ -31,7 +31,6 @@ static uint16_t mmu1[MMU_ENTRIES];
 static bool on1;
 static kcore_t K[2];
 static uint32_t c_sets, c_ways, c_shift;
-int x32_core;
 x32_cache_stats X32S;
 uint8_t *x32_psram;
 uint32_t x32_psram_size;

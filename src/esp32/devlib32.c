@@ -29,6 +29,7 @@ static void sync_clock(void)
 
 static void dport_write_hook(uint32_t off, uint32_t v, uint64_t cyc)
 {
+    if (off >= 0x2C && off <= 0x38) x32_appcpu_ctrl_written();                             // DPORT_APPCPU_CTRL_A..D: start / stop the APP CPU (smp32.c)
     if (off == 0x40) { XE.cache_on = (v >> 3) & 1; if (v & 0x10) x32_cache_flush(); }   // DPORT_PRO_CACHE_CTRL: enable, flush
 }
 
