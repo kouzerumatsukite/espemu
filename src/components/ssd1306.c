@@ -310,8 +310,11 @@ static int i2c_master_level(int pin)
     return 1;
 }
 
+void (*ssd1306_ack_hook)(int low);       // set by a host with more than 16 pins (esp32emu): drives its SDA pad itself
+
 static void ssd_set_ack(int low)
 {
+    if (ssd1306_ack_hook) { ssd1306_ack_hook(low); return; }
     if (ssd_sda_pin < 0 || ssd_sda_pin > 15) return;
     ext_level[ssd_sda_pin] = low ? 0 : -1;
     if (low) level_now &= ~(1u << ssd_sda_pin);

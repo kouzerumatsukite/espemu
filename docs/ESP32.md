@@ -348,3 +348,11 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
 - **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+
+## SSD1306 OLED on GPIO pins (`src/esp32/oled32.c`)
+
+`--oled-i2c SDA,SCL[,ADDR]` or `--oled-spi MOSI,SCK,DC[,CS]` (with `--oled-size`, `--oled-controller`, `--oled-out FILE.png`) attaches
+the ESP8266 emulator's SSD1306/SH1106/SSD1309 panel model (`src/components/ssd1306.c`) to ordinary GPIO pins, for firmware that
+bit-bangs the bus (ESP32fun's `i2c_oled` and `spi_oled`). The GPIO out hook feeds the decoder with the levels the chip drives; the
+slave ACK pulls SDA low through the external-drive path. `GPIO_PINn_PAD_DRIVER` (open drain) is modelled so a 1 releases the pad,
+and external pull-ups are assumed on SDA/SCL. Not modelled: the hardware I2C and SPI peripherals driving the panel, clock stretching.

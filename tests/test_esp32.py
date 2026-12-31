@@ -159,6 +159,23 @@ class Esp32Tests(unittest.TestCase):
         self.assertIn('Count: 0\nhi\n', out)
         self.assertIn('Count: 3', out)
 
+    def test_esp32fun_oled_demos_draw_on_gpio_attached_ssd1306(self):
+        # ESP32fun's bit-banged I2C (open-drain SDA, slave ACK) and SPI OLED demos
+        d = ROOT / 'examples' / 'esp32' / 'esp32fun'
+        with tempfile.TemporaryDirectory() as t:
+            blank = Path(t) / 'blank.png'
+            run('-q', '--ms', '1', '--oled-spi', '23,18,26,5', '--oled-out', blank, d / 'spi_oled.elf')
+            rc, out, err = run('-q', '--ms', '1500', '--oled-i2c', '21,22', '--oled-out', Path(t) / 'i2c.png', d / 'i2c_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertIn('initializing i2c oled...done.', out)
+            self.assertNotEqual((Path(t) / 'i2c.png').read_bytes(), blank.read_bytes())
+            rc, out, err = run('-q', '--ms', '1500', '--oled-spi', '23,18,26,5', '--oled-out', Path(t) / 'spi.png', d / 'spi_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertNotEqual((Path(t) / 'spi.png').read_bytes(), blank.read_bytes())
+            # no panel attached: the demo sees no ACK
+            rc, out, err = run('-q', '--ms', '1500', d / 'i2c_oled.elf')
+            self.assertIn('OLED initialization failed', out)
+
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction
         # raises Coprocessor0Disabled (cause 32), which the ROM vector cannot handle: the run stops.

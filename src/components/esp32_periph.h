@@ -81,6 +81,7 @@ uint64_t esp32_uart_tx_wait(int port, uint64_t cyc);               // CPU cycles
 
 typedef void (*esp32_gpio_out_fn)(int pin, int level, uint64_t cyc);
 void     esp32_gpio_set_out_hook(esp32_gpio_out_fn fn);          // called when a pin's driven level changes
+int      esp32_gpio_chip_level(int pin, uint64_t cyc);            // level the chip drives on the pad, 1 when it releases it
 void     esp32_gpio_set_input(int pin, int level, uint64_t cyc); // external drive; ignored while the pin drives itself
 int      esp32_gpio_pin_level(int pin, uint64_t cyc);
 uint32_t esp32_gpio_periph_in(int signal, uint64_t cyc);         // level of a peripheral input signal (matrix, IO_MUX)
