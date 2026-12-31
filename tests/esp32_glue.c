@@ -51,6 +51,50 @@ int main(void)
     x32_peri_write(0x3FF5F000u + 0xA4, 1, 0);
     CHECK(!(X.intpend & (1u << 9)));
 
+    // Interrupt matrix per core: the same source goes to PRO line 5 and APP line 8 through their own maps
+    // (software interrupt FROM_CPU_INTR0 is source 24 at DPORT 0x0DC).
+    x32_peri_write(0x3FF00104u + 4 * 24, 5, 0);
+    x32_peri_write(0x3FF00218u + 4 * 24, 8, 0);
+    uint32_t *app_ip = x32_core_intpend(1);
+    x32_peri_write(0x3FF000DCu, 1, 0);
+    CHECK(X.intpend & (1u << 5));
+    CHECK(*app_ip & (1u << 8));
+    CHECK(!(X.intpend & (1u << 8)) && !(*app_ip & (1u << 5)));
+    x32_peri_write(0x3FF000DCu, 0, 0);
+    CHECK(!(X.intpend & (1u << 5)) && !(*app_ip & (1u << 8)));
+    x32_peri_write(0x3FF00218u + 4 * 24, 9, 0);                                      // remapping the APP side moves only the APP line
+    x32_peri_write(0x3FF000DCu, 1, 0);
+    CHECK((X.intpend & (1u << 5)) && (*app_ip & (1u << 9)) && !(*app_ip & (1u << 8)));
+    x32_peri_write(0x3FF000DCu, 0, 0);
+
+    // Lines 6, 7, 11, 15, 16 and 29 are the core's own: a source mapped there is disconnected. It neither raises the line
+    // nor clears a timer tick that is pending on it.
+    static const int own[] = { 6, 7, 11, 15, 16, 29 };
+    for (unsigned k = 0; k < sizeof own / sizeof own[0]; k++) {
+        const uint32_t bit = 1u << own[k];
+        for (int c = 0; c < 2; c++) {
+            const uint32_t map = c ? 0x3FF00218u : 0x3FF00104u, was = *x32_core_intpend(c);
+            *x32_core_intpend(c) = was & ~bit;
+            x32_peri_write(map + 4 * 24, (uint32_t)own[k], 0);
+            x32_peri_write(0x3FF000DCu, 1, 0);
+            CHECK(!(*x32_core_intpend(c) & bit));
+            *x32_core_intpend(c) |= bit;
+            x32_peri_write(0x3FF000DCu, 0, 0);
+            x32_peri_write(map + 4 * 25, (uint32_t)own[k], 0);
+            CHECK(*x32_core_intpend(c) & bit);
+            *x32_core_intpend(c) = was;
+        }
+    }
+
+    // A source that is high before the APP CPU leaves reset is still pending once it runs.
+    x32_peri_write(0x3FF00218u + 4 * 24, 9, 0);
+    x32_peri_write(0x3FF000DCu, 1, 0);
+    x32_app_start(0x40080000u);
+    CHECK(*x32_core_intpend(1) == (1u << 9));
+    x32_peri_write(0x3FF000DCu, 0, 0);
+    CHECK(!(*x32_core_intpend(1) & (1u << 9)));
+    x32_app_stop();
+
     // UART0 TX byte reaches the output hook's stream; the TX FIFO counter follows the baud rate
     char buf[16] = ""; FILE *f = fmemopen(buf, sizeof buf, "w"); x32_uart_out = f;
     x32_uart_tx('Q'); fflush(f);

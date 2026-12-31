@@ -9,6 +9,7 @@
 // Shared: memory, peripherals, flash cache, the peripheral bus and the clock.
 #include "esp32.h"
 #include "x32_internal.h"
+#include "dev32.h"
 #include "../components/esp32_periph.h"
 #include <string.h>
 
@@ -104,6 +105,7 @@ void x32_app_start(uint32_t entry)
     park.cpu.ccount_adj = (uint32_t)-(uint32_t)park.cycles;
     app_on = 1;
     XE.smp = 1;
+    x32_irq_core_started(X32_APP);           // sources that were asserted before the start are still asserted
 }
 
 void x32_app_stop(void)

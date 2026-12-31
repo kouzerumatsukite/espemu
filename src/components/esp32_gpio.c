@@ -45,8 +45,16 @@ static int drive(int p, uint64_t cyc, int *lvl)
     if (out_sel[p] & (1u << 10) || sig < 0) oen = (en[p >> 5] >> (p & 31)) & 1;
     else oen = sig_oen[sig];
     if (out_sel[p] & (1u << 11)) oen ^= 1;
+    if (oen && l && ((pin_cfg[p] >> 2) & 1)) oen = 0;        // GPIO_PINn_PAD_DRIVER: open drain, a 1 releases the pad
     *lvl = l;
     return oen;
+}
+
+// What the chip itself puts on the pad: its driven level, or 1 when it does not drive (released / input, as an I2C master sees it).
+int esp32_gpio_chip_level(int p, uint64_t cyc)
+{
+    int l;
+    return drive(p, cyc, &l) ? l : 1;
 }
 
 int esp32_gpio_pin_level(int p, uint64_t cyc)
@@ -69,9 +77,13 @@ static void irq_update(void)
     esp32_irq_set_core(1, ESP32_SRC_GPIO, ((app0 & am0) | (app1 & am1)) != 0);
 }
 
+static int in_reeval;                                    // set_input from an out hook must not re-enter
+
 void esp32_gpio_reevaluate(uint64_t cyc)
 {
     int changed = 0;
+    if (in_reeval) return;
+    in_reeval = 1;
     for (int p = 0; p < NPIN; p++) {
         if (!valid_pin(p)) continue;
         int dl, d = drive(p, cyc, &dl);
@@ -93,6 +105,7 @@ void esp32_gpio_reevaluate(uint64_t cyc)
         last_lvl = lvl ? last_lvl | bit : last_lvl & ~bit;
     }
     (void)changed;
+    in_reeval = 0;
     irq_update();
 }
 

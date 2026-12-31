@@ -148,6 +148,9 @@ static void IRAM cache_flush(void)
     uint32_t t = ccount();
     while (!(REG32(0x3FF00040u) & (1u << 5)) && ccount() - t < 2000000u) {}   // FLUSH_DONE (the emulator never sets it)
     REG32(0x3FF00040u) &= ~(1u << 4);
+    // The first board run showed flat probe rows (cold = warm) with the register flush alone, so also call the ROM's own
+    // Cache_Flush(0) (esp32.rom.ld: 0x40009a14), which IDF uses.
+    ((void (*)(int))0x40009a14u)(0);
 }
 
 static const volatile uint32_t *addrs[4096];
@@ -172,6 +175,25 @@ static void IRAM probe(const char *name, int n)
     (void)sink;
 }
 
+// The same measurement the HWTEST23 drom_stride row makes (zero-overhead loop, no per-access CCOUNT, no pointer table). The
+// per-access probe above read 5 cycles for everything on the first board runs; this one shows whether that is the probe or the chip.
+static void IRAM probe_lin(const char *name, int n, int stride)
+{
+    uint32_t c[2] = { 0, 0 }, sink = 0;
+    cache_flush();
+    for (int pass = 0; pass < 2; pass++) {
+        const uint8_t *p = (const uint8_t *)flash_blob + 0x10000;
+        uint32_t t0, t1, v;
+        __asm__ volatile("memw\n rsr.ccount %0\n loop %4, 2f\n l32i %2, %1, 0\n add %3, %3, %2\n add %1, %1, %5\n 2: rsr.ccount %2\n"
+                         : "=&a"(t0), "+a"(p), "=&a"(t1), "+a"(sink) : "a"(n), "a"(stride) : "memory");
+        (void)v;
+        c[pass] = t1 - t0;
+    }
+    puts_("HWC "); putu(mhz_now); sp(); puts_(name); sp(); putu((uint32_t)n); sp();
+    putu((uint32_t)(((uint64_t)c[0] * 100) / (uint32_t)n)); sp(); putu((uint32_t)(((uint64_t)c[1] * 100) / (uint32_t)n));
+    puts_("\r\n");
+}
+
 static char nbuf[48];
 static const char *mkname(const char *a, int x, const char *b, int y)
 {
@@ -181,8 +203,26 @@ static const char *mkname(const char *a, int x, const char *b, int y)
     *o = 0; return nbuf;
 }
 
+static void IRAM first_access(void)
+{
+    // one load right after the flush and again: separates "the flush did nothing" from "the probe loop hides the misses"
+    uint32_t t0, t1, t2, v;
+    const volatile uint32_t *p = (const volatile uint32_t *)((const uint8_t *)flash_blob + 0x8000);
+    cache_flush();
+    __asm__ volatile("memw\n rsr.ccount %0\n l32i %3,%4,0\n add %3,%3,%3\n rsr.ccount %1\n l32i %3,%4,0\n add %3,%3,%3\n rsr.ccount %2\n"
+                     : "=&a"(t0), "=&a"(t1), "=&a"(t2), "=&a"(v) : "a"(p) : "memory");
+    puts_("HWC "); putu(mhz_now); puts_(" first_access_after_flush 1 "); putu((t1 - t0) * 100); sp(); putu((t2 - t1) * 100); puts_("\r\n");
+}
+
 static void run_cache(void)
 {
+    first_access();
+    {   // linear probes after a flush: cold vs warm per access, x100
+        static const int lstr[] = { 4, 32, 128, 4096 };
+        for (unsigned i = 0; i < 4; i++) probe_lin(mkname("lin_stride_", lstr[i], 0, 0), lstr[i] == 4096 ? 48 : 256, lstr[i]);
+        static const int lcap[] = { 256, 512, 768, 1024, 2048 };
+        for (unsigned i = 0; i < 5; i++) probe_lin(mkname("lin_cap_lines_", lcap[i], 0, 0), lcap[i], 32);
+    }
     static const int strides[] = { 4, 8, 16, 32, 64, 128, 256 };
     for (unsigned s = 0; s < sizeof strides / sizeof strides[0]; s++) {          // line size and refill cost
         int n = 1024; if (strides[s] * n > 256 * 1024) n = 256 * 1024 / strides[s];
@@ -452,7 +492,7 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v1 (HWTEST23 + HWTEST24)\r\n");
+    puts_("\r\nHWT begin hwtest_all v4 (HWTEST23 + 24 + 25)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif

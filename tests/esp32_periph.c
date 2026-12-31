@@ -2,6 +2,11 @@
 #include "components/esp32_periph_internal.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
+#include <stdint.h>
+// the library links the linked-list DMA walker (UHCI0); this test has no guest RAM
+bool x32_dma_read(uint32_t a, void *dst, uint32_t n) { (void)a; (void)dst; (void)n; return false; }
+bool x32_dma_write(uint32_t a, const void *src, uint32_t n) { (void)a; (void)src; (void)n; return false; }
 
 static int failures;
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #e); failures++; } } while (0)
@@ -236,6 +241,24 @@ static void test_wdt(void)
     CHECK((R(TG0 + 0x48, 3500) >> 31) == 1);
 }
 
+// Resetting the timer group through DPORT_PERIP_RST_EN brings back the flash-boot watchdog (real board: rst:0x7 about 0.3 s later).
+static void test_wdt_flashboot(void)
+{
+    boot();
+    int cause;
+    W(0x3FF000C4u, 1u << 13, 100);
+    W(0x3FF000C4u, 0, 100);
+    CHECK(esp32_reset_pending(&cause) == 0);
+    run_to(100 + 26000000u + 10);
+    CHECK(esp32_reset_pending(&cause) == ESP32_RESET_SYSTEM && cause == 7);
+    // disabling it again (what the firmware does) stops the reset
+    boot();
+    W(0x3FF000C4u, 1u << 13, 100); W(0x3FF000C4u, 0, 100);
+    W(TG0 + 0x64, 0x50D83AA1u, 200); W(TG0 + 0x48, 0, 200); W(TG0 + 0x64, 0, 200);
+    run_to(100 + 26000000u + 10);
+    CHECK(esp32_reset_pending(&cause) == 0);
+}
+
 static void test_rtc(void)
 {
     boot();
@@ -373,7 +396,7 @@ static void test_bus(void)
 int main(void)
 {
     test_clock(); test_cost(); test_uart(); test_uart_irq(); test_intmatrix(); test_gpio(); test_gpio_matrix();
-    test_timg(); test_wdt(); test_rtc(); test_efuse(); test_i2c(); test_ledc(); test_bus();
+    test_timg(); test_wdt(); test_wdt_flashboot(); test_rtc(); test_efuse(); test_i2c(); test_ledc(); test_bus();
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
     puts("esp32 periph tests ok");
     return 0;

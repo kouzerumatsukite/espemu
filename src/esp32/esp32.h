@@ -152,7 +152,8 @@ typedef struct {
     uint64_t brdy;            // ... any boolean register
     uint64_t accrdy;          // ... MAC16 accumulator (RSR ACCLO/ACCHI waits for it)
     uint64_t cat[X32_C_N];    // cycles per category (whole run)
-    int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit)
+    int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit, 4 reset requested: main reboots the chip)
+    int reboot_cause;         // ROM reset reason (rst:0x..) for stop == 4
     const char *stop_why;
     bool trace;               // --trace: one line per instruction to stderr
     uint64_t trace_left;
@@ -186,6 +187,9 @@ uint32_t x32_ccount(void);
 static inline uint32_t *x32_areg(unsigned n) { return &X.ar[(X.wb * 4 + n) & 63]; }
 void x32_exception(uint32_t cause, uint32_t vaddr, uint32_t pc);
 void x32_halt(const char *why);
+extern int x32_wdt_resets;                         // --wdt: 1 (default) watchdog resets reboot the chip, 0 they are ignored
+extern int x32_last_reset;                         // reset reason of the current boot (ROM rtc_get_reset_reason), 1 = power on
+void x32_peri_reboot(void);                        // peripherals back to their reset state, RTC and power-on state kept
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
 void x32_rom_boot_log(void);                         // the ROM bootloader messages of a direct boot from flash 0x1000
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
@@ -250,7 +254,8 @@ void     x32_peri_reset(void);
 void     x32_peri_rom_boot(void);                             // clocks as the ROM leaves them (XTAL) for a direct boot
 void     x32_uart_tx(uint8_t c);                              // ROM output path (waits like the ROM if the FIFO is full)
 void     x32_uart_rx_push(const uint8_t *p, size_t n);        // host input for UART0
-extern FILE *x32_uart_out;
+extern FILE *x32_uart_out, *x32_uart1_out;
+void     x32_uart1_inject(const uint8_t *p, size_t n, double at_ms);   // host bytes on UART1 RX (the UHCI0 DMA examples)
 
 // rom32.c: vectors + C implementations of mask ROM functions (windowed ABI)
 void x32_rom_install(void);

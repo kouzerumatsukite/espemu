@@ -13,7 +13,7 @@ SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $
 HEADERS = $(wildcard src/*.h src/components/*.h)
 # Classic ESP32 (LX6) runner with the cycle model: separate binary, shares no code with the ESP8266 emulator.
 # Wildcards: a thread adds files under src/esp32/ or src/components/esp32_*.c without touching this line.
-ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c) src/components/tft_spi.c src/components/png_writer.c
+ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c) src/components/tft_spi.c src/components/ssd1306.c src/components/png_writer.c
 ESP32_HEADERS = $(wildcard src/esp32/*.h src/components/esp32_*.h) src/esp32/rom/vectors.inc
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 WIN_GUI_LDFLAGS := $(if $(filter Windows_NT,$(OS)),-mconsole -lcomdlg32,)
@@ -127,10 +127,10 @@ build/test-host.o: src/main.c $(HEADERS)
 	$(CC) $(TEST_CFLAGS) -Isrc -Dmain=emu_original_main -c $< -o $@
 
 # CPU-independent ESP32 peripheral library (also linked into esp32emu through src/esp32/devlib32.c)
-ESP32_LIB_SRC = $(addprefix src/components/esp32_,periph.c dport.c rtc.c uart.c gpio.c timg.c i2c.c ledc.c efuse.c)
+ESP32_LIB_SRC = $(addprefix src/components/esp32_,periph.c dport.c rtc.c uart.c gpio.c timg.c i2c.c ledc.c efuse.c dma.c)
 build/test-esp32-periph: tests/esp32_periph.c $(ESP32_LIB_SRC) $(wildcard src/components/esp32_periph*.h)
 	@mkdir -p build
-	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/esp32_periph.c $(ESP32_LIB_SRC)
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ tests/esp32_periph.c $(ESP32_LIB_SRC)
 
 build/test-esp32-glue: tests/esp32_glue.c $(ESP32_SRC) $(ESP32_HEADERS)
 	@mkdir -p build

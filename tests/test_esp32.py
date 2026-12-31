@@ -125,6 +125,19 @@ class Esp32Tests(unittest.TestCase):
             self.assertIn('_WindowOverflow8', prof.read_text())
             self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
 
+    def test_watchdog_reset_reboots_like_the_board(self):
+        # tests/fixtures/hwtest_all_v1_wdt_reset.bin is the first hwtest_all image: it pulsed DPORT_PERIP_RST_EN for the timer
+        # group, which brings the TIMG0 flash-boot watchdog back, and the real board answered with rst:0x7 about 0.3 s later,
+        # over and over. The emulator reboots with the same ROM banner; --wdt off ignores the watchdog.
+        fx = ROOT / 'tests' / 'fixtures' / 'hwtest_all_v1_wdt_reset.bin'
+        out = run('-q', '--ms', '6000', fx)[1]
+        self.assertGreaterEqual(out.count('HWT begin'), 2)
+        self.assertIn('rst:0x7 (TG0WDT_SYS_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)', out)
+        self.assertNotIn('HWT end', out)
+        out = run('-q', '--wdt', 'off', '--ms', '12000', fx)[1]
+        self.assertEqual(out.count('HWT begin'), 1)
+        self.assertIn('HWT end', out)
+
     def test_hwtest24_runs_and_reports_the_cache_model(self):
         # hwtest_all (HWTEST23 + 24 + 25 in one image: what the user flashes on a board) runs unchanged in the
         # emulator and the report script recovers the cache geometry of the cost table from its probes.
@@ -143,6 +156,9 @@ class Esp32Tests(unittest.TestCase):
             self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
             self.assertIn((240, 'ccompare2_l5', 'add'), r['HWQ'])
             self.assertIn((240, 'syscall_roundtrip'), r['HWT'])
+            # the alarm interrupt reaches the PRO CPU even while the APP CPU is the core that is running (interrupt matrix output)
+            self.assertIn('HWG 80 tg0_alarm_irq_ticks2000_20000_cycles', out)
+            self.assertIn('HWG 240 tg0_alarm_irq_ticks2000_20000_cycles', out)
             self.assertTrue(any(x[:2] == ['240', 'appcpu'] for x in r['HWK']))
             model = Path(d) / 'm.txt'
             subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
@@ -158,6 +174,40 @@ class Esp32Tests(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertIn('Count: 0\nhi\n', out)
         self.assertIn('Count: 3', out)
+
+    def test_esp32fun_uart1_uhci_dma(self):
+        # UART1 + UHCI0 linked-list DMA (ESP32fun uart_dma_*): TX descriptor out of memory, RX packet ended by the idle timer
+        import zlib
+        d = ROOT / 'examples' / 'esp32' / 'esp32fun'
+        with tempfile.TemporaryDirectory() as t:
+            tx = Path(t) / 'tx.bin'
+            rc, out, err = run('-q', '--ms', '2500', '--uart1-out', tx, d / 'uart_dma_tx.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.count('UART1 DMA transmission: DONE (0)'), 3, out)
+            self.assertEqual(tx.read_bytes(), b'UART1 via UHCI0 and real UDMA\r\n' * 3)
+            echo = Path(t) / 'echo.bin'
+            rc, out, err = run('-q', '--ms', '3000', '--uart1-in', 'hello dma', '--uart1-in-ms', '500', '--uart1-out', echo, d / 'uart_dma_echo.elf')
+            self.assertIn('Echoed 9 DMA bytes', out)
+            self.assertEqual(echo.read_bytes(), b'hello dma')
+            rc, out, err = run('-q', '--ms', '3000', '--uart1-in', 'abcdefgh', '--uart1-in-ms', '300', d / 'uart_dma_rx_ring.elf')
+            self.assertIn('8 bytes, CRC32=%08x' % zlib.crc32(b'abcdefgh'), out)
+
+    def test_esp32fun_oled_demos_draw_on_gpio_attached_ssd1306(self):
+        # ESP32fun's bit-banged I2C (open-drain SDA, slave ACK) and SPI OLED demos
+        d = ROOT / 'examples' / 'esp32' / 'esp32fun'
+        with tempfile.TemporaryDirectory() as t:
+            blank = Path(t) / 'blank.png'
+            run('-q', '--ms', '1', '--oled-spi', '23,18,26,5', '--oled-out', blank, d / 'spi_oled.elf')
+            rc, out, err = run('-q', '--ms', '1500', '--oled-i2c', '21,22', '--oled-out', Path(t) / 'i2c.png', d / 'i2c_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertIn('initializing i2c oled...done.', out)
+            self.assertNotEqual((Path(t) / 'i2c.png').read_bytes(), blank.read_bytes())
+            rc, out, err = run('-q', '--ms', '1500', '--oled-spi', '23,18,26,5', '--oled-out', Path(t) / 'spi.png', d / 'spi_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertNotEqual((Path(t) / 'spi.png').read_bytes(), blank.read_bytes())
+            # no panel attached: the demo sees no ACK
+            rc, out, err = run('-q', '--ms', '1500', d / 'i2c_oled.elf')
+            self.assertIn('OLED initialization failed', out)
 
     def test_rom_direct_boot_matches_board_log(self):
         # whole-flash image with the app at 0x1000 (esptool write_flash 0x0): ROM boot log, CPU on the 40 MHz crystal.

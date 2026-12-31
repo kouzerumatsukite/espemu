@@ -146,6 +146,21 @@ small operands takes 4 cycles on the board, `flash_add` at 240 MHz reads 0.25 cy
 interrupt flag stays 0. `tools/esp32_cycle_compare.py BOARD.log EMU.log` lists the remaining differences (about a third of 255 rows
 differ by a cycle or more, most of them the contention rows and a few 240 MHz memory rows).
 
+## Watchdog and resets in `esp32emu`
+
+`esp32emu` does what the chip does on a reset: it prints the ROM banner (`ets Jun  8 2016 ...`, `rst:0x7 (TG0WDT_SYS_RESET),boot:0x13
+(SPI_FAST_FLASH_BOOT)`, `configsip` ... `mode:DIO, clock div:2`), loads the app again, and starts it at its entry with CCOUNT at 0
+(the ROM and the second-stage bootloader are not run; flash contents come from the image again). Causes: TIMG0/TIMG1 and RTC
+watchdogs (`rst:0x7`, `0x8`, `0x9`, `0xb`, `0xd`, `0x10`) and the software reset bits. `ets_get_reset_reason`-style ROM calls return the cause.
+`--wdt off` ignores watchdog resets (default on, like every accuracy model).
+
+The state the bootloader leaves is "watchdogs off", the emulator starts there. A DPORT_PERIP_RST_EN pulse on the timer group
+(bit 13/15) puts that group back to its reset state, and the reset value of `TIMG_WDTCONFIG0` has flash-boot mode on
+(`WDT_FLASHBOOT_MOD_EN`, bit 14): the watchdog runs without `EN`, stage 0 resets the system after `WDTCONFIG2` = 26,000,000 APB ticks
+(about 0.33 s at 80 MHz). That is what the first board run of `hwtest_all` hit (see the HWTEST25 timer test): `tests/fixtures/hwtest_all_v1_wdt_reset.bin`
+is that image and `tests/test_esp32.py` checks that it reboots with `rst:0x7` over and over, as the board log did, and that `--wdt off` lets it finish.
+The timeout of a reset group is the register's reset value (from the register description, not measured).
+
 ## SPI, I2S and DMA
 
 `src/components/esp32_{spi,i2s,dma}.c` model SPI2 (HSPI, `0x3FF64000`), SPI3 (VSPI, `0x3FF65000`), I2S0/I2S1
@@ -367,7 +382,31 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Time.** Use `XE.tick` (480 ticks per us), `XE.tpc` and `x32_apb_ticks()`. A device reports its next action through `next_event()`. `x32_run` calls `event()` when the tick is reached, and WAITI wakes for it.
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
-- **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+- **Dual core.** `X`/`XE` hold the running core and `smp32.c` parks the other one. Interrupts are routed per core, see below.
+
+### Interrupt routing per core
+
+The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and one level per source and core. A level or pulse reaches the INTERRUPT bits of every core whose map routes the source, through `x32_core_intpend()`, so the APP CPU gets peripheral interrupts while it is parked or running. `x32_irq_*_core(core, ...)` sets one core only; the plain `x32_irq_set/pulse/route` keep their old meaning (both cores / PRO map). The peripheral library's sinks now carry the core number.
+
+CPU lines 6, 7, 11, 15, 16 and 29 are the core's own timers, software and profiling interrupts. Mapping a source to one of them disconnects it, so it neither raises nor clears that line. When the APP CPU leaves reset it takes over the sources that are already high.
+
+## SSD1306 OLED on GPIO pins (`src/esp32/oled32.c`)
+
+`--oled-i2c SDA,SCL[,ADDR]` or `--oled-spi MOSI,SCK,DC[,CS]` (with `--oled-size`, `--oled-controller`, `--oled-out FILE.png`) attaches
+the ESP8266 emulator's SSD1306/SH1106/SSD1309 panel model (`src/components/ssd1306.c`) to ordinary GPIO pins, for firmware that
+bit-bangs the bus (ESP32fun's `i2c_oled` and `spi_oled`). The GPIO out hook feeds the decoder with the levels the chip drives; the
+slave ACK pulls SDA low through the external-drive path. `GPIO_PINn_PAD_DRIVER` (open drain) is modelled so a 1 releases the pad,
+and external pull-ups are assumed on SDA/SCL. Not modelled: the hardware I2C and SPI peripherals driving the panel, clock stretching.
+
+## UART1 + UHCI0 DMA (`src/components/esp32_uart.c`)
+
+UHCI0 (0x3FF54000) links UART1 to the shared linked-list DMA (`esp32_dma.c`): `DMA_OUT_LINK` (0x24) feeds the TX FIFO from descriptors as
+fast as the FIFO has room, `DMA_IN_LINK` (0x28) stores received bytes, and with `CONF0.UART_IDLE_EOF_EN` an idle gap of UART `IDLE_CONF`
+(0x40) source clocks after the last byte ends the packet (length written back, owner cleared, EOF, `IN_SUC_EOF`). Register and interrupt
+bit numbers are the ones ESP32fun's `fun_uart_udma_esp32.h` uses (ESP-IDF `uhci_reg.h`); everything about timing is inferred, and the
+classic-chip erratum of needing four spare bytes in the last RX descriptor is not modelled. UART baud generation now honours
+`CONF0.TICK_REF_ALWAYS_ON` (bit 27): cleared, the divider counts the 1 MHz REF_TICK, which ESP32fun uses for UART1.
+`--uart1-in TEXT [--uart1-in-ms N]` puts bytes on UART1's RX pin and `--uart1-out FILE` records what UART1 sends.
 
 ## ROM direct boot (app at flash 0x1000)
 
