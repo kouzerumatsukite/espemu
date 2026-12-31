@@ -61,6 +61,10 @@ build/esp32emu-asan: $(ESP32_SRC) $(ESP32_HEADERS)
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc/esp32 -o $@ $(ESP32_SRC) -lm
 
+build/test-esp32-cache: tests/test_esp32_cache.c src/esp32/cache32.c src/esp32/esp32.h src/esp32/x32_internal.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc/esp32 -o $@ tests/test_esp32_cache.c src/esp32/cache32.c
+
 esp32: $(ESP32_OUT)
 
 $(GUI_OUT): $(SRC) src/gui_sdl.c $(HEADERS)
@@ -196,9 +200,10 @@ build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/host_dns.c src/host_dns.c
 
-test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan build/test-esp32-periph build/test-esp32-glue
+test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan build/test-esp32-periph build/test-esp32-glue build/test-esp32-cache
 	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-periph
 	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-glue
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-cache
 	ASAN_OPTIONS=detect_leaks=0 build/test-peripherals
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi

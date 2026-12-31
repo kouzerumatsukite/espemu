@@ -36,8 +36,8 @@ static void spi_start(uint32_t base, int n)
 // ---- register access ----
 uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 {
+    { uint32_t cv; if (x32_cache_reg_read(a, &cv)) return cv; }                    // cache control, flash MMU tables
     { uint32_t dv; if (x32_dev_read(a, pc, &dv)) return dv; }
-    if (a - 0x3FF10000u < 0x400u) return XE.mmu[(a - 0x3FF10000u) >> 2];          // PRO CPU flash MMU table
     if (a == 0x3FF64000u || a == 0x3FF65000u) {                                    // SPI_CMD: USR stays set while busy
         int n = a == 0x3FF65000u;
         uint32_t v = R(a);
@@ -50,8 +50,8 @@ uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 
 void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
 {
+    if (x32_cache_reg_write(a, v)) return;
     if (x32_dev_write(a, v, pc)) return;
-    if (a - 0x3FF10000u < 0x400u) { XE.mmu[(a - 0x3FF10000u) >> 2] = (uint16_t)(v & 0x1FF); return; }
     R(a) = v;
     if ((a == 0x3FF64000u || a == 0x3FF65000u) && (v & (1u << 18))) spi_start(a, a == 0x3FF65000u);
 }
