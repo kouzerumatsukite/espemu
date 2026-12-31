@@ -76,6 +76,9 @@ void x32_dev_poll(void)
 // INTERRUPT bits of that core, which x32_core_intpend() finds whether the core is running or parked.
 static int8_t route[2][X32_NSOURCES];
 static uint8_t level[2][X32_NSOURCES];
+// CPU lines 6, 7, 11, 15, 16 and 29 belong to the core itself (timers, software, profiling). The matrix does not drive
+// them: mapping a source to one of them is how firmware disconnects it.
+#define INTERNAL_LINES ((1u << 6) | (1u << 7) | (1u << 11) | (1u << 15) | (1u << 16) | (1u << 29))
 
 void x32_irq_reset(void)
 {
@@ -94,6 +97,7 @@ void x32_irq_route_core(int core, int source, int cpu_line)
 {
     core &= 1;
     if (source < 0 || source >= X32_NSOURCES) return;
+    if (cpu_line >= 0 && (INTERNAL_LINES >> (cpu_line & 31) & 1)) cpu_line = -1;
     int old = route[core][source];
     route[core][source] = (int8_t)cpu_line;
     if (old >= 0) recompute(core, old);
@@ -113,6 +117,11 @@ void x32_irq_pulse_core(int core, int source)
     core &= 1;
     if (source < 0 || source >= X32_NSOURCES || route[core][source] < 0) return;
     *x32_core_intpend(core) |= 1u << route[core][source];
+}
+
+void x32_irq_core_started(int core)
+{
+    for (int line = 0; line < 32; line++) if (!(INTERNAL_LINES >> line & 1)) recompute(core & 1, line);
 }
 
 void x32_irq_route(int source, int cpu_line) { x32_irq_route_core(0, source, cpu_line); }

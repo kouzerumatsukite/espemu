@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 12:46 UTC by `tools/gen_code_map.py` (fingerprint `2770adc62a5a`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 16:24 UTC by `tools/gen_code_map.py` (fingerprint `a8154e857822`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -149,8 +149,8 @@ Generated 2026-12-31 12:46 UTC by `tools/gen_code_map.py` (fingerprint `2770adc6
 | `src/esp32/boot32.c` | 216 | 9.4 | ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols. |
 | `src/esp32/cache32.c` | 247 | 9.8 | Test / example / support file. |
 | `src/esp32/cpu32.c` | 974 | 50.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
-| `src/esp32/dev32.c` | 138 | 4.0 | Test / example / support file. |
-| `src/esp32/dev32.h` | 48 | 3.4 | Test / example / support file. |
+| `src/esp32/dev32.c` | 147 | 4.5 | Test / example / support file. |
+| `src/esp32/dev32.h` | 49 | 3.6 | Test / example / support file. |
 | `src/esp32/devlib32.c` | 121 | 4.8 | Test / example / support file. |
 | `src/esp32/display32.c` | 58 | 2.6 | Test / example / support file. |
 | `src/esp32/esp32.h` | 266 | 16.1 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
@@ -159,7 +159,7 @@ Generated 2026-12-31 12:46 UTC by `tools/gen_code_map.py` (fingerprint `2770adc6
 | `src/esp32/periph32.c` | 36 | 1.2 | ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time. |
 | `src/esp32/prof32.c` | 226 | 8.9 | ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks. |
 | `src/esp32/rom32.c` | 269 | 12.1 | ESP32 mask ROM: window vectors (rom/vectors.S) and C versions of ets_printf, SPIRead, ets_delay_us, ... |
-| `src/esp32/smp32.c` | 143 | 5.3 | Test / example / support file. |
+| `src/esp32/smp32.c` | 145 | 5.4 | Test / example / support file. |
 | `src/esp32/x32_internal.h` | 12 | 0.7 | Glue between the ESP32 runner files (issue cycle, fault longjmp, log). |
 | `src/gui_sdl.c` | 4021 | 194.7 | Native SDL2 GUI, audio mixer, 9-tab debugger, serial KB/mouse capture. |
 | `src/host_dns.c` | 313 | 10.7 | Local DNS responder for virtual network. |
@@ -177,7 +177,7 @@ Generated 2026-12-31 12:46 UTC by `tools/gen_code_map.py` (fingerprint `2770adc6
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
-| `tests/esp32_glue.c` | 93 | 4.1 | Test / example / support file. |
+| `tests/esp32_glue.c` | 121 | 5.3 | Test / example / support file. |
 | `tests/esp32_periph.c` | 380 | 17.2 | Test / example / support file. |
 | `tests/esp32_spi_display.c` | 96 | 3.7 | Test / example / support file. |
 | `tests/esp32_spi_i2s.c` | 188 | 7.6 | Test / example / support file. |
