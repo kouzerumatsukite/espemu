@@ -38,7 +38,7 @@ own table, to be checked against a board with HWTEST23.
   bootloader itself is not run.
 - **Bare-metal firmware** that uses the ROM functions in `src/esp32/rom32.c` (ets_printf,
   ets_delay_us, ets_update_cpu_frequency_rom, SPIRead/SPIWrite/SPIEraseSector, rom_i2c_writeReg,
-  uart_tx_one_char, memcpy/memset, ...). A call to any other ROM address stops the run with its
+  uart_tx_one_char, uart_rx_one_char, memcpy/memset, ...). A call to any other ROM address stops the run with its
   address. ESP-IDF / Arduino-ESP32 apps need FreeRTOS, interrupts and many more ROM functions and do
   not run yet.
 - **Minespclone `nosdk32`** (V64fn) boots: clock switch to 240 MHz, LittleFS mount, TFT init over
@@ -243,6 +243,14 @@ flash and one log (rows both would measure appear once). At each clock it runs H
 
 ```sh
 esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_all/hwtest_all.bin
+```
+
+**No bootloader on the board, or you want one file at offset 0?** `examples/esp32/hwtest_all/hwtest_all_flash0x0.bin` is a whole 4 MB-layout flash image (0x72930 bytes):
+ESP-IDF v5.3.2 second-stage bootloader (default config, DIO 40 MHz, 4 MB header) at 0x1000, `partitions.csv` (one `factory` app, 1 MB) at 0x8000 and `hwtest_all.bin` at 0x10000. Everything before 0x1000 is 0xFF.
+It boots in `esp32emu` (`HWT begin` .. `HWT end`).
+
+```
+esptool.py --chip esp32 write_flash 0x0 examples/esp32/hwtest_all/hwtest_all_flash0x0.bin
 # capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 15 s)
 build/esp32emu -q --ms 12000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
 python3 tools/esp32_cycle_compare.py board.log emu.log --model board-model.txt       # HWTEST23 rows
@@ -346,3 +354,13 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and one level per source and core. A level or pulse reaches the INTERRUPT bits of every core whose map routes the source, through `x32_core_intpend()`, so the APP CPU gets peripheral interrupts while it is parked or running. `x32_irq_*_core(core, ...)` sets one core only; the plain `x32_irq_set/pulse/route` keep their old meaning (both cores / PRO map). The peripheral library's sinks now carry the core number.
 
 CPU lines 6, 7, 11, 15, 16 and 29 are the core's own timers, software and profiling interrupts. Mapping a source to one of them disconnects it, so it neither raises nor clears that line. When the APP CPU leaves reset it takes over the sources that are already high.
+
+## ROM direct boot (app at flash 0x1000)
+
+A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an
+ESP32fun image looks like: the ROM loads it itself, with no second-stage bootloader. esp32emu then prints the ROM boot text
+(copied from a real board's log; `ho 0 tail 12 room 4` after a segment whose length is 12 mod 16 is inferred from two logs),
+leaves CPU and APB on the 40 MHz crystal with the clock registers at reset values, and programs UART0 for 115200 baud from the
+crystal like the ROM does. Against the board log of `examples/esp32/esp32fun/hello_flash0x0.bin`: first `hello` at CCOUNT 680347
+(board 684962), 40117792 / 40031778 cycles between hellos (board 40122941 / 40038299): about 6.5 k cycles (0.016 %) short per
+one-second loop, not yet explained.

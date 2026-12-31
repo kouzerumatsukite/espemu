@@ -106,3 +106,4 @@ void     esp32_dport_poke(uint32_t off, uint32_t v);
 
 // State the ESP-IDF second-stage bootloader leaves: PLL, CPU 80 MHz (call after esp32_periph_reset when images start at the app).
 void     esp32_periph_post_bootloader(void);
+void     esp32_periph_rom_boot(void);          // clock state when the ROM starts the app itself (CPU = APB = XTAL)

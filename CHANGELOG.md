@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-31 15:40 UTC — Claude: `examples/esp32/hwtest_all/hwtest_all_flash0x0.bin`, a merged flash image for `write_flash 0x0` (IDF v5.3.2 bootloader at 0x1000, `partitions.csv` at 0x8000, `hwtest_all.bin` at 0x10000); boots in `esp32emu`.
 - 2026-12-31 08:20 UTC — Claude: ESP32 front ends: `esp8266emu --chip esp32` hands over to `esp32emu`; the web UI has an ESP32 cycle profile card backed by `POST /api/esp32/profile`; the ESP32 module and profile cards are now registered with the tiling layout (the modules card was never shown before).
 
 - 2026-12-31 08:30 UTC — Claude: HWTEST24 (`examples/esp32/hwtest_system`, `tools/esp32_hwtest24_report.py`): bare-metal ESP32 timing firmware for a real board, run unchanged in esp32emu. Prints the chip identification (eFuse revision/package/MAC, cache and SPI flash registers), per-region load/store cost (DRAM, RTC fast/slow, ROM, DPORT, APB devices, flash cache hit), special-register and sync instruction costs, flash cache probes (line size, capacity, associativity, refill cycles, code executed from flash), SYSCALL entry/round trip, window overflow/underflow cost by call depth, CCOMPARE0/1/2 interrupt latency (levels 1/3/5) under seven kinds of interrupted work, and APP CPU contention (esp32emu has no APP CPU and prints `absent`). The report script lines board and emulator up per cost-table field and recovers cache geometry. Not run on a board yet. Test in `tests/test_esp32.py`.
