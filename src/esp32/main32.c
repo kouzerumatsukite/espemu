@@ -4,9 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "emu.h"
 
 extern int x32_flash_mode_override;
-uint64_t x32_spi_bytes(int n);
+#include "components/esp32_spi.h"
+int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
+void x32_display_attach(st7735_cfg_t *cfg, int bus);
+void x32_display_finish(void);
 
 static void usage(int code)
 {
@@ -30,6 +34,12 @@ static void usage(int code)
         "  --prof-from SYMBOL    start profiling when PC first reaches SYMBOL (e.g. loop); default: from the entry\n"
         "  --trace N             print the first N instructions to stderr\n"
         "  --stats-json FILE     write the run summary as JSON\n"
+        "  --tft-spi BUS         attach an SPI TFT to hspi (SPI2) or vspi (SPI3); needs the options below\n"
+        "  --tft-controller C    st7735 (default), st7789, ili9341, ili9488, gc9a01, st7796\n"
+        "  --tft-size WxH        panel size (default 128x128)\n"
+        "  --tft-dc PIN          data/command GPIO (default 2); --tft-cs PIN chip select GPIO (default none: always selected)\n"
+        "  --tft-offset X,Y      glass position in the controller's frame memory\n"
+        "  --tft-out FILE.png    write the screen at the end of the run\n"
         "  -q                    no emulator messages (UART output still goes to stdout)\n"
         "  -h, --help            this text\n"
         "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
@@ -57,6 +67,7 @@ int main(int argc, char **argv)
 {
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
     const char *cm = NULL, *serial = NULL, *stats_json = NULL;
+    st7735_cfg_t tft; int tft_bus = 3; memset(&tft, 0, sizeof tft); tft.w = tft.h = 128; tft.dc_pin = 2; tft.cs_pin = -1; tft.bl_pin = -1;
     uint32_t psram_size = 0, psram_mhz = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
     XE.xtal_mhz = 40;
@@ -87,6 +98,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
         else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
         else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (i + 1 < argc && x32_display_option(a, argv[i + 1], &tft, &tft_bus)) i++;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
         else image = a;
     }
@@ -101,6 +113,7 @@ int main(int argc, char **argv)
     x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
     x32_mem_reset();
     x32_peri_reset();
+    x32_display_attach(&tft, tft_bus);
     x32_cpu_reset();
     x32_smp_reset();
     char err[256];
@@ -144,6 +157,7 @@ int main(int argc, char **argv)
         if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
     }
+    x32_display_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
     fflush(stdout);
 

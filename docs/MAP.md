@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `678e7c0b2d9e`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 11:55 UTC by `tools/gen_code_map.py` (fingerprint `eeed0fc7bc74`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -36,7 +36,7 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `678e7c0b
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 247 | 14.6 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 257 | 15.4 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/esp32/hwtest_cycles/bench.S` | 97 | 4.1 | HWTEST23 benchmark loops (one instruction class per function). |
 | `examples/esp32/hwtest_cycles/build.sh` | 7 | 0.4 | Test / example / support file. |
 | `examples/esp32/hwtest_cycles/hwtest_cycles.c` | 118 | 5.6 | HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu. |
@@ -82,15 +82,21 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `678e7c0b
 | `src/components/clock.h` | 10 | 0.8 | Test / example / support file. |
 | `src/components/dport_mac.c` | 143 | 5.5 | DPORT, eFuse, WDEV, MAC TX completion. |
 | `src/components/dport_mac.h` | 9 | 0.3 | DPORT/MAC hooks. |
+| `src/components/esp32_dma.c` | 82 | 2.4 | Test / example / support file. |
+| `src/components/esp32_dma.h` | 30 | 1.4 | Test / example / support file. |
 | `src/components/esp32_dport.c` | 75 | 3.4 | Test / example / support file. |
 | `src/components/esp32_efuse.c` | 65 | 2.7 | Test / example / support file. |
 | `src/components/esp32_gpio.c` | 217 | 8.8 | Test / example / support file. |
 | `src/components/esp32_i2c.c` | 139 | 5.9 | Test / example / support file. |
+| `src/components/esp32_i2s.c` | 253 | 11.0 | Test / example / support file. |
+| `src/components/esp32_i2s.h` | 52 | 2.7 | Test / example / support file. |
 | `src/components/esp32_ledc.c` | 149 | 6.7 | Test / example / support file. |
 | `src/components/esp32_periph.c` | 185 | 7.6 | Test / example / support file. |
 | `src/components/esp32_periph.h` | 108 | 7.0 | Test / example / support file. |
 | `src/components/esp32_periph_internal.h` | 78 | 3.6 | Test / example / support file. |
 | `src/components/esp32_rtc.c` | 174 | 7.6 | Test / example / support file. |
+| `src/components/esp32_spi.c` | 296 | 12.2 | Test / example / support file. |
+| `src/components/esp32_spi.h` | 48 | 2.8 | Test / example / support file. |
 | `src/components/esp32_timg.c` | 184 | 7.4 | Test / example / support file. |
 | `src/components/esp32_uart.c` | 189 | 7.6 | Test / example / support file. |
 | `src/components/gpio.c` | 258 | 10.2 | GPIO, GPIO16, IO_MUX, sigma-delta, pin levels, soc_set_input. |
@@ -143,13 +149,14 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `678e7c0b
 | `src/esp32/boot32.c` | 216 | 9.4 | ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols. |
 | `src/esp32/cache32.c` | 247 | 9.8 | Test / example / support file. |
 | `src/esp32/cpu32.c` | 974 | 50.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
-| `src/esp32/dev32.c` | 124 | 3.1 | Test / example / support file. |
+| `src/esp32/dev32.c` | 128 | 3.2 | Test / example / support file. |
 | `src/esp32/dev32.h` | 45 | 3.1 | Test / example / support file. |
 | `src/esp32/devlib32.c` | 121 | 4.8 | Test / example / support file. |
+| `src/esp32/display32.c` | 58 | 2.6 | Test / example / support file. |
 | `src/esp32/esp32.h` | 266 | 16.1 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
-| `src/esp32/main32.c` | 187 | 11.5 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
+| `src/esp32/main32.c` | 201 | 12.5 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
 | `src/esp32/mem32.c` | 187 | 8.6 | ESP32 memory map, flash MMU, PRO CPU flash cache model and refill timing, peripheral bus waits. |
-| `src/esp32/periph32.c` | 65 | 2.7 | ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time. |
+| `src/esp32/periph32.c` | 36 | 1.2 | ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time. |
 | `src/esp32/prof32.c` | 226 | 8.9 | ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks. |
 | `src/esp32/rom32.c` | 269 | 12.1 | ESP32 mask ROM: window vectors (rom/vectors.S) and C versions of ets_printf, SPIRead, ets_delay_us, ... |
 | `src/esp32/smp32.c` | 143 | 5.3 | Test / example / support file. |
@@ -172,6 +179,8 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `678e7c0b
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
 | `tests/esp32_glue.c` | 77 | 3.2 | Test / example / support file. |
 | `tests/esp32_periph.c` | 380 | 17.2 | Test / example / support file. |
+| `tests/esp32_spi_display.c` | 96 | 3.7 | Test / example / support file. |
+| `tests/esp32_spi_i2s.c` | 188 | 7.6 | Test / example / support file. |
 | `tests/flasher_log.mjs` | 87 | 3.8 | Test / example / support file. |
 | `tests/flasher_xz.mjs` | 170 | 9.4 | Page's flashSegmentXz() + JS encoder + stub running in the emulator, flash contents compared. |
 | `tests/host_dns.c` | 288 | 11.0 | Test / example / support file. |

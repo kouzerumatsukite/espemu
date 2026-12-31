@@ -112,10 +112,34 @@ the booleans), so dependent chains cost more than independent ones. A cache refi
 over SPI at the image header's mode and clock: command, address and mode bits, dummy clocks, data,
 for example 152 flash clocks for DIO at 40 MHz (912 CPU cycles at 240 MHz) and 84 for QIO.
 `--flash-mode` / `--flash-mhz` override the header. UART0 TX drains at the baud rate set in CLKDIV,
-SPI2/SPI3 transfers keep `SPI_USR` set for their bit time.
+SPI2/SPI3 transfers are modelled by `src/components/esp32_spi.c` (see "SPI, I2S and DMA").
 
 **Every default is inferred** from the LX6 pipeline (I R E M W) and has not been compared with a
 board yet. HWTEST23 below measures each of them.
+
+## SPI, I2S and DMA
+
+`src/components/esp32_{spi,i2s,dma}.c` model SPI2 (HSPI, `0x3FF64000`), SPI3 (VSPI, `0x3FF65000`), I2S0/I2S1
+(`0x3FF4F000`/`0x3FF6D000`) and the linked-list DMA (`lldesc_t`) they share. They are `x32_dev_t` devices registered
+in `x32_dev_init_all()`: time is `XE.tick`, APB cycles convert with `x32_apb_ticks()`, descriptors and buffers are
+read and written with `x32_dma_read/write`, and interrupts use `x32_irq_set()` with the ETS sources SPI2/3 DMA = 22/23
+and I2S0/1 = 25/26 (the DPORT map registers route them). SPI0/SPI1 (flash) stay with the cache model.
+
+- **SPI master:** command, address, dummy, MOSI and MISO phases; `CLK_EQU_SYSCLK` and the `CLKDIV_PRE`/`CLKCNT_N` divider
+  ((pre+1)(n+1) APB cycles per bit); 1/2/4-bit data widths; full duplex (`DOUTDIN`); CS setup/hold clocks; byte and
+  bit order; W0..W15 buffer; DMA with out/in links (descriptor owner bit returned, `OUT_*`/`IN_*` interrupt raw/status,
+  `SPI_TRANS_DONE`). `SPI_USR` stays set for the whole transfer: `ESP32_SPI_START_APB` (6) APB cycles of start latency plus
+  the bits, plus 24 more with DMA. Both latencies are inferred, not measured. Bytes reach the slave (a display) with their own
+  start tick; the bytes of a transfer are processed when it starts and the completion at its end.
+- **I2S:** TX and RX with DMA, a 64-word FIFO that is refilled from the descriptors as words leave, `I2S_CLK` = 160 MHz or an APLL
+  frequency set by the host, divided by `N + B/A`, then by the BCK divider; a word takes `bits_mod * samples_per_word * BCK`.
+  `OUT_EOF`/`OUT_TOTAL_EOF`/`IN_SUC_EOF` interrupts, TX underrun. Not modelled: LCD, camera and PDM modes, mono word
+  packing, MSB-shift/right-first options, APLL register values (the host sets the frequency). The interrupt bit order is from
+  `i2s_struct.h` and unchecked on a chip.
+- **Display:** `--tft-spi hspi|vspi --tft-controller ili9341 --tft-size 240x320 --tft-dc 2 --tft-cs 5 [--tft-offset X,Y] [--tft-out x.png]`
+  feeds the data bytes of that bus into the ESP8266 emulator's `tft_spi` model, gated by the CS GPIO and split into command/data by the DC GPIO as they
+  read when the transfer is started. There is no GPIO matrix yet, so pins are the plain GPIO numbers you give.
+  Tested without firmware in `tests/esp32_spi_display.c` and `tests/esp32_periph.c`; no ESP32 firmware that drives a TFT has run yet.
 
 ## Memory and cache
 
