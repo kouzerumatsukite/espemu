@@ -11,6 +11,7 @@
 // All numbers come from X32C (esp32.h) and are inferred until hwtest_cycles confirms them.
 #include "esp32.h"
 #include "x32_internal.h"
+#include "dev32.h"
 #include <setjmp.h>
 #include <stdarg.h>
 #include <string.h>
@@ -913,6 +914,7 @@ done: ;
 void x32_run(uint64_t max_cycles)
 {
     while (!XE.stop && XE.cycles < max_cycles) {
+        if (__builtin_expect(XE.tick >= x32_dev_due, 0)) x32_dev_poll();
         if (__builtin_expect(X.waiting, 0)) {
             // WAITI: sleep until an enabled interrupt arrives. Only the CCOMPARE timers can wake us here.
             uint64_t wake = UINT64_MAX;
@@ -922,6 +924,7 @@ void x32_run(uint64_t max_cycles)
             }
             if (X.intpend & X.intenable) { X.waiting = 0; continue; }
             if (wake == UINT64_MAX) { x32_halt("WAITI with no interrupt that can wake the CPU"); break; }
+            if (x32_dev_due != UINT64_MAX) { uint64_t dc = XE.cycles + (x32_dev_due > XE.tick ? (x32_dev_due - XE.tick + XE.tpc - 1) / XE.tpc : 0); if (dc < wake) wake = dc; }
             if (wake > max_cycles) wake = max_cycles;
             x32_add_cycles(wake - XE.cycles, X32_C_ISSUE);
             for (int i = 0; i < 3; i++) if (XE.cycles >= ccomp_at[i]) { X.intpend |= 1u << (i == 0 ? 6 : i == 1 ? 15 : 16); ccomp_at[i] += 0x100000000ull; }
