@@ -8,6 +8,9 @@ The MIT license text is in `LICENSE-ESP32fun`. It uses ROM `uart_tx_one_char` an
 The two OLED images need `--oled-i2c 21,22` and `--oled-spi 23,18,26,5` (SCK 18, DC 26, CS 5).
 
 
+`uart_dma_tx.elf`, `uart_dma_echo.elf` and `uart_dma_rx_ring.elf` (UART1 + UHCI0 DMA) run with `--uart1-in TEXT --uart1-in-ms N` (bytes on the RX pin)
+and `--uart1-out FILE` (what UART1 sends).
+
 `hello_flash0x0.bin` is ESP32fun's `examples/hello` as a whole-flash image for `esptool write_flash 0x0` (the app image sits at 0x1000,
 padded with 0xFF below it; no second-stage bootloader, no partition table). The ROM loads it itself, so the CPU stays on the 40 MHz
 crystal. Serial log from the user's real ESP32 board running this exact file (115200 baud):

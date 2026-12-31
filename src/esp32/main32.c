@@ -43,6 +43,8 @@ static void usage(int code)
         "  --tft-dc PIN          data/command GPIO (default 2); --tft-cs PIN chip select GPIO (default none: always selected)\n"
         "  --tft-offset X,Y      glass position in the controller's frame memory\n"
         "  --tft-out FILE.png    write the screen at the end of the run\n"
+        "  --uart1-in TEXT       bytes on UART1 RX (same escapes as --serial-in), one per frame time; --uart1-in-ms N: first byte N ms from start (default 0)\n"
+        "  --uart1-out FILE      bytes UART1 transmits (also what UHCI0 DMA sends)\n"
         "  --oled-i2c SDA,SCL[,ADDR]  SSD1306 on bit-banged I2C GPIO pins (addr default 0x3C, external pull-ups assumed)\n"
         "  --oled-spi MOSI,SCK,DC[,CS]  SSD1306 on bit-banged SPI GPIO pins (CS optional)\n"
         "  --oled-size WxH       panel size (default 128x64); --oled-controller ssd1306|sh1106|ssd1309\n"
@@ -73,7 +75,7 @@ static const char *cat_name[X32_C_N] = { "issue", "interlock", "branch", "ifetch
 int main(int argc, char **argv)
 {
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
-    const char *cm = NULL, *serial = NULL, *stats_json = NULL;
+    const char *cm = NULL, *serial = NULL, *u1in = NULL, *u1out = NULL; double u1ms = 0; const char *stats_json = NULL;
     st7735_cfg_t tft; int tft_bus = 3; memset(&tft, 0, sizeof tft); tft.w = tft.h = 128; tft.dc_pin = 2; tft.cs_pin = -1; tft.bl_pin = -1;
     uint32_t psram_size = 0, psram_mhz = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
@@ -87,6 +89,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--ms")) ms = atof(NEXT());
         else if (!strcmp(a, "--cycles")) max_cycles = strtoull(NEXT(), NULL, 0);
         else if (!strcmp(a, "--serial-in")) serial = NEXT();
+        else if (!strcmp(a, "--uart1-in")) u1in = NEXT();
+        else if (!strcmp(a, "--uart1-in-ms")) u1ms = atof(NEXT());
+        else if (!strcmp(a, "--uart1-out")) u1out = NEXT();
         else if (!strcmp(a, "--cpenable")) cpen = 1;
         else if (!strcmp(a, "--flash-mode")) {
             const char *m = NEXT();
@@ -115,6 +120,7 @@ int main(int argc, char **argv)
     if (print_cm) { x32_costs_print(stdout, &X32C); if (!image) return 0; }
     if (!image) usage(2);
     x32_uart_out = stdout;
+    if (u1out && !(x32_uart1_out = fopen(u1out, "wb"))) { fprintf(stderr, "cannot write %s\n", u1out); return 1; }
     XE.trace_left = trace;
 
     if (psram_size && x32_psram_init(psram_size)) { fprintf(stderr, "esp32emu: out of memory for PSRAM\n"); return 1; }
@@ -141,6 +147,7 @@ int main(int argc, char **argv)
     { uint32_t up = X.ar[1] + 0x40; uint8_t *sp = x32_ram_ptr(X.ar[1] - 12, 4); if (sp) memcpy(sp, &up, 4); }
     X.ar[8] = (2u << 30) | 0x00000000u;      // return address of the bootloader frame: returning there halts
     X.cpenable = cpen ? 1 : 0;
+    if (u1in) { uint8_t buf[4096]; size_t n = unescape(u1in, buf, sizeof buf); x32_uart1_inject(buf, n, u1ms); }
     if (serial) { uint8_t buf[4096]; size_t n = unescape(serial, buf, sizeof buf); x32_uart_rx_push(buf, n); }
 
     uint32_t prof_pc = 0;
@@ -167,6 +174,7 @@ int main(int argc, char **argv)
         if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
     }
+    if (x32_uart1_out) fclose(x32_uart1_out);
     x32_display_finish();
     x32_oled_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;

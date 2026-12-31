@@ -8,6 +8,7 @@
 // Other ESP32 threads (SPI/I2S/DMA, cache) claim their register windows with esp32_bus_register().
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 #define ESP32_NUM_IRQ_SOURCES 69
 
@@ -75,6 +76,7 @@ uint32_t esp32_appcpu_boot_addr(void);
 // ---- host side ---------------------------------------------------------------------------------------------------------
 typedef void (*esp32_uart_tx_fn)(int port, uint8_t byte, uint64_t cyc);
 void     esp32_uart_set_tx_hook(esp32_uart_tx_fn fn);
+void     esp32_uart1_inject(const uint8_t *p, size_t n, uint64_t at_apb);   // host bytes on UART1 RX, line-paced from APB clock at_apb
 void     esp32_uart_rx(int port, uint8_t byte, uint64_t cyc);   // byte arrives from the line now (queued in the FIFO)
 int      esp32_uart_tx_busy(int port, uint64_t cyc);
 uint64_t esp32_uart_tx_wait(int port, uint64_t cyc);               // CPU cycles until the TX FIFO has room for one more byte

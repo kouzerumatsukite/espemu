@@ -1,6 +1,7 @@
 // UART0/1/2 (0x3FF40000, 0x3FF50000, 0x3FF6E000; UART0 also at the AHB alias 0x60000000 handled by the caller).
 // 128-byte FIFOs, baud from CLKDIV on the APB clock, frame length from CONF0, TX drain timing, RX thresholds and timeout.
 #include "esp32_periph_internal.h"
+#include "esp32_dma.h"
 
 enum {
     U_FIFO = 0x00, U_INT_RAW = 0x04, U_INT_ST = 0x08, U_INT_ENA = 0x0C, U_INT_CLR = 0x10, U_CLKDIV = 0x14,
@@ -32,7 +33,10 @@ static uint64_t bit_x16(const struct uart *u)
     uint32_t d = u->r[U_CLKDIV >> 2];
     uint32_t whole = d & 0xFFFFF, frac = (d >> 20) & 0xF;
     if (!whole) whole = 1;
-    return (uint64_t)whole * 16 + frac;
+    uint64_t x16 = (uint64_t)whole * 16 + frac;
+    // CONF0 bit 27 (TICK_REF_ALWAYS_ON) clear: the divider counts the 1 MHz REF_TICK instead of APB clocks
+    if (!((u->r[U_CONF0 >> 2] >> 27) & 1)) x16 = x16 * esp32_clk.apb_hz / 1000000u;
+    return x16;
 }
 static uint64_t frame_bits_x2(const struct uart *u)       // in half bits
 {
@@ -60,9 +64,12 @@ static void rx_check(struct uart *u)
     if (u->rx_cnt >= (int)thr && thr) u->r[U_INT_RAW >> 2] |= I_RXFULL;
 }
 
+static int uhci_rx(int port, uint8_t b, uint64_t cyc);
+
 void esp32_uart_rx(int port, uint8_t b, uint64_t cyc)
 {
     struct uart *u = &ua[port % NPORT];
+    if (uhci_rx(port, b, cyc)) return;
     if (u->rx_cnt >= FIFO_SZ) { u->r[U_INT_RAW >> 2] |= I_RXOVF; irq_update(u); return; }
     u->rx[(u->rx_head + u->rx_cnt++) % FIFO_SZ] = b;
     u->rx_at = esp32_apb_now(cyc); u->tout_armed = 1;
@@ -91,20 +98,24 @@ static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
     return u->r[(off >> 2) % (0x80 / 4)];
 }
 
+// Queue one byte into the TX FIFO (CPU write or UHCI DMA); a full FIFO loses the byte.
+static void tx_push(struct uart *u, uint8_t b, uint64_t cyc)
+{
+    uint64_t apb = esp32_apb_now(cyc);
+    if (tx_count(u, apb) >= FIFO_SZ) return;
+    uint64_t start = u->tx_cnt ? u->tx_done[(u->tx_head + u->tx_cnt - 1) % FIFO_SZ] : apb;
+    u->tx_done[(u->tx_head + u->tx_cnt) % FIFO_SZ] = start + frame_apb(u);
+    u->tx_cnt++;
+    u->tx_empty_seen = 0; u->tx_done_seen = 0;
+    u->r[U_INT_RAW >> 2] &= ~I_TXEMPTY;
+    if (tx_hook) tx_hook(u->port, b, cyc);
+}
+
 static void wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
 {
     struct uart *u = ctx;
-    uint64_t apb = esp32_apb_now(cyc);
     switch (off) {
-    case U_FIFO: {
-        if (tx_count(u, apb) >= FIFO_SZ) return;                         // full: the byte is lost
-        uint64_t start = u->tx_cnt ? u->tx_done[(u->tx_head + u->tx_cnt - 1) % FIFO_SZ] : apb;
-        u->tx_done[(u->tx_head + u->tx_cnt) % FIFO_SZ] = start + frame_apb(u);
-        u->tx_cnt++;
-        u->tx_empty_seen = 0; u->tx_done_seen = 0;
-        u->r[U_INT_RAW >> 2] &= ~I_TXEMPTY;
-        if (tx_hook) tx_hook(u->port, (uint8_t)v, cyc);
-        return; }
+    case U_FIFO: tx_push(u, (uint8_t)v, cyc); return;
     case U_INT_RAW: case U_INT_ST: return;
     case U_INT_ENA: u->r[off >> 2] = v; irq_update(u); return;
     case U_INT_CLR: u->r[U_INT_RAW >> 2] &= ~v; irq_update(u); return;
@@ -178,6 +189,134 @@ uint64_t esp32_uart_tx_wait(int port, uint64_t cyc)
     return at > cyc ? at - cyc : 0;
 }
 
+
+// ---- UHCI0 (0x3FF54000): UART1 <-> linked-list DMA --------------------------------------------------------------------
+// Register layout and bits as ESP32fun's fun_uart_udma_esp32.h uses them (from ESP-IDF uhci_reg.h): CONF0 0x00 (bit0 IN_RST, 1 OUT_RST,
+// 10 UART1_CE, 19 UART_IDLE_EOF_EN), INT_RAW/ST/ENA/CLR 0x04/08/0C/10, DMA_OUT_LINK 0x24 and DMA_IN_LINK 0x28 (low 20 bits address,
+// bit 28 stop, bit 29 start). Interrupt bits: 4 IN_DONE, 5 IN_SUC_EOF, 7 OUT_DONE, 8 OUT_EOF, 9 IN_DSCR_ERR, 10 OUT_DSCR_ERR,
+// 13 OUT_TOTAL_EOF. Inferred: the DMA fills the TX FIFO as fast as it has room (no AHB timing), RX EOF comes RX_IDLE_THRHD source
+// clocks (UART IDLE_CONF 0x40, bits 9:0; 1 MHz REF_TICK or APB) after the last byte, RX bytes bypass the RX FIFO while the IN link runs.
+#define UH_BASE 0x3FF54000u
+enum { UH_CONF0 = 0x00, UH_RAW = 0x04, UH_ST = 0x08, UH_ENA = 0x0C, UH_CLR = 0x10, UH_OUT_LINK = 0x24, UH_IN_LINK = 0x28,
+       UI_IN_DONE = 4, UI_IN_SUC_EOF = 5, UI_OUT_DONE = 7, UI_OUT_EOF = 8, UI_IN_DSCR_ERR = 9, UI_OUT_DSCR_ERR = 10, UI_OUT_TOTAL_EOF = 13,
+       LINK_STOP = 1u << 28, LINK_START = 1u << 29, LINK_RESTART = 1u << 30, UH_SRC = 12, RXBUF = 4096 };
+static struct {
+    uint32_t r[0x80 / 4];
+    struct esp32_dma_ch out, in;
+    uint8_t rxbuf[RXBUF]; int rxn; uint64_t rx_last;       // bytes of the packet being received, APB clock of the last one
+    uint8_t inj[4096]; int inj_n, inj_i; uint64_t inj_at;   // host line injection (--uart1-in)
+} uh;
+
+static void uh_irq(void) { esp32_irq_set(UH_SRC, (uh.r[UH_RAW >> 2] & uh.r[UH_ENA >> 2]) != 0); }
+static void uh_ev(int ev, int rx)
+{
+    uint32_t raw = 0;
+    if (rx) {
+        if (ev & DMA_EV_DESC_DONE) raw |= 1u << UI_IN_DONE;
+        if (ev & DMA_EV_EOF) raw |= 1u << UI_IN_SUC_EOF;
+        if (ev & DMA_EV_DSCR_ERR) raw |= 1u << UI_IN_DSCR_ERR;
+    } else {
+        if (ev & DMA_EV_DESC_DONE) raw |= 1u << UI_OUT_DONE;
+        if (ev & DMA_EV_EOF) raw |= 1u << UI_OUT_EOF;
+        if (ev & (DMA_EV_EOF | DMA_EV_TOTAL_EOF)) raw |= 1u << UI_OUT_TOTAL_EOF;
+        if (ev & DMA_EV_DSCR_ERR) raw |= 1u << UI_OUT_DSCR_ERR;
+    }
+    uh.r[UH_RAW >> 2] |= raw;
+    uh_irq();
+}
+
+static int uhci_rx(int port, uint8_t b, uint64_t cyc)
+{
+    if (port != 1 || !uh.in.running || !((uh.r[UH_CONF0 >> 2] >> 10) & 1)) return 0;
+    if (uh.rxn < RXBUF) uh.rxbuf[uh.rxn++] = b;
+    uh.rx_last = esp32_apb_now(cyc);
+    return 1;
+}
+
+static uint64_t idle_apb(void)            // RX idle threshold in APB clocks
+{
+    const struct uart *u = &ua[1];
+    uint32_t t = u->r[0x40 >> 2] & 0x3FF;
+    if (!t) t = 1;
+    return ((u->r[U_CONF0 >> 2] >> 27) & 1) ? t : (uint64_t)t * esp32_clk.apb_hz / 1000000u;
+}
+
+static uint64_t uh_due(void *ctx)
+{
+    (void)ctx;
+    uint64_t d = UINT64_MAX;
+    struct uart *u = &ua[1];
+    if (uh.out.running && u->tx_cnt >= FIFO_SZ) d = esp32_min(d, esp32_apb_cyc(u->tx_done[u->tx_head]));
+    else if (uh.out.running) d = 0;
+    if (uh.in.running && uh.rxn && ((uh.r[UH_CONF0 >> 2] >> 19) & 1)) d = esp32_min(d, esp32_apb_cyc(uh.rx_last + idle_apb()));
+    if (uh.inj_i < uh.inj_n) d = esp32_min(d, esp32_apb_cyc(uh.inj_at));
+    return d;
+}
+
+static void uh_event(void *ctx, uint64_t cyc)
+{
+    (void)ctx;
+    struct uart *u = &ua[1];
+    uint64_t apb = esp32_apb_now(cyc);
+    while (uh.inj_i < uh.inj_n && uh.inj_at <= apb) {                       // host bytes arrive on the RX pin
+        esp32_uart_rx(1, uh.inj[uh.inj_i++], esp32_apb_cyc(uh.inj_at));
+        uh.inj_at += frame_apb(&ua[1]);
+    }
+    if (uh.out.running) {                                                   // DMA -> TX FIFO while there is room
+        int room = FIFO_SZ - tx_count(u, apb), ev = 0;
+        uint8_t buf[FIFO_SZ];
+        if (room > 0) {
+            size_t n = esp32_dma_pull(&uh.out, buf, (size_t)room, &ev);
+            for (size_t i = 0; i < n; i++) tx_push(u, buf[i], cyc);
+            if (ev) uh_ev(ev, 0);
+        }
+    }
+    if (uh.in.running && uh.rxn && ((uh.r[UH_CONF0 >> 2] >> 19) & 1) && apb >= uh.rx_last + idle_apb()) {   // idle: end of packet
+        int ev = 0;
+        esp32_dma_push(&uh.in, uh.rxbuf, (size_t)uh.rxn, 1, &ev);
+        uh.rxn = 0;
+        uh_ev(ev, 1);
+    }
+}
+
+static uint32_t uh_rd(void *ctx, uint32_t off, uint64_t cyc)
+{
+    (void)ctx; (void)cyc;
+    if (off == UH_ST) return uh.r[UH_RAW >> 2] & uh.r[UH_ENA >> 2];
+    return uh.r[(off >> 2) % (0x80 / 4)];
+}
+
+static void uh_wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
+{
+    (void)ctx; (void)cyc;
+    switch (off) {
+    case UH_CONF0:
+        uh.r[off >> 2] = v & ~0xFu;
+        if (v & 1) { esp32_dma_stop(&uh.in); uh.rxn = 0; }
+        if (v & 2) esp32_dma_stop(&uh.out);
+        return;
+    case UH_RAW: case UH_ST: return;
+    case UH_ENA: uh.r[off >> 2] = v; uh_irq(); return;
+    case UH_CLR: uh.r[UH_RAW >> 2] &= ~v; uh_irq(); return;
+    case UH_OUT_LINK: case UH_IN_LINK: {
+        struct esp32_dma_ch *c = off == UH_OUT_LINK ? &uh.out : &uh.in;
+        uh.r[off >> 2] = v & 0xFFFFFu;
+        if (v & LINK_STOP) esp32_dma_stop(c);
+        if (v & (LINK_START | LINK_RESTART)) esp32_dma_start(c, 0x3FF00000u | (v & 0xFFFFFu));
+        return; }
+    }
+    uh.r[(off >> 2) % (0x80 / 4)] = v;
+}
+
+static void uh_rst(void *ctx, int cold) { (void)ctx; (void)cold; memset(&uh, 0, sizeof uh); esp32_irq_set(UH_SRC, 0); }
+
+// Host side of UART1's RX pin: `n` bytes, the first at APB clock `at_apb`, then one per UART1 frame time.
+void esp32_uart1_inject(const uint8_t *p, size_t n, uint64_t at_apb)
+{
+    if (n > sizeof uh.inj) n = sizeof uh.inj;
+    memcpy(uh.inj, p, n); uh.inj_n = (int)n; uh.inj_i = 0; uh.inj_at = at_apb;
+}
+
 void esp32_uart_init(void)
 {
     static const struct esp32_bus_ops ops = { rd, wr, due, event, rst };
@@ -186,4 +325,6 @@ void esp32_uart_init(void)
         ua[i].port = i;
         esp32_bus_register(i == 0 ? "uart0" : i == 1 ? "uart1" : "uart2", base[i], 0x1000, ESP32_BUS_APB, &ops, &ua[i]);
     }
+    static const struct esp32_bus_ops uops = { uh_rd, uh_wr, uh_due, uh_event, uh_rst };
+    esp32_bus_register("uhci0", UH_BASE, 0x1000, ESP32_BUS_APB, &uops, NULL);
 }
