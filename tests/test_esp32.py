@@ -175,6 +175,40 @@ class Esp32Tests(unittest.TestCase):
         self.assertIn('Count: 0\nhi\n', out)
         self.assertIn('Count: 3', out)
 
+    def test_esp32fun_uart1_uhci_dma(self):
+        # UART1 + UHCI0 linked-list DMA (ESP32fun uart_dma_*): TX descriptor out of memory, RX packet ended by the idle timer
+        import zlib
+        d = ROOT / 'examples' / 'esp32' / 'esp32fun'
+        with tempfile.TemporaryDirectory() as t:
+            tx = Path(t) / 'tx.bin'
+            rc, out, err = run('-q', '--ms', '2500', '--uart1-out', tx, d / 'uart_dma_tx.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.count('UART1 DMA transmission: DONE (0)'), 3, out)
+            self.assertEqual(tx.read_bytes(), b'UART1 via UHCI0 and real UDMA\r\n' * 3)
+            echo = Path(t) / 'echo.bin'
+            rc, out, err = run('-q', '--ms', '3000', '--uart1-in', 'hello dma', '--uart1-in-ms', '500', '--uart1-out', echo, d / 'uart_dma_echo.elf')
+            self.assertIn('Echoed 9 DMA bytes', out)
+            self.assertEqual(echo.read_bytes(), b'hello dma')
+            rc, out, err = run('-q', '--ms', '3000', '--uart1-in', 'abcdefgh', '--uart1-in-ms', '300', d / 'uart_dma_rx_ring.elf')
+            self.assertIn('8 bytes, CRC32=%08x' % zlib.crc32(b'abcdefgh'), out)
+
+    def test_esp32fun_oled_demos_draw_on_gpio_attached_ssd1306(self):
+        # ESP32fun's bit-banged I2C (open-drain SDA, slave ACK) and SPI OLED demos
+        d = ROOT / 'examples' / 'esp32' / 'esp32fun'
+        with tempfile.TemporaryDirectory() as t:
+            blank = Path(t) / 'blank.png'
+            run('-q', '--ms', '1', '--oled-spi', '23,18,26,5', '--oled-out', blank, d / 'spi_oled.elf')
+            rc, out, err = run('-q', '--ms', '1500', '--oled-i2c', '21,22', '--oled-out', Path(t) / 'i2c.png', d / 'i2c_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertIn('initializing i2c oled...done.', out)
+            self.assertNotEqual((Path(t) / 'i2c.png').read_bytes(), blank.read_bytes())
+            rc, out, err = run('-q', '--ms', '1500', '--oled-spi', '23,18,26,5', '--oled-out', Path(t) / 'spi.png', d / 'spi_oled.elf')
+            self.assertEqual(rc, 0, err)
+            self.assertNotEqual((Path(t) / 'spi.png').read_bytes(), blank.read_bytes())
+            # no panel attached: the demo sees no ACK
+            rc, out, err = run('-q', '--ms', '1500', d / 'i2c_oled.elf')
+            self.assertIn('OLED initialization failed', out)
+
     def test_rom_direct_boot_matches_board_log(self):
         # whole-flash image with the app at 0x1000 (esptool write_flash 0x0): ROM boot log, CPU on the 40 MHz crystal.
         # Board run of the same file: hello 0 at CCOUNT 0xa73a2, then 40122941, 40038299 cycles apart.

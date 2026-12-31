@@ -11,6 +11,9 @@ extern int x32_flash_mode_override;
 int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
 void x32_display_attach(st7735_cfg_t *cfg, int bus);
 void x32_display_finish(void);
+int x32_oled_option(const char *name, const char *val);
+void x32_oled_attach(void);
+void x32_oled_finish(void);
 
 static void usage(int code)
 {
@@ -41,6 +44,12 @@ static void usage(int code)
         "  --tft-dc PIN          data/command GPIO (default 2); --tft-cs PIN chip select GPIO (default none: always selected)\n"
         "  --tft-offset X,Y      glass position in the controller's frame memory\n"
         "  --tft-out FILE.png    write the screen at the end of the run\n"
+        "  --uart1-in TEXT       bytes on UART1 RX (same escapes as --serial-in), one per frame time; --uart1-in-ms N: first byte N ms from start (default 0)\n"
+        "  --uart1-out FILE      bytes UART1 transmits (also what UHCI0 DMA sends)\n"
+        "  --oled-i2c SDA,SCL[,ADDR]  SSD1306 on bit-banged I2C GPIO pins (addr default 0x3C, external pull-ups assumed)\n"
+        "  --oled-spi MOSI,SCK,DC[,CS]  SSD1306 on bit-banged SPI GPIO pins (CS optional)\n"
+        "  --oled-size WxH       panel size (default 128x64); --oled-controller ssd1306|sh1106|ssd1309\n"
+        "  --oled-out FILE.png   write the OLED picture at the end of the run\n"
         "  -q                    no emulator messages (UART output still goes to stdout)\n"
         "  -h, --help            this text\n"
         "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
@@ -121,7 +130,7 @@ static void reset_banner(int cause)
 int main(int argc, char **argv)
 {
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
-    const char *cm = NULL, *serial = NULL, *stats_json = NULL;
+    const char *cm = NULL, *serial = NULL, *u1in = NULL, *u1out = NULL; double u1ms = 0; const char *stats_json = NULL;
     st7735_cfg_t tft; int tft_bus = 3; memset(&tft, 0, sizeof tft); tft.w = tft.h = 128; tft.dc_pin = 2; tft.cs_pin = -1; tft.bl_pin = -1;
     uint32_t psram_size = 0, psram_mhz = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
@@ -135,6 +144,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--ms")) ms = atof(NEXT());
         else if (!strcmp(a, "--cycles")) max_cycles = strtoull(NEXT(), NULL, 0);
         else if (!strcmp(a, "--serial-in")) serial = NEXT();
+        else if (!strcmp(a, "--uart1-in")) u1in = NEXT();
+        else if (!strcmp(a, "--uart1-in-ms")) u1ms = atof(NEXT());
+        else if (!strcmp(a, "--uart1-out")) u1out = NEXT();
         else if (!strcmp(a, "--cpenable")) cpen = 1;
         else if (!strcmp(a, "--wdt")) { const char *m = NEXT(); x32_wdt_resets = !strcmp(m, "on") ? 1 : !strcmp(m, "off") ? 0 : (usage(2), 1); }
         else if (!strcmp(a, "--flash-mode")) {
@@ -154,6 +166,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
         else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
         else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (i + 1 < argc && x32_oled_option(a, argv[i + 1])) i++;
         else if (i + 1 < argc && x32_display_option(a, argv[i + 1], &tft, &tft_bus)) i++;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
         else image = a;
@@ -163,12 +176,14 @@ int main(int argc, char **argv)
     if (print_cm) { x32_costs_print(stdout, &X32C); if (!image) return 0; }
     if (!image) usage(2);
     x32_uart_out = stdout;
+    if (u1out && !(x32_uart1_out = fopen(u1out, "wb"))) { fprintf(stderr, "cannot write %s\n", u1out); return 1; }
     XE.trace_left = trace;
 
     if (psram_size && x32_psram_init(psram_size)) { fprintf(stderr, "esp32emu: out of memory for PSRAM\n"); return 1; }
     image_path = image; cpen_flag = cpen; g_tft = &tft; g_tft_bus = tft_bus;
     if (enter_app(1, 1)) return 1;
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
+    if (u1in) { uint8_t buf[4096]; size_t n = unescape(u1in, buf, sizeof buf); x32_uart1_inject(buf, n, u1ms); }
     if (serial) { uint8_t buf[4096]; size_t n = unescape(serial, buf, sizeof buf); x32_uart_rx_push(buf, n); }
 
     uint32_t prof_pc = 0;
@@ -202,7 +217,9 @@ int main(int argc, char **argv)
         if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
     }
+    if (x32_uart1_out) fclose(x32_uart1_out);
     x32_display_finish();
+    x32_oled_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
     fflush(stdout);
 

@@ -374,6 +374,24 @@ The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and o
 
 CPU lines 6, 7, 11, 15, 16 and 29 are the core's own timers, software and profiling interrupts. Mapping a source to one of them disconnects it, so it neither raises nor clears that line. When the APP CPU leaves reset it takes over the sources that are already high.
 
+## SSD1306 OLED on GPIO pins (`src/esp32/oled32.c`)
+
+`--oled-i2c SDA,SCL[,ADDR]` or `--oled-spi MOSI,SCK,DC[,CS]` (with `--oled-size`, `--oled-controller`, `--oled-out FILE.png`) attaches
+the ESP8266 emulator's SSD1306/SH1106/SSD1309 panel model (`src/components/ssd1306.c`) to ordinary GPIO pins, for firmware that
+bit-bangs the bus (ESP32fun's `i2c_oled` and `spi_oled`). The GPIO out hook feeds the decoder with the levels the chip drives; the
+slave ACK pulls SDA low through the external-drive path. `GPIO_PINn_PAD_DRIVER` (open drain) is modelled so a 1 releases the pad,
+and external pull-ups are assumed on SDA/SCL. Not modelled: the hardware I2C and SPI peripherals driving the panel, clock stretching.
+
+## UART1 + UHCI0 DMA (`src/components/esp32_uart.c`)
+
+UHCI0 (0x3FF54000) links UART1 to the shared linked-list DMA (`esp32_dma.c`): `DMA_OUT_LINK` (0x24) feeds the TX FIFO from descriptors as
+fast as the FIFO has room, `DMA_IN_LINK` (0x28) stores received bytes, and with `CONF0.UART_IDLE_EOF_EN` an idle gap of UART `IDLE_CONF`
+(0x40) source clocks after the last byte ends the packet (length written back, owner cleared, EOF, `IN_SUC_EOF`). Register and interrupt
+bit numbers are the ones ESP32fun's `fun_uart_udma_esp32.h` uses (ESP-IDF `uhci_reg.h`); everything about timing is inferred, and the
+classic-chip erratum of needing four spare bytes in the last RX descriptor is not modelled. UART baud generation now honours
+`CONF0.TICK_REF_ALWAYS_ON` (bit 27): cleared, the divider counts the 1 MHz REF_TICK, which ESP32fun uses for UART1.
+`--uart1-in TEXT [--uart1-in-ms N]` puts bytes on UART1's RX pin and `--uart1-out FILE` records what UART1 sends.
+
 ## ROM direct boot (app at flash 0x1000)
 
 A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an

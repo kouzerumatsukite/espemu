@@ -7,10 +7,11 @@
 #include "../components/esp32_periph.h"
 #include <string.h>
 
-FILE *x32_uart_out;
+FILE *x32_uart_out, *x32_uart1_out;
 
 static void uart_to_stdout(int port, uint8_t c, uint64_t cyc)
 {
+    if (port == 1) { if (x32_uart1_out) fputc(c, x32_uart1_out); return; }
     if (port != 0) return;
     if (x32_uart_out) { fputc(c, x32_uart_out); if (c == '\n') fflush(x32_uart_out); }
 }
@@ -129,6 +130,11 @@ void x32_uart_tx(uint8_t c)
     uint64_t w = esp32_uart_tx_wait(0, XE.cycles);
     if (w) x32_add_cycles(w, X32_C_ROM);
     esp32_periph_write(0x3FF40000u, c, XE.cycles, NULL);
+}
+
+void x32_uart1_inject(const uint8_t *p, size_t n, double at_ms)
+{
+    esp32_uart1_inject(p, n, esp32_apb_now(XE.cycles) + (uint64_t)(at_ms * esp32_clk_get()->apb_hz / 1000.0));
 }
 
 void x32_uart_rx_push(const uint8_t *p, size_t n)
