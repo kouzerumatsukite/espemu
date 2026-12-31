@@ -11,6 +11,15 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- **2026-12-31 ESP32 cost table from the real board.** `esp32emu` now has two cost tables, one for 80 MHz and one for 240 MHz,
+  filled from the v4 `hwtest_all` board log and selected by the CPU clock (`name@240` lines in `--cycle-model` files; a plain name
+  sets both). Not just scaled: taken branches cost 4 at 80 MHz and 7 at 240, an IRAM data load 7 vs 12, a flash refill ~322 vs
+  ~965 cycles (the same ~4 us). RTC register and RTC slow memory accesses are now times (about 600 ns read, 500 ns write) instead of
+  cycles. Still inferred and marked so: `fp_div_lat`, `loop_insn`, `loop_back`, the exception entry/return split, `cache_ways`,
+  `rom_call`, `rom_printf_char` and all PSRAM values. Cache capacity 32 KB is confirmed by the board. Small-operand `quou` (4 cycles)
+  and `flash_add` at 240 MHz (0.25 cycles) are not modelled. `tools/esp32_cycle_compare.py --model` writes both clocks.
+
+
 - 2026-12-31 18:00 UTC — Claude: `hwtest_all` v4 after the real-board v3 log: `TIMG_T0UPDATE` is written with bit 31 and polled (at 240 MHz the CPU read the old latch, so `tg0_ticks_per_cycles` wrapped), linear cache probes next to the per-access ones (the board's per-access rows were flat), I2S register readbacks and a FIFO write past the 32-word threshold, TIMG alarm diagnostics. esp32emu fix: a peripheral interrupt is now delivered to the PRO CPU even when the APP CPU is the core running at that moment (it was set on the running core's state, so timing decided whether the TIMG alarm interrupt arrived).
 - 2026-12-31 16:10 UTC — Claude: `esp32emu` models resets: watchdog (TIMG0/1, RTC) and software resets reboot the chip with the ROM banner and `rst:0x..` reason, `--wdt off` opts out; a timer-group reset via DPORT_PERIP_RST_EN brings back the flash-boot watchdog. Cause: the first real-board run of `hwtest_all` reset with `rst:0x7` because its TIMG0 test pulsed that reset. `hwtest_all` v2 (`HWT begin hwtest_all v2`) no longer does, and `hwtest_all_flash0x0.bin` is rebuilt.
 - 2026-12-31 13:00 UTC — Claude: esp32emu profiles each core separately: with the APP CPU running, `--prof`, `--prof-lines` and `--prof-folded` also write `FILE.app`; the web ESP32 profile card gets a PRO/APP selector (`app` in `POST /api/esp32/profile`); the profile header and the run summary count the right core's instructions, and `--prof-from` no longer stalls the APP CPU while it waits.

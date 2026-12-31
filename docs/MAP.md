@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 17:45 UTC by `tools/gen_code_map.py` (fingerprint `780cf4ab0970`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd0909`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -148,14 +148,14 @@ Generated 2026-12-31 17:45 UTC by `tools/gen_code_map.py` (fingerprint `780cf4ab
 | `src/emu.h` | 509 | 25.9 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
 | `src/esp32/boot32.c` | 251 | 11.3 | ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols. |
 | `src/esp32/cache32.c` | 247 | 9.8 | Test / example / support file. |
-| `src/esp32/cpu32.c` | 974 | 50.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
+| `src/esp32/cpu32.c` | 1008 | 53.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
 | `src/esp32/dev32.c` | 147 | 4.5 | Test / example / support file. |
 | `src/esp32/dev32.h` | 49 | 3.6 | Test / example / support file. |
-| `src/esp32/devlib32.c` | 143 | 5.5 | Test / example / support file. |
+| `src/esp32/devlib32.c` | 146 | 6.0 | Test / example / support file. |
 | `src/esp32/display32.c` | 58 | 2.6 | Test / example / support file. |
-| `src/esp32/esp32.h` | 281 | 17.6 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
-| `src/esp32/main32.c` | 289 | 18.4 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
-| `src/esp32/mem32.c` | 187 | 8.6 | ESP32 memory map, flash MMU, PRO CPU flash cache model and refill timing, peripheral bus waits. |
+| `src/esp32/esp32.h` | 286 | 18.1 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
+| `src/esp32/main32.c` | 289 | 18.5 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
+| `src/esp32/mem32.c` | 187 | 8.8 | ESP32 memory map, flash MMU, PRO CPU flash cache model and refill timing, peripheral bus waits. |
 | `src/esp32/oled32.c` | 84 | 3.4 | Test / example / support file. |
 | `src/esp32/periph32.c` | 45 | 1.3 | ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time. |
 | `src/esp32/prof32.c` | 280 | 10.8 | ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks. |
@@ -178,7 +178,7 @@ Generated 2026-12-31 17:45 UTC by `tools/gen_code_map.py` (fingerprint `780cf4ab
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
-| `tests/esp32_glue.c` | 121 | 5.3 | Test / example / support file. |
+| `tests/esp32_glue.c` | 122 | 5.4 | Test / example / support file. |
 | `tests/esp32_periph.c` | 403 | 18.3 | Test / example / support file. |
 | `tests/esp32_spi_display.c` | 96 | 3.7 | Test / example / support file. |
 | `tests/esp32_spi_i2s.c` | 188 | 7.6 | Test / example / support file. |
@@ -226,7 +226,7 @@ Generated 2026-12-31 17:45 UTC by `tools/gen_code_map.py` (fingerprint `780cf4ab
 | `tests/wasm_site_smoke.mjs` | 114 | 5.6 | Test / example / support file. |
 | `tests/watchdog.c` | 155 | 4.8 | Test / example / support file. |
 | `tests/xzstub_emu.py` | 126 | 6.0 | Flashes real images through the xz stub in the emulator using xz-made streams. |
-| `tools/esp32_cycle_compare.py` | 86 | 3.5 | Compare HWTEST23 board/emulator logs; derive an esp32emu --cycle-model file. |
+| `tools/esp32_cycle_compare.py` | 91 | 3.8 | Compare HWTEST23 board/emulator logs; derive an esp32emu --cycle-model file. |
 | `tools/esp32_elf2image.py` | 92 | 3.5 | Minimal ESP32 ELF -> app image (.bin for 0x10000), stdlib only. |
 | `tools/esp32_hwtest24_report.py` | 169 | 8.2 | Test / example / support file. |
 | `tools/esp32_rom_vectors.sh` | 17 | 0.9 | Test / example / support file. |

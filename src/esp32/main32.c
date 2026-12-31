@@ -135,7 +135,7 @@ int main(int argc, char **argv)
     uint32_t psram_size = 0, psram_mhz = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
     XE.xtal_mhz = 40;
-    x32_costs_default(&X32C);
+    x32_costs_default(&X32C_lo); x32_costs_default_hi(&X32C_hi); X32C = X32C_lo;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define NEXT() (i + 1 < argc ? argv[++i] : (usage(2), ""))
@@ -172,7 +172,7 @@ int main(int argc, char **argv)
         else image = a;
     }
     if (cm && x32_costs_load(&X32C, cm)) { fprintf(stderr, "cannot load cycle model %s\n", cm); return 2; }
-    if (psram_mhz) X32C.psram_mhz = psram_mhz;
+    if (psram_mhz) X32C_lo.psram_mhz = X32C_hi.psram_mhz = X32C.psram_mhz = psram_mhz;
     if (print_cm) { x32_costs_print(stdout, &X32C); if (!image) return 0; }
     if (!image) usage(2);
     x32_uart_out = stdout;

@@ -89,9 +89,9 @@ class Esp32Tests(unittest.TestCase):
         defaults = {ln.split()[0]: int(ln.split()[1]) for ln in model.splitlines() if ln and not ln.startswith('#')}
         self.assertGreater(len(derived), 12)
         for k, v in derived.items():
-            self.assertEqual(v, defaults[k], k)
-        self.assertEqual(parsed[(240, 'load_use')], 3.0)
-        self.assertEqual(parsed[(240, 'br_taken')], 3.0)
+            self.assertEqual(v, defaults.get(k + '@240', defaults[k]), k)   # the 240 MHz pass reads the @240 table
+        self.assertEqual(parsed[(240, 'load_use')], 4.0)
+        self.assertEqual(parsed[(240, 'br_taken')], 8.0)
         self.assertEqual(parsed[(80, 'add_dep')], 1.0)
 
     def test_cycle_model_file(self):

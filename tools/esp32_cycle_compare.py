@@ -73,13 +73,18 @@ def main(argv):
         d = '' if e is None else '%+.2f' % (e - board[key])
         print('%-5d %-14s %9.2f %9s %7s' % (key[0], key[1], board[key], '' if e is None else '%.2f' % e, d))
     if model:
-        mhz = 240 if any(k[0] == 240 for k in board) else max(k[0] for k in board)
-        m = derive(board, mhz)
+        # One pass per clock: the 80 MHz values are plain names, the 240 MHz ones carry an @240 suffix, so the two never mix.
+        clocks = sorted({k[0] for k in board})
+        lo = clocks[0]
         with open(model, 'w') as f:
-            f.write('# esp32emu cycle model derived from %s (%d MHz pass) by tools/esp32_cycle_compare.py\n' % (args[0], mhz))
-            for k in sorted(m):
-                f.write('%-18s %d\n' % (k, m[k]))
-        print('wrote %s (%d fields)' % (model, len(m)))
+            f.write('# esp32emu cycle model derived from %s by tools/esp32_cycle_compare.py (%s MHz passes)\n' % (args[0], '/'.join(map(str, clocks))))
+            n = 0
+            for mhz in clocks:
+                m = derive(board, mhz)
+                for k in sorted(m):
+                    f.write('%-18s %d\n' % (k if mhz == lo else '%s@%d' % (k, mhz), m[k]))
+                    n += 1
+        print('wrote %s (%d fields)' % (model, n))
 
 
 if __name__ == '__main__':
