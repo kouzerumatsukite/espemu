@@ -21,6 +21,7 @@
 #endif
 #include <windows.h>
 #include <io.h>
+#include <process.h>
 #include <conio.h>
 #else
 #include <unistd.h>
@@ -2367,7 +2368,9 @@ static void usage_exit(int code)
 {
     fprintf(code ? stderr : stdout,
         "usage: esp8266emu --flash IMAGE.bin [options]\n"
-        "  --chip NAME            esp8266, esp12e, esp12f, esp8285, esp8285h16\n"
+        "  --chip NAME            esp8266, esp12e, esp12f, esp8285, esp8285h16, or esp32: runs the classic ESP32 through esp32emu\n"
+        "                         (cycle model + profiler, see docs/ESP32.md; --flash IMG, --symmap ELF, --line-profile F, --max-seconds S\n"
+        "                         and esp32emu's own options such as --prof FILE are accepted)\n"
         "  --flash-size BYTES     set physical capacity (fixed for ESP8285 profiles)\n"
         "  --flash-id HEX         set the 24-bit JEDEC flash ID\n"
         "  --flash-latency on|off measured flash timing from HWTEST18-21 (default on); off makes ROM flash calls instant\n"
@@ -2506,8 +2509,91 @@ static int parse_tft_flip(const char *v)
     return TFT_FLIP_NONE;
 }
 
+#ifndef __EMSCRIPTEN__
+// `--chip esp32` runs the classic ESP32 through esp32emu (src/esp32/, separate program with its own cycle model and
+// profiler). The ESP8266 options that mean the same thing are translated; everything esp32emu knows is passed through.
+// Returns only when the chip is not an ESP32 (-1), or on an error (exit code); otherwise it does not return.
+static int esp32_handoff(int argc, char **argv)
+{
+    bool esp32 = false;
+    for (int i = 1; i + 1 < argc; i++)
+        if (!strcmp(argv[i], "--chip") && !strcmp(argv[i + 1], "esp32")) esp32 = true;
+    if (!esp32) return -1;
+
+    static const char *own[] = { "--elf", "--ms", "--cycles", "--serial-in", "--cpenable", "--flash-mode", "--flash-mhz", "--xtal",
+        "--cycle-model", "--print-cycle-model", "--prof", "--prof-lines", "--prof-folded", "--prof-from", "--trace", "--stats-json",
+        "-q", "-h", "--help", NULL };
+    static const char *no_arg[] = { "--cpenable", "--print-cycle-model", "-q", "-h", "--help", NULL };
+    char **nv = calloc((size_t)argc + 4, sizeof *nv);
+    char ms[48];
+    int n = 0;
+    char self[1024] = "";
+    snprintf(self, sizeof self, "%s", argv[0]);
+    char *slash = strrchr(self, '/');
+#ifdef _WIN32
+    char *bs = strrchr(self, '\\');
+    if (bs && (!slash || bs > slash)) slash = bs;
+#endif
+    char exe[1100];
+    if (slash) { slash[1] = 0; snprintf(exe, sizeof exe, "%sesp32emu%s", self,
+#ifdef _WIN32
+        ".exe"
+#else
+        ""
+#endif
+    ); }
+    else snprintf(exe, sizeof exe, "esp32emu");
+    if (!nv) return 2;
+    nv[n++] = exe;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        bool has_v = i + 1 < argc;
+        if (!strcmp(a, "--chip")) { i++; continue; }
+        if (!strcmp(a, "--flash") && has_v) { nv[n++] = argv[++i]; continue; }                       // the image is positional there
+        if (!strcmp(a, "--symmap") && has_v) { nv[n++] = "--elf"; nv[n++] = argv[++i]; continue; }
+        if (!strcmp(a, "--line-profile") && has_v) { nv[n++] = "--prof-lines"; nv[n++] = argv[++i]; continue; }
+        if (!strcmp(a, "--max-seconds") && has_v) {
+            snprintf(ms, sizeof ms, "%.3f", atof(argv[++i]) * 1000.0);
+            nv[n++] = "--ms"; nv[n++] = ms; continue;
+        }
+        bool known = false, takes_arg = true;
+        for (int k = 0; own[k]; k++) if (!strcmp(a, own[k])) known = true;
+        for (int k = 0; no_arg[k]; k++) if (!strcmp(a, no_arg[k])) takes_arg = false;
+        if (known) {
+            nv[n++] = argv[i];
+            if (takes_arg && has_v) nv[n++] = argv[++i];
+            continue;
+        }
+        if (a[0] != '-') { nv[n++] = argv[i]; continue; }                                              // IMAGE
+        if (!strcmp(a, "--gui"))
+            fprintf(stderr, "esp8266emu: the SDL GUI shows an ESP8266 only; esp32emu has no display yet. Profile an ESP32 image with the web GUI "
+                            "(gui/server.py, ESP32 cycle profile panel) or run `--chip esp32 --prof FILE`\n");
+        else
+            fprintf(stderr, "esp8266emu: option %s is not supported with --chip esp32 (see: esp32emu --help)\n", a);
+        free(nv);
+        return 2;
+    }
+    nv[n] = NULL;
+    fflush(stdout);
+#ifdef _WIN32
+    int rc = (int)_spawnv(_P_WAIT, exe, (const char *const *)nv);
+    if (rc == -1) { fprintf(stderr, "esp8266emu: cannot run %s: %s\n", exe, strerror(errno)); free(nv); return 2; }
+    exit(rc);
+#else
+    execv(exe, nv);
+    if (!slash) execvp("esp32emu", nv);
+    fprintf(stderr, "esp8266emu: cannot run %s: %s (build it with `make esp32`)\n", exe, strerror(errno));
+    free(nv);
+    return 2;
+#endif
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifndef __EMSCRIPTEN__
+    { int rc = esp32_handoff(argc, argv); if (rc >= 0) return rc; }
+#endif
     E.flash_latency = 1; // measured flash timing on by default
     E.dram_fill = -1;    // garbage RAM after reset, like real hardware
     uint32_t forced_size = 0, forced_id = 0;

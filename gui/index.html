@@ -838,10 +838,8 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         </div>
       </div>
     </section>
-    <section class="panel" id="secEsp32Mods" style="display:none" data-sec="esp32mods">
-      <div class="ph"><span>ESP32 Virtual Modules (<code>esp-emu</code> .wasm parts)</span>
-        <a href="./esp32/" style="font-size:11px;color:#60a5fa;text-decoration:none;margin-left:auto">Open standalone esp-emu &#8599;</a>
-      </div>
+    <section class="card" id="secEsp32Mods" style="display:none">
+      <h2>ESP32 Virtual Modules <span class="right"><a href="./esp32/" style="font-size:11px;color:#60a5fa;text-decoration:none">Open standalone esp-emu &#8599;</a></span></h2>
       <div class="pb" style="display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
           <select id="esp32PartKind" style="font-size:12px">
@@ -861,6 +859,25 @@ main { display: flex; flex-direction: row; gap: 0; padding: 10px 14px 14px; flex
         </div>
         <div id="esp32PartsList" style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:#94a3b8">
           No extra virtual modules attached yet. SSD1306 (with 2/3/4-bit mixing) &amp; ST7735 are bridged automatically from the Displays panel above.
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="secEsp32Prof" style="display:none">
+      <h2>ESP32 cycle profile <span class="right"><span id="e32ProfNote" style="font-size:11px;color:#94a3b8"></span></span></h2>
+      <div class="pb" style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px">
+          <label>Image (.bin or .elf) <input type="file" id="e32ProfImg" accept=".bin,.elf"></label>
+          <label>ELF for symbols <input type="file" id="e32ProfElf" accept=".elf"></label>
+          <label>Emulated ms <input type="number" id="e32ProfMs" value="1000" min="1" max="20000" style="width:70px"></label>
+          <label>Start at symbol <input type="text" id="e32ProfFrom" placeholder="e.g. loop" style="width:90px"></label>
+          <label><input type="checkbox" id="e32ProfFpu" checked> FPU on (CPENABLE)</label>
+          <button type="button" id="btnE32Prof" class="small">Run profile</button>
+          <button type="button" id="btnE32Folded" class="small" disabled>Download stacks</button>
+        </div>
+        <div id="e32ProfSummary" style="font-size:12px;color:#94a3b8"></div>
+        <div style="overflow:auto;max-height:340px">
+          <table id="e32ProfTable" style="font-size:11px;border-collapse:collapse;width:100%"></table>
         </div>
       </div>
     </section>
@@ -5474,6 +5491,8 @@ drawSig();
     { id: 'consolecard', label: 'Serial Console' },
     { id: 'profcard',    label: 'Profilers'      },
     { id: 'dbgcard',     label: 'Debugger'       },
+    { id: 'secEsp32Mods', label: 'ESP32 Modules' },
+    { id: 'secEsp32Prof', label: 'ESP32 Profile' },
   ];
   const SEC_MAP = Object.fromEntries(SECTIONS.map(s => [s.id, s]));
 
@@ -5481,7 +5500,7 @@ drawSig();
     return {
       cols: [
         { weight: 1.0, items: ['boardcard', 'dispcard', 'iocard', 'extgpiocard', 'serinCard', 'bootcard', 'sigcard', 'netcard'] },
-        { weight: 1.45, items: ['consolecard', 'profcard', 'dbgcard'] }
+        { weight: 1.45, items: ['consolecard', 'profcard', 'secEsp32Prof', 'dbgcard', 'secEsp32Mods'] }
       ]
     };
   }
@@ -6042,6 +6061,67 @@ function renderEsp32Parts(parts) {
   }
 }
 
+
+// ---- ESP32 cycle profile: runs build/esp32emu through gui/server.py (/api/esp32/profile) ----
+let e32Folded = '';
+async function e32ProfStatus() {
+  try {
+    const r = await fetch('/api/esp32/status', { cache: 'no-store' });
+    const d = r.ok ? await r.json() : null;
+    $('e32ProfNote').textContent = d && d.esp32emu ? '' : (d ? 'esp32emu not built: run make esp32' : 'needs the local server');
+    $('btnE32Prof').disabled = !(d && d.esp32emu);
+  } catch (_) { $('e32ProfNote').textContent = 'needs the local server'; $('btnE32Prof').disabled = true; }
+}
+async function e32ProfRun() {
+  const img = $('e32ProfImg').files[0];
+  if (!img) { toast('Choose an ESP32 image or ELF first'); return; }
+  const imgBuf = await img.arrayBuffer();
+  const q = new URLSearchParams({ ms: $('e32ProfMs').value || '1000', cpenable: $('e32ProfFpu').checked ? '1' : '0' });
+  if ($('e32ProfFrom').value.trim()) q.set('from', $('e32ProfFrom').value.trim());
+  $('btnE32Prof').disabled = true; $('e32ProfSummary').textContent = 'running…';
+  try {
+    const elf = $('e32ProfElf').files[0];
+    if (elf) {
+      const er = await fetch('/api/elf', { method: 'POST', body: await elf.arrayBuffer() });
+      const ed = await er.json();
+      if (!er.ok) throw new Error(ed.error || 'ELF upload failed');
+      q.set('elf', ed.elf);
+    }
+    const r = await fetch('/api/esp32/profile?' + q, { method: 'POST', body: imgBuf });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    e32ProfShow(d);
+  } catch (err) {
+    $('e32ProfSummary').textContent = 'failed: ' + err.message;
+  } finally { $('btnE32Prof').disabled = false; }
+}
+function e32ProfShow(d) {
+  const st = d.stats || {};
+  const cats = st.cat || {};
+  const tot = st.cycles || 0;
+  const share = Object.keys(cats).map(k => k + ' ' + (tot ? (100 * cats[k] / tot).toFixed(1) : '0') + '%').join(' · ');
+  $('e32ProfSummary').textContent = (tot.toLocaleString() + ' cycles, ' + (st.insns || 0).toLocaleString() + ' instructions, CPI ' +
+    (st.insns ? (tot / st.insns).toFixed(3) : '-') + ', ' + (st.ms || 0).toFixed(3) + ' ms at ' + (st.cpu_mhz || '?') + ' MHz, stopped: ' + (st.stop || '?') +
+    ' | ' + share + ' | cache ' + (st.cache_hits || 0) + ' hits / ' + (st.cache_misses || 0) + ' misses');
+  const heads = ['self %', 'self cyc', 'incl cyc', 'calls', 'insns', 'CPI', 'interlock', 'branch', 'ifetch', 'dfetch', 'periph', 'div', 'exc', 'rom', 'function'];
+  let h = '<tr>' + heads.map(x => '<th style="text-align:right;padding:2px 6px;position:sticky;top:0;background:#111827">' + x + '</th>').join('') + '</tr>';
+  for (const f of d.functions || []) {
+    const sc = f.stall || {};
+    const cells = [f.pct.toFixed(2), f.self, f.incl, f.calls, f.insns, f.cpi.toFixed(2), sc.interlock, sc.branch, sc.ifetch, sc.dfetch, sc.periph, sc.div, sc.exc, sc.rom];
+    h += '<tr>' + cells.map(c => '<td style="text-align:right;padding:1px 6px">' + c + '</td>').join('') +
+         '<td style="padding:1px 6px;font-family:monospace">' + esc(String(f.name)) + '</td></tr>';
+  }
+  $('e32ProfTable').innerHTML = h;
+  e32Folded = d.folded || '';
+  $('btnE32Folded').disabled = !e32Folded;
+}
+if ($('btnE32Prof')) $('btnE32Prof').onclick = e32ProfRun;
+if ($('btnE32Folded')) $('btnE32Folded').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([e32Folded], { type: 'text/plain' }));
+  a.download = 'esp32-stacks.folded'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
 async function switchChipArch(arch) {
   ACTIVE_CHIP = arch || 'esp8266';
   const isEsp32 = ACTIVE_CHIP !== 'esp8266';
@@ -6049,6 +6129,7 @@ async function switchChipArch(arch) {
   $('btnArmCut').disabled = true; $('btnCancelCut').disabled = true;
   $('powerCutState').textContent = '· off';
   if ($('secEsp32Mods')) $('secEsp32Mods').style.display = isEsp32 ? '' : 'none';
+  if ($('secEsp32Prof')) { $('secEsp32Prof').style.display = (isEsp32 && ACTIVE_CHIP === 'esp32') ? '' : 'none'; if (isEsp32) e32ProfStatus(); }
   if (wasmWorker) { try { wasmWorker.terminate(); } catch (_) {} wasmWorker = null; }
   wasmPending.clear();
   if (!isEsp32) {
