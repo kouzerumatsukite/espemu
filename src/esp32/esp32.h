@@ -192,6 +192,9 @@ void     x32_peri_reset(void);
 void     x32_uart_tx(uint8_t c);                              // ROM output path (waits like the ROM if the FIFO is full)
 void     x32_uart_rx_push(const uint8_t *p, size_t n);        // host input for UART0
 extern FILE *x32_uart_out;
+uint64_t x32_periph_due(void);                        // tick of the next SPI/I2S/DMA event (UINT64_MAX: none)
+void     x32_periph_event(void);                      // run them up to XE.tick
+extern int x32_irq_level[64];                         // level of each ETS interrupt source (SPI2/3 = 20..23, I2S = 25/26)
 
 // rom32.c: vectors + C implementations of mask ROM functions (windowed ABI)
 void x32_rom_install(void);
