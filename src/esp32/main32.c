@@ -11,6 +11,9 @@ extern int x32_flash_mode_override;
 int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
 void x32_display_attach(st7735_cfg_t *cfg, int bus);
 void x32_display_finish(void);
+int x32_oled_option(const char *name, const char *val);
+void x32_oled_attach(void);
+void x32_oled_finish(void);
 
 static void usage(int code)
 {
@@ -40,6 +43,10 @@ static void usage(int code)
         "  --tft-dc PIN          data/command GPIO (default 2); --tft-cs PIN chip select GPIO (default none: always selected)\n"
         "  --tft-offset X,Y      glass position in the controller's frame memory\n"
         "  --tft-out FILE.png    write the screen at the end of the run\n"
+        "  --oled-i2c SDA,SCL[,ADDR]  SSD1306 on bit-banged I2C GPIO pins (addr default 0x3C, external pull-ups assumed)\n"
+        "  --oled-spi MOSI,SCK,DC[,CS]  SSD1306 on bit-banged SPI GPIO pins (CS optional)\n"
+        "  --oled-size WxH       panel size (default 128x64); --oled-controller ssd1306|sh1106|ssd1309\n"
+        "  --oled-out FILE.png   write the OLED picture at the end of the run\n"
         "  -q                    no emulator messages (UART output still goes to stdout)\n"
         "  -h, --help            this text\n"
         "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
@@ -98,6 +105,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
         else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
         else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (i + 1 < argc && x32_oled_option(a, argv[i + 1])) i++;
         else if (i + 1 < argc && x32_display_option(a, argv[i + 1], &tft, &tft_bus)) i++;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
         else image = a;
@@ -114,6 +122,7 @@ int main(int argc, char **argv)
     x32_mem_reset();
     x32_peri_reset();
     x32_display_attach(&tft, tft_bus);
+    x32_oled_attach();
     x32_cpu_reset();
     x32_smp_reset();
     char err[256];
@@ -159,6 +168,7 @@ int main(int argc, char **argv)
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
     }
     x32_display_finish();
+    x32_oled_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
     fflush(stdout);
 

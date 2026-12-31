@@ -359,6 +359,14 @@ The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and o
 
 CPU lines 6, 7, 11, 15, 16 and 29 are the core's own timers, software and profiling interrupts. Mapping a source to one of them disconnects it, so it neither raises nor clears that line. When the APP CPU leaves reset it takes over the sources that are already high.
 
+## SSD1306 OLED on GPIO pins (`src/esp32/oled32.c`)
+
+`--oled-i2c SDA,SCL[,ADDR]` or `--oled-spi MOSI,SCK,DC[,CS]` (with `--oled-size`, `--oled-controller`, `--oled-out FILE.png`) attaches
+the ESP8266 emulator's SSD1306/SH1106/SSD1309 panel model (`src/components/ssd1306.c`) to ordinary GPIO pins, for firmware that
+bit-bangs the bus (ESP32fun's `i2c_oled` and `spi_oled`). The GPIO out hook feeds the decoder with the levels the chip drives; the
+slave ACK pulls SDA low through the external-drive path. `GPIO_PINn_PAD_DRIVER` (open drain) is modelled so a 1 releases the pad,
+and external pull-ups are assumed on SDA/SCL. Not modelled: the hardware I2C and SPI peripherals driving the panel, clock stretching.
+
 ## ROM direct boot (app at flash 0x1000)
 
 A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an
