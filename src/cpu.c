@@ -5,11 +5,90 @@
 #include "emu.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 emu_t E;
 cpu_t C;
 uint8_t mem_dram[DRAM_SIZE + 8], mem_iram[IRAM_SIZE + 8], mem_rom[ROM_SIZE + 8], mem_rtc[RTCMEM_SIZE + 8];
 
+#ifndef __EMSCRIPTEN__
+// Optional native CPU counter: charge each instruction its modeled execution
+// time, including cache miss stalls. Dense PC maps avoid losing counts when
+// the address-access profiler's table fills with artwork data addresses.
+typedef struct { uint64_t exec,ticks,fetch_stall,data_stall,imiss,dmiss,rom_calls; } hot_row_t;
+enum { HOT_N = FLASHMAP_SIZE+IRAM_SIZE+ROM_SIZE+1 };
+static hot_row_t *hot_rows[2];
+static uint64_t hot_lo[2],hot_hi[2],hot_accounted;
+static unsigned hot_n;
+static const char *hot_path;
+static int hot_initialized;
+static inline unsigned hot_index(uint32_t pc) {
+    if(pc-FLASHMAP_BASE<FLASHMAP_SIZE)return pc-FLASHMAP_BASE;
+    if(pc-IRAM_BASE<IRAM_SIZE)return FLASHMAP_SIZE+pc-IRAM_BASE;
+    if(pc-ROM_BASE<ROM_SIZE)return FLASHMAP_SIZE+IRAM_SIZE+pc-ROM_BASE;
+    return HOT_N-1;
+}
+static uint32_t hot_pc(unsigned i){
+    if(i<FLASHMAP_SIZE)return FLASHMAP_BASE+i;
+    i-=FLASHMAP_SIZE;if(i<IRAM_SIZE)return IRAM_BASE+i;
+    i-=IRAM_SIZE;if(i<ROM_SIZE)return ROM_BASE+i;
+    return 0xffffffffu;
+}
+static void hot_dump(void){
+    FILE *f=fopen(hot_path,"w");if(!f){perror(hot_path);return;}
+    fprintf(f,"window,pc,exec,ticks,fetch_stall_ticks,data_stall_ticks,imiss,dmiss,rom_calls\n");
+    for(unsigned w=0;w<hot_n;++w) {
+        fprintf(f,"# window %u %llu %llu ticks\n",w,(unsigned long long)hot_lo[w],(unsigned long long)hot_hi[w]);
+        for(unsigned i=0;i<HOT_N;++i){
+            const hot_row_t *r=&hot_rows[w][i];if(!r->ticks&&!r->exec&&!r->rom_calls)continue;
+            fprintf(f,"%u,%08x,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",w,hot_pc(i),(unsigned long long)r->exec,(unsigned long long)r->ticks,(unsigned long long)r->fetch_stall,(unsigned long long)r->data_stall,(unsigned long long)r->imiss,(unsigned long long)r->dmiss,(unsigned long long)r->rom_calls);
+        }
+    }
+    fclose(f);
+}
+static void hot_init(void) {
+    if(hot_initialized)return;
+    hot_initialized=1;hot_path=getenv("HOT_PROFILE");if(!hot_path)return;
+    const char *windows=getenv("HOT_WINDOWS_MS");
+    if(!windows) {hot_lo[0]=0;hot_hi[0]=UINT64_MAX;hot_n=1;}
+    else {
+        while(*windows) {
+            unsigned long long lo,hi; int used=0;
+            if(hot_n==2||sscanf(windows,"%llu:%llu%n",&lo,&hi,&used)!=2||lo>=hi||hi>UINT64_MAX/160000||
+                (hot_n&&lo*160000<hot_hi[hot_n-1])||(windows[used]&&windows[used]!=',')) {
+                fprintf(stderr,"HOT_WINDOWS_MS: expected one or two ordered, nonoverlapping start:end millisecond ranges\n");exit(2);
+            }
+            hot_lo[hot_n]=lo*160000;hot_hi[hot_n++]=hi*160000;
+            windows+=used;if(*windows==','){++windows;if(!*windows){fprintf(stderr,"invalid HOT_WINDOWS_MS\n");exit(2);}}
+        }
+        if(!hot_n){fprintf(stderr,"empty HOT_WINDOWS_MS\n");exit(2);}
+    }
+    for(unsigned i=0;i<hot_n;++i){hot_rows[i]=calloc(HOT_N,sizeof(hot_row_t));if(!hot_rows[i]){fprintf(stderr,"cannot allocate CPU counters\n");exit(2);}}
+    atexit(hot_dump);
+}
+static void hot_idle(uint64_t lo,uint64_t hi){
+    if(!hot_path)return;
+    lo-=E.tick_first;hi-=E.tick_first;
+    for(unsigned w=0;w<hot_n;++w){
+        uint64_t a=lo>hot_lo[w]?lo:hot_lo[w],b=hi<hot_hi[w]?hi:hot_hi[w];
+        if(b>a){hot_rows[w][HOT_N-1].ticks+=b-a;hot_accounted+=b-a;}
+    }
+}
+static inline hot_row_t *hot_slot(uint32_t pc,uint64_t tick){
+    if(!hot_path)return NULL;
+    tick-=E.tick_first;
+    if(tick>=hot_lo[0]&&tick<hot_hi[0])return &hot_rows[0][hot_index(pc)];
+    if(hot_n==2&&tick>=hot_lo[1]&&tick<hot_hi[1])return &hot_rows[1][hot_index(pc)];
+    return NULL;
+}
+#else
+// Browser/WASM builds keep the existing execution path and allocate no counters.
+typedef struct {uint64_t exec,ticks,fetch_stall,data_stall,imiss,dmiss,rom_calls;} hot_row_t;
+static uint64_t hot_accounted;
+static inline void hot_init(void){}
+static inline void hot_idle(uint64_t lo,uint64_t hi){(void)lo;(void)hi;}
+static inline hot_row_t *hot_slot(uint32_t pc,uint64_t tick){(void)pc;(void)tick;return NULL;}
+#endif
 uint32_t pc_ring[64];
 unsigned pc_ring_i;
 
@@ -750,6 +829,8 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
 {
     uint32_t pc,npc,*A=C.a,r,s,t,imm;
     decoded_t *d;
+    hot_row_t *hr=NULL;
+    uint64_t ht0=0,hs0=0,hif=0,hm0=0,hd0=0;
 #ifndef __EMSCRIPTEN__
     static const void *dispatch[]={
         [D_SLOW]=&&op_D_SLOW,
@@ -843,7 +924,9 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
         xtrace_prev=pc; \
         if(pc==E.sym_setup || pc==E.sym_loop || (E.watch_any && watch_test(pc))) watch_hit(pc); \
     } \
+    hr=hot_slot(pc,E.tick); if(hr){ht0=E.tick;hs0=IC.stall_ticks;hm0=IC.misses;hd0=IC.data_misses;} \
     const uint8_t *p=fetch(pc); \
+    if(hr)hif=IC.stall_ticks-hs0; \
     if(__builtin_expect(!p, 0)) { cpu_exception(IC.model && IC.fault && pc-FLASHMAP_BASE<FLASHMAP_SIZE ? EXC_IFETCH_ERR : EXC_IFETCH_PROHIB,pc,pc); E.cycles++; TICK1(); return; } \
     uint32_t raw=rd32le(p)&0xffffffu; \
     d=&decoded[((pc>>1)^(pc>>16))&(DECODE_SLOTS-1)]; \
@@ -852,16 +935,17 @@ static KEEP_DISPATCH_SITES void cpu_block(unsigned budget, int observe)
     if(__builtin_expect(observe, 0)) { dbg_watch_r_fetch(pc, ilen ? ilen : 3); dbg_prof_hit(pc); line_prof_exec(pc); } \
     npc=pc+ilen; r=d->r; s=d->s; t=d->t; imm=d->imm; \
 } while(0)
-#define END() do { C.pc=npc; E.cycles++; TICK1(); return; } while(0)
+#define HOT_END() do { if(hr){uint64_t dt=E.tick-ht0,ds=IC.stall_ticks-hs0; hr->exec++;hr->ticks+=dt;hr->fetch_stall+=hif;hr->data_stall+=ds-hif;hr->imiss+=(IC.misses-hm0)-(IC.data_misses-hd0);hr->dmiss+=IC.data_misses-hd0;hot_accounted+=dt;} } while(0)
+#define END() do { C.pc=npc; E.cycles++; TICK1(); HOT_END(); return; } while(0)
 #ifdef __EMSCRIPTEN__
-#define NEXT() do { C.pc=npc; E.cycles++; TICK1(); if(!--budget || E.irq_req) return; goto next_op; } while(0)
+#define NEXT() do { C.pc=npc; E.cycles++; TICK1(); HOT_END(); if(!--budget || E.irq_req) return; goto next_op; } while(0)
 #define OP(name) case name
     for (;;) {
     next_op:
         FETCH();
         switch (d->op) {
 #else
-#define NEXT() do { C.pc=npc; E.cycles++; TICK1(); if(!--budget || E.irq_req) return; FETCH(); goto *dispatch[d->op]; } while(0)
+#define NEXT() do { C.pc=npc; E.cycles++; TICK1(); HOT_END(); if(!--budget || E.irq_req) return; FETCH(); goto *dispatch[d->op]; } while(0)
 #define OP(name) op_##name
     FETCH();
     goto *dispatch[d->op];
@@ -941,7 +1025,7 @@ OP(D_CALLX0): { npc=A[s]; if(E.itrace) itrace_log(npc); A[0]=pc+3; pc_ring[pc_ri
 #ifdef __EMSCRIPTEN__
 default:
 #endif
-OP(D_SLOW): step_slow(); E.cycles++; TICK1(); return;
+OP(D_SLOW): step_slow(); E.cycles++; TICK1(); HOT_END(); return;
 #ifdef __EMSCRIPTEN__
         }
     }
@@ -950,6 +1034,7 @@ OP(D_SLOW): step_slow(); E.cycles++; TICK1(); return;
 #undef FETCH
 #undef NEXT
 #undef END
+#undef HOT_END
 }
 
 // Single-instruction entry for the focused CPU tests, which include this file.
@@ -962,6 +1047,7 @@ static inline __attribute__((unused)) void step(void)
 
 int cpu_run(uint32_t stop_pc)
 {
+    hot_init();
     jmp_buf jb;
     jmp_buf *volatile prev = E.fault_jmp;
     E.fault_jmp = &jb;
@@ -977,6 +1063,7 @@ int cpu_run(uint32_t stop_pc)
         if (C.waiting) {
             if (E.next_event > E.tick) {
                 uint64_t d = E.next_event - E.tick;
+                hot_idle(E.tick,E.next_event);
                 E.tick = E.next_event;
                 E.cycles += ticks_to_cyc(d);
             }
@@ -988,10 +1075,12 @@ int cpu_run(uint32_t stop_pc)
             uint32_t ra = C.a[0];
             if (pc < 0x4000FC00u) dbg_prof_hit(pc);
             line_prof_exec(pc);
+            hot_row_t *h=hot_slot(pc,E.tick);uint64_t start=E.tick,prior=hot_accounted;
             rom_hle(pc);
             ic_prof_after_rom(pc, ra, C.pc, C.a[0]);
             E.cycles += 16;
             E.tick += cyc_to_ticks(16);
+            if(h){uint64_t elapsed=E.tick-start,nested=hot_accounted-prior,dt=elapsed>nested?elapsed-nested:0;h->ticks+=dt;h->rom_calls++;hot_accounted+=dt;}
             continue;
         }
         // Execute up to 256 instructions and stop at the exact scheduled event.

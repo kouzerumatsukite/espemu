@@ -1,5 +1,6 @@
 // ESP8266 memory map and peripheral register models.
 #include "soc_internal.h"
+#include "storage_trace.h"
 #include "components/spi_flash_chip.h"
 #include "components/uart.h"
 #include "components/gpio.h"
@@ -22,6 +23,94 @@ uint32_t dport[DPORT_SIZE / 4];    // 0x3FF00000..0x3FF3FFFF backing store
 uint32_t rng_state = 0x9E3779B9u;
 
 uint64_t now_us(void) { return (E.tick - E.tick_epoch) / 160; }
+
+#ifndef __EMSCRIPTEN__
+// Native, opt-in flash trace. Classifies accesses by physical starting address.
+enum { ST_N=4096, ST_K=9 };
+typedef struct {uint64_t calls,bytes,ticks,words,dm,im;} storage_bin;
+typedef struct {char name[32];uint32_t lo,hi;} storage_region;
+static storage_region storage_regions[ST_K]={{"other",0,0}};
+static unsigned storage_count=1,storage_max,storage_ready;
+static storage_bin *storage_bins;
+static uint64_t storage_bin_us=100000,storage_dropped;
+static FILE *storage_uart_file;
+static const char *storage_path;
+static void storage_dump(void){
+    if(storage_path){
+        FILE *f=fopen(storage_path,"w");
+        if(!f)perror(storage_path);
+        else {
+            fprintf(f,"bin_start_us,region,rom_calls,rom_bytes,rom_ticks,mapped_words,data_refills,instruction_refills\n");
+            for(unsigned i=0;i<=storage_max;++i)for(unsigned k=0;k<storage_count;++k){
+                storage_bin *b=&storage_bins[i*storage_count+k];
+                fprintf(f,"%llu,%s,%llu,%llu,%llu,%llu,%llu,%llu\n",
+                    (unsigned long long)(i*storage_bin_us),storage_regions[k].name,
+                    (unsigned long long)b->calls,(unsigned long long)b->bytes,(unsigned long long)b->ticks,
+                    (unsigned long long)b->words,(unsigned long long)b->dm,(unsigned long long)b->im);
+            }
+            fprintf(f,"# dropped_events=%llu\n",(unsigned long long)storage_dropped);
+            fclose(f);
+        }
+    }
+    if(storage_uart_file)fclose(storage_uart_file);
+    free(storage_bins);
+}
+static void storage_bad(void){
+    fprintf(stderr,"invalid STORAGE_REGIONS (name:hex-start:hex-end, up to eight disjoint ranges) or STORAGE_BIN_US (positive integer)\n");exit(2);
+}
+static void storage_init(void){
+    if(storage_ready)return;
+    storage_ready=1;storage_path=getenv("STORAGE_PROFILE");
+    const char *uart=getenv("STORAGE_UART");
+    if(!storage_path&&!uart)return;
+    const char *regions=getenv("STORAGE_REGIONS"),*bin=getenv("STORAGE_BIN_US");
+    if(bin){char *tail;unsigned long long n=strtoull(bin,&tail,10);if(!n||*tail||n>UINT64_MAX/160/ST_N)storage_bad();storage_bin_us=n;}
+    if(regions){
+        while(*regions){
+            char name[32];unsigned lo,hi;int used=0;
+            if(storage_count==ST_K||sscanf(regions,"%31[A-Za-z0-9_-]:%x:%x%n",name,&lo,&hi,&used)!=3||
+                lo>=hi||(regions[used]&&regions[used]!=','))storage_bad();
+            for(unsigned k=1;k<storage_count;++k)if(!strcmp(storage_regions[k].name,name)||
+                (lo<storage_regions[k].hi&&hi>storage_regions[k].lo))storage_bad();
+            if(!strcmp(name,"other"))storage_bad();
+            storage_region *r=&storage_regions[storage_count++];strcpy(r->name,name);r->lo=lo;r->hi=hi;
+            regions+=used;if(*regions==','){++regions;if(!*regions)storage_bad();}
+        }
+    }
+    if(storage_path){storage_bins=calloc(ST_N*storage_count,sizeof(*storage_bins));if(!storage_bins){fprintf(stderr,"cannot allocate storage counters\n");exit(2);}}
+    if(uart){storage_uart_file=fopen(uart,"w");if(!storage_uart_file){perror(uart);exit(2);}}
+    atexit(storage_dump);
+}
+static inline storage_bin *storage_at(uint32_t addr,uint64_t tick){
+    if(!storage_ready)storage_init();
+    if(!storage_bins)return NULL;
+    uint64_t i=(tick-E.tick_first)/(160*storage_bin_us);
+    if(i>=ST_N){++storage_dropped;return NULL;}
+    if(i>storage_max)storage_max=(unsigned)i;
+    unsigned k;
+    for(k=1;k<storage_count;++k)if(addr>=storage_regions[k].lo&&addr<storage_regions[k].hi)break;
+    if(k==storage_count)k=0;
+    return &storage_bins[i*storage_count+k];
+}
+void storage_rom(uint32_t at,uint32_t n,uint64_t start,uint64_t dt){
+    storage_bin *b=storage_at(at,start);if(b){++b->calls;b->bytes+=n;b->ticks+=dt;}
+}
+void storage_mapped(uint32_t at){
+    storage_bin *b=storage_at(at,E.tick);if(b)++b->words;
+}
+void storage_refill(uint32_t at,int data){
+    storage_bin *b=storage_at(at,E.tick);if(b){if(data)++b->dm;else ++b->im;}
+}
+void storage_uart(int u,uint8_t b){
+    if(!storage_ready)storage_init();
+    if(u||!storage_uart_file)return;
+    static char line[1024];static unsigned len;
+    if(b=='\n'||len==sizeof line-1){
+        line[len]=0;fprintf(storage_uart_file,"%llu\t%s\n",(unsigned long long)((E.tick-E.tick_first)/160),line);len=0;
+    }
+    if(b!='\r'&&b!='\n')line[len++]=b;
+}
+#endif
 
 // ---------------------------------------------------------------- fault helpers
 static void __attribute__((noreturn)) fault(uint32_t cause, uint32_t addr)
@@ -86,6 +175,7 @@ static uint32_t mmio_ld32(uint32_t a, int *ok)
         if (IC.model) fv = icache_ld32(a, ok);
         else { uint32_t fo = E.flash_map_off + (a - FLASHMAP_BASE); fv = fo + 4 <= E.flash_size ? rd32le(E.flash + fo) : 0xFFFFFFFFu; }
         if (E.frptr && fv - 0x40210000u < 0xF0000u) { uint32_t po = fv - 0x40200000u; E.frptr[po >> 3] |= (uint8_t)(1u << (po & 7)); }
+        if(*ok)storage_mapped(E.flash_map_off+a-FLASHMAP_BASE);
         if (E.frtrace) fprintf(E.frtrace, "%x %x %x\n", C.pc, a - FLASHMAP_BASE, fv);   // pc, flash offset, value
         return fv;
     }
