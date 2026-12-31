@@ -2,6 +2,7 @@
 // Addresses: ESP32 TRM v4.x section 1.3. Cache geometry and refill timing are inferred (docs/ESP32.md).
 #include "esp32.h"
 #include "x32_internal.h"
+#include "dev32.h"
 #include <string.h>
 
 uint8_t x32_rom0[X32_ROM0_SIZE], x32_rom1[X32_ROM1_SIZE], x32_sram0[X32_SRAM0_SIZE], x32_dram[X32_DRAM_SIZE];
@@ -98,7 +99,9 @@ uint32_t x32_load(uint32_t a, int size, uint32_t pc, uint32_t *cost)
         uint32_t w = x32_drain();
         *cost += w + ((a - X32_PERI_BASE < 0x40000u) ? X32C.dport_load : apb_cycles(X32C.periph_load_apb));
         uint32_t ra = a - X32_AHB_BASE < X32_AHB_SIZE ? a - X32_AHB_BASE + 0x3FF40000u : a;
+        x32_dev_extra = 0;
         uint32_t v = x32_peri_read(ra & ~3u, pc);
+        *cost += x32_dev_extra;
         return size == 4 ? v : (v >> ((a & 3) * 8)) & (size == 2 ? 0xFFFF : 0xFF);
     }
     if (a - X32_RTCF_DBASE < X32_RTCF_SIZE) { *cost += X32C.rtcf_load; return rd(x32_rtcf + (a - X32_RTCF_DBASE), size); }
@@ -137,7 +140,9 @@ void x32_store(uint32_t a, uint32_t v, int size, uint32_t pc, uint32_t *cost)
             uint32_t old = x32_peri_read(ra & ~3u, pc);
             v = (old & ~m) | ((v << sh) & m);
         }
+        x32_dev_extra = 0;
         x32_peri_write(ra & ~3u, v, pc);
+        *cost += x32_dev_extra;
         return;
     }
     if (a - X32_RTCF_DBASE < X32_RTCF_SIZE) { wr(x32_rtcf + (a - X32_RTCF_DBASE), v, size); return; }
