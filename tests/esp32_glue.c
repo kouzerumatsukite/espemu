@@ -25,6 +25,7 @@ static void advance(uint64_t cycles)               // run the clock without a CP
 int main(void)
 {
     x32_quiet = 1;
+    x32_costs_default(&X32C_lo); x32_costs_default_hi(&X32C_hi); X32C = X32C_lo;
     XE.xtal_mhz = 40;
     x32_set_clock(80, 80);
     x32_peri_reset();

@@ -39,14 +39,17 @@ static uint32_t lib_read(uint32_t a, uint32_t pc, uint32_t *extra)
     // The cost table (X32C) owns the standard DPORT / APB load cost. The library only adds what a window costs beyond a plain
     // APB access: today the RTC_CNTL / RTCIO / SENS bridge (a - 0x3FF48000 < 0x1000).
     if (a - 0x3FF48000u < 0x1000u) {
-        uint32_t c = esp32_periph_cost(a, 0), apb = esp32_periph_cost(0x3FF40000u, 0);
-        *extra = c > apb ? c - apb : 0;
+        // Board: an RTC register read takes the same time at 80 and 240 MHz (about 600 ns), so it is a time, not CPU or APB cycles.
+        uint32_t total = (X32C.rtc_load_ns * XE.cpu_mhz + 999) / 1000;
+        uint32_t plain = 2 + (X32C.periph_load_apb * XE.cpu_mhz + (XE.apb_mhz ? XE.apb_mhz : 80) - 1) / (XE.apb_mhz ? XE.apb_mhz : 80);
+        *extra = total > plain ? total - plain : 0;
     }
     return esp32_periph_read(a, x32_now, NULL);
 }
 
 static void lib_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *extra)
 {
+    if (a - 0x3FF48000u < 0x1000u) { uint32_t t = (X32C.rtc_store_ns * XE.cpu_mhz + 999) / 1000; *extra = t > 1 ? t - 1 : 0; }   // about 500 ns at any clock
     esp32_periph_write(a, v, x32_now, NULL);
     sync_clock();
     int cause;

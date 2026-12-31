@@ -105,12 +105,17 @@ typedef struct {
     uint32_t psram_mhz;       // PSRAM SPI clock for cache refills and stores (40 or 80)
     uint32_t psram_miss;      // fixed extra cycles per PSRAM transfer on top of the SPI time
     uint32_t psram_wb;        // 0: PSRAM stores are written through (no allocate); 1: write-back, write-allocate
+    uint32_t rtc_load_ns;     // load from an RTC_CNTL / RTCIO / SENS register: nanoseconds (board: the same time at 80 and 240 MHz)
+    uint32_t rtc_store_ns;    // store to an RTC register or to RTC SLOW memory: nanoseconds the CPU waits
+    uint32_t memw_extra;      // extra cycles of MEMW on top of waiting for the peripheral store buffer
+    uint32_t rsil_extra;      // extra cycles of RSIL
     uint32_t rom_call;        // cycles charged for a C-implemented ROM function call (plus its own time)
     uint32_t rom_printf_char; // cycles per character in ets_printf (plus UART FIFO waits)
 } x32_costs;
 
-extern x32_costs X32C;
+extern x32_costs X32C, X32C_lo, X32C_hi;   // X32C is the one in use: the 80 MHz table below 160 MHz, the 240 MHz one from 160 MHz
 void x32_costs_default(x32_costs *c);
+void x32_costs_default_hi(x32_costs *c);
 int  x32_costs_load(x32_costs *c, const char *path);   // "name value" lines, # comments; 0 ok, -1 error
 void x32_costs_print(FILE *f, const x32_costs *c);
 

@@ -19,7 +19,8 @@
 
 x32_cpu_t X;
 x32_emu_t XE;
-x32_costs X32C;
+x32_costs X32C;                    // the table in use: X32C_lo below 160 MHz, X32C_hi from 160 MHz (selected by x32_set_clock)
+x32_costs X32C_lo, X32C_hi;
 uint64_t x32_now;
 int x32_quiet;
 
@@ -68,6 +69,7 @@ void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz)
     XE.cpu_mhz = cpu_mhz;
     XE.apb_mhz = apb_mhz ? apb_mhz : 80;
     XE.tpc = 480 / cpu_mhz ? 480 / cpu_mhz : 1;
+    X32C = cpu_mhz >= 160 ? X32C_hi : X32C_lo;
 }
 
 void x32_add_cycles(uint64_t n, int cat)
@@ -77,35 +79,57 @@ void x32_add_cycles(uint64_t n, int cat)
     XE.cat[cat] += n;
 }
 
+// Defaults come from the first real-board runs of hwtest_all (classic ESP32, 80 and 240 MHz, the same numbers in two runs; docs/ESP32.md,
+// "Board measurements"). The two clocks are separate tables because several costs are not a fixed number of CPU cycles: a taken
+// branch costs 3.5 extra cycles at 80 MHz and 6.8 at 240, a peripheral load 6 and 12, an IRAM data load 9 and 14. Fields the board
+// did not measure keep their inferred value (marked "inferred" in docs/ESP32.md).
 void x32_costs_default(x32_costs *c)
 {
     memset(c, 0, sizeof *c);
-    c->load_lat = 2;  c->mul_lat = 2;   c->mulh_lat = 2;  c->div_cycles = 12;
-    c->fp_lat = 4;    c->fp_load_lat = 2; c->fp_div_lat = 4;
-    c->taken_branch = 2; c->jump = 2; c->jumpx = 2; c->call = 2; c->callx = 2;
-    c->loop_insn = 1; c->loop_back = 0; c->entry = 0; c->exc_entry = 3; c->rfe = 2; c->s32c1i = 2;
-    c->iram_load = 1; c->dport_load = 2; c->periph_load_apb = 4; c->periph_store_apb = 2;
-    c->cache_hit = 0; c->cache_hit_data = 0; c->cache_miss = 8; c->cache_size = 32768; c->cache_ways = 2; c->cache_line = 32;
-    c->rtcf_load = 1; c->rtcs_load_apb = 4; c->rom_load = 0;
-    c->psram_mhz = 40; c->psram_miss = 8; c->psram_wb = 0;
-    c->rom_call = 20; c->rom_printf_char = 30;
+    c->load_lat = 3;  c->mul_lat = 2;   c->mulh_lat = 2;  c->div_cycles = 12;       // div_cycles: large operands; small ones take 4 (not modelled)
+    c->fp_lat = 4;    c->fp_load_lat = 1; c->fp_div_lat = 4;                         // fp_div_lat inferred
+    c->taken_branch = 4; c->jump = 4; c->jumpx = 3; c->call = 4; c->callx = 4;
+    c->loop_insn = 1; c->loop_back = 0; c->entry = 0; c->exc_entry = 6; c->rfe = 9; c->s32c1i = 4;   // loop_insn, loop_back inferred; exc_entry/rfe: syscall entry and round trip measured, the split is a guess
+    c->iram_load = 7; c->dport_load = 1; c->periph_load_apb = 4; c->periph_store_apb = 6;
+    c->cache_hit = 0; c->cache_hit_data = 0; c->cache_miss = 16; c->cache_size = 32768; c->cache_ways = 2; c->cache_line = 32;   // ways inferred
+    c->rtcf_load = 0; c->rtcs_load_apb = 54; c->rom_load = 0;
+    c->psram_mhz = 40; c->psram_miss = 8; c->psram_wb = 0;                           // PSRAM: not measured (no PSRAM board)
+    c->rtc_load_ns = 600; c->rtc_store_ns = 500; c->memw_extra = 4; c->rsil_extra = 2;
+    c->rom_call = 20; c->rom_printf_char = 30;                                       // rom_call inferred
+}
+
+// The 240 MHz table: the same, with what the board measured differently at that clock.
+void x32_costs_default_hi(x32_costs *c)
+{
+    x32_costs_default(c);
+    c->fp_lat = 5; c->fp_load_lat = 2;
+    c->taken_branch = 7; c->jump = 6; c->jumpx = 5; c->call = 5; c->callx = 5; c->entry = 1;
+    c->iram_load = 12; c->periph_load_apb = 3; c->periph_store_apb = 4; c->s32c1i = 6;
+    c->cache_miss = 51;                                  // flash refill is the same time in ns, so the fixed part grows with the clock
+    c->rtcf_load = 1; c->rtcs_load_apb = 47; c->exc_entry = 11; c->rfe = 15; c->memw_extra = 5; c->rsil_extra = 3;
 }
 
 #define COST_FIELDS(X_) X_(load_lat) X_(mul_lat) X_(mulh_lat) X_(div_cycles) X_(fp_lat) X_(fp_load_lat) X_(fp_div_lat) \
     X_(taken_branch) X_(jump) X_(jumpx) X_(call) X_(callx) X_(loop_insn) X_(loop_back) X_(entry) X_(exc_entry) X_(rfe) \
     X_(s32c1i) X_(iram_load) X_(dport_load) X_(periph_load_apb) X_(periph_store_apb) X_(cache_hit) X_(cache_hit_data) X_(cache_miss) \
-    X_(cache_size) X_(cache_ways) X_(cache_line) X_(rtcf_load) X_(rtcs_load_apb) X_(rom_load) X_(psram_mhz) X_(psram_miss) X_(psram_wb) X_(rom_call) X_(rom_printf_char)
+    X_(cache_size) X_(cache_ways) X_(cache_line) X_(rtcf_load) X_(rtcs_load_apb) X_(rom_load) X_(rtc_load_ns) X_(rtc_store_ns) X_(memw_extra) X_(rsil_extra) X_(psram_mhz) X_(psram_miss) X_(psram_wb) X_(rom_call) X_(rom_printf_char)
 
 void x32_costs_print(FILE *f, const x32_costs *c)
 {
-    fprintf(f, "# esp32emu cycle model (CPU cycles unless *_apb). Inferred defaults; see docs/ESP32.md.\n");
-#define P_(n) fprintf(f, "%-18s %u\n", #n, c->n);
+    (void)c;
+    fprintf(f, "# esp32emu cycle model (CPU cycles unless *_apb), 80 MHz values; \"name@240\" lines differ at 240 MHz. Board-measured defaults, see docs/ESP32.md.\n");
+#define P_(n) fprintf(f, "%-18s %u\n", #n, X32C_lo.n);
     COST_FIELDS(P_)
 #undef P_
+#define Q_(n) if (X32C_hi.n != X32C_lo.n) fprintf(f, "%-18s %u\n", #n "@240", X32C_hi.n);
+    COST_FIELDS(Q_)
+#undef Q_
 }
 
+// "name value" sets both tables, "name@240 value" only the 240 MHz one, "name@80 value" only the 80 MHz one.
 int x32_costs_load(x32_costs *c, const char *path)
 {
+    (void)c;
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     char line[256];
@@ -115,14 +139,20 @@ int x32_costs_load(x32_costs *c, const char *path)
         char *h = strchr(line, '#'); if (h) *h = 0;
         char name[64]; unsigned v;
         if (sscanf(line, " %63s %u", name, &v) != 2) continue;
+        int lo = 1, hi = 1;
+        char *at = strchr(name, '@');
+        if (at) { lo = !strcmp(at + 1, "80"); hi = !strcmp(at + 1, "240"); *at = 0; if (!lo && !hi) { fprintf(stderr, "%s:%d: bad clock suffix\n", path, ln); bad = 1; continue; } }
         int ok = 0;
-#define S_(n) if (!strcmp(name, #n)) { c->n = v; ok = 1; }
+#define S_(n) if (!strcmp(name, #n)) { if (lo) X32C_lo.n = v; if (hi) X32C_hi.n = v; ok = 1; }
         COST_FIELDS(S_)
 #undef S_
         if (!ok) { fprintf(stderr, "%s:%d: unknown cycle-model field '%s'\n", path, ln, name); bad = 1; }
     }
     fclose(f);
-    if (c->cache_line < 4 || (c->cache_line & (c->cache_line - 1))) { fprintf(stderr, "%s: cache_line must be a power of two\n", path); bad = 1; }
+    x32_costs *t[2] = { &X32C_lo, &X32C_hi };
+    for (int i = 0; i < 2; i++)
+        if (t[i]->cache_line < 4 || (t[i]->cache_line & (t[i]->cache_line - 1))) { fprintf(stderr, "%s: cache_line must be a power of two\n", path); bad = 1; }
+    X32C = XE.cpu_mhz >= 160 ? X32C_hi : X32C_lo;
     return bad ? -1 : 0;
 }
 
@@ -500,7 +530,7 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
                 case 5:  // SYSCALL / SIMCALL
                     if (s == 0) { x32_exception(X32_EXC_SYSCALL, 0, pc); goto done; }
                     break;
-                case 6:  { WC(t); uint32_t old = X.ps; X.ps = (X.ps & ~X32_PS_INTLEVEL) | s; A(t) = old; break; }   // RSIL
+                case 6:  { WC(t); uint32_t old = X.ps; X.ps = (X.ps & ~X32_PS_INTLEVEL) | s; A(t) = old; cc[X32_C_INTERLOCK] += X32C.rsil_extra; break; }   // RSIL
                 case 7:  X.ps = (X.ps & ~X32_PS_INTLEVEL) | s; X.waiting = 1; break;                                   // WAITI
                 case 8: case 9: case 10: case 11: {                                                                       // ANY4 ALL4 ANY8 ALL8
                     BSRC();
@@ -511,7 +541,7 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
                 }
                 default: ILLEGAL();
                 }
-                if (r == 2 && t == 12) { uint32_t w = x32_drain(); if (w) { cc[X32_C_PERIPH] += w; } }   // MEMW
+                if (r == 2 && t == 12) { uint32_t w = x32_drain(); cc[X32_C_PERIPH] += w ? w : X32C.memw_extra; }   // MEMW
                 break;
             case 1: WC(MAX3(r, s, t)); SRC(s); SRC(t); A(r) = A(s) & A(t); break;                                       // AND
             case 2: WC(MAX3(r, s, t)); SRC(s); SRC(t); A(r) = A(s) | A(t); break;                                       // OR
@@ -737,7 +767,11 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
         WC(t);
         uint32_t off = (0xFFFF0000u | (insn >> 8)) << 2;
         uint32_t base = (X.litbase & 1) ? (X.litbase & 0xFFFFF000u) : ((pc + 3) & ~3u);
-        A(t) = ld(base + off, 4, pc, &mc);
+        uint32_t la = base + off;
+        // A literal in IRAM comes over the instruction bus with the fetch itself: the board measures l32r from IRAM at the
+        // plain load cost, while a data load (l32i) from IRAM costs several cycles more (iram_load).
+        if (la - X32_SRAM0_BASE < X32_SRAM0_SIZE || la - X32_SRAM1_IBASE < X32_SRAM1_SIZE) { uint32_t ign = 0; A(t) = x32_load(la, 4, pc, &ign); mc = 0; }
+        else A(t) = ld(la, 4, pc, &mc);
         DST(t, mc + X32C.load_lat);
         break;
     }

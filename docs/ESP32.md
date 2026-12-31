@@ -127,8 +127,24 @@ for example 152 flash clocks for DIO at 40 MHz (912 CPU cycles at 240 MHz) and 8
 `--flash-mode` / `--flash-mhz` override the header. UART0 TX drains at the baud rate set in CLKDIV,
 SPI2/SPI3 transfers are modelled by `src/components/esp32_spi.c` (see "SPI, I2S and DMA").
 
-**Every default is inferred** from the LX6 pipeline (I R E M W) and has not been compared with a
-board yet. HWTEST23 below measures each of them.
+**Board measurements (v4 `hwtest_all`, 2026-12-31).** The table above shows the 80 MHz defaults, taken from a real classic
+ESP32 board; a second table applies when the CPU clock is 160 MHz or more (`name@240` in a `--cycle-model` file, a plain name sets
+both). The two are different, not scaled, because many costs are a mix of CPU-domain and APB-domain (80 MHz) cycles:
+
+| Cost | 80 MHz | 240 MHz | Cause |
+| --- | ---: | ---: | --- |
+| `taken_branch` | 4 | 7 | fixed refetch plus part of it in APB time |
+| `iram_load` | 7 | 12 | data load over the instruction bus |
+| `cache_miss` | 16 | 51 | refill is about 4.0 us in both (322 vs 965 cycles) |
+| `rtc_load_ns`, `rtc_store_ns` | 600, 500 | same | RTC registers and RTC SLOW memory cost time, not cycles |
+
+Cache: line 32 B and capacity 32 KB are confirmed (`lin_cap_lines` hits up to 32 KB, misses at 64 KB). The associativity is
+**not** known: the board's per-access and associativity probes read flat for an unexplained reason. **Still inferred** (no board
+data): `fp_div_lat`, `loop_insn`, `loop_back`, the split of `exc_entry` / `rfe` (only syscall entry and round trip are measured),
+`cache_ways`, `rom_call`, `rom_printf_char` and all PSRAM values (the test board has no PSRAM). **Not modelled:** `quou` with
+small operands takes 4 cycles on the board, `flash_add` at 240 MHz reads 0.25 cycles, the I2S raw flags stop at 0x38 and the SPI DMA
+interrupt flag stays 0. `tools/esp32_cycle_compare.py BOARD.log EMU.log` lists the remaining differences (about a third of 255 rows
+differ by a cycle or more, most of them the contention rows and a few 240 MHz memory rows).
 
 ## SPI, I2S and DMA
 

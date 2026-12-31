@@ -109,7 +109,7 @@ uint32_t x32_load(uint32_t a, int size, uint32_t pc, uint32_t *cost)
     if (a - X32_ROM1_BASE < X32_ROM1_SIZE) { *cost += X32C.rom_load; return rd(x32_rom1 + (a - X32_ROM1_BASE), size); }
     if (a - X32_ROM0_BASE < X32_ROM0_SIZE) {
         if (size != 4) fault(X32_EXC_LOADSTORE_ERR, a, pc);
-        *cost += X32C.rom_load;
+        *cost += X32C.iram_load;               // ROM code read as data goes over the instruction bus like IRAM
         return rd(x32_rom0 + (a - X32_ROM0_BASE), 4);
     }
     x32_log("load from unmapped address %08x at pc %08x", a, pc);
@@ -146,7 +146,7 @@ void x32_store(uint32_t a, uint32_t v, int size, uint32_t pc, uint32_t *cost)
         return;
     }
     if (a - X32_RTCF_DBASE < X32_RTCF_SIZE) { wr(x32_rtcf + (a - X32_RTCF_DBASE), v, size); return; }
-    if (a - X32_RTCS_BASE < X32_RTCS_SIZE) { wr(x32_rtcs + (a - X32_RTCS_BASE), v, size); return; }
+    if (a - X32_RTCS_BASE < X32_RTCS_SIZE) { uint32_t t = (X32C.rtc_store_ns * XE.cpu_mhz + 999) / 1000; *cost += t > 1 ? t - 1 : 0; wr(x32_rtcs + (a - X32_RTCS_BASE), v, size); return; }
     uint32_t off;
     if (a - 0x3F800000u < 0x400000u) {
         int r = x32_cache_psram(a, (uint32_t)size, 1, &off, cost);
