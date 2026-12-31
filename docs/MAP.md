@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `2ce10f36d615`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 11:55 UTC by `tools/gen_code_map.py` (fingerprint `eeed0fc7bc74`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -39,7 +39,7 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `2ce10f36
 | `Makefile` | 257 | 15.4 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/esp32/hwtest_cycles/bench.S` | 97 | 4.1 | HWTEST23 benchmark loops (one instruction class per function). |
 | `examples/esp32/hwtest_cycles/build.sh` | 7 | 0.4 | Test / example / support file. |
-| `examples/esp32/hwtest_cycles/hwtest_cycles.c` | 110 | 5.4 | HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu. |
+| `examples/esp32/hwtest_cycles/hwtest_cycles.c` | 118 | 5.6 | HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu. |
 | `examples/esp32/selftest/asm.S` | 59 | 1.2 | Test / example / support file. |
 | `examples/esp32/selftest/build.sh` | 7 | 0.4 | Test / example / support file. |
 | `examples/esp32/selftest/selftest.c` | 79 | 3.8 | ESP32 instruction-result checks (windows, loops, div, FPU div/sqrt, S32C1I, ROM helpers). |
@@ -199,7 +199,7 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `2ce10f36
 | `tests/shift_page.mjs` | 42 | 3.3 | Test / example / support file. |
 | `tests/spiflash.c` | 434 | 21.5 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
-| `tests/test_esp32.py` | 143 | 7.4 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
+| `tests/test_esp32.py` | 173 | 9.4 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
 | `tests/test_esp32_cache.c` | 99 | 5.5 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1059 | 55.1 | Test / example / support file. |
@@ -226,6 +226,7 @@ Generated 2026-12-31 11:43 UTC by `tools/gen_code_map.py` (fingerprint `2ce10f36
 | `tests/xzstub_emu.py` | 126 | 6.0 | Flashes real images through the xz stub in the emulator using xz-made streams. |
 | `tools/esp32_cycle_compare.py` | 86 | 3.5 | Compare HWTEST23 board/emulator logs; derive an esp32emu --cycle-model file. |
 | `tools/esp32_elf2image.py` | 92 | 3.5 | Minimal ESP32 ELF -> app image (.bin for 0x10000), stdlib only. |
+| `tools/esp32_hwtest24_report.py` | 169 | 8.2 | Test / example / support file. |
 | `tools/esp32_rom_vectors.sh` | 17 | 0.9 | Test / example / support file. |
 | `tools/gen_code_map.py` | 197 | 12.8 | Test / example / support file. |
 | `tools/relocate.mjs` | 41 | 4.0 | Test / example / support file. |

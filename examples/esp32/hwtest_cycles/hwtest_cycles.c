@@ -33,7 +33,13 @@ LIST(B)
 #define E(n) { #n, bench_##n },
 static const struct { const char *name; bench_fn fn; } tests[] = { LIST(E) };
 
-static uint32_t cpu_mhz(void)
+#ifdef HWT_COMBINED   // linked into examples/esp32/hwtest_all together with hwtest_system: that image runs these passes
+#define HWT_API
+#else
+#define HWT_API static
+#endif
+
+HWT_API uint32_t cpu_mhz(void)
 {
     uint32_t sel = (REG32(0x3FF48070u) >> 27) & 3;
     if (sel == 1) { uint32_t p = REG32(0x3FF0003Cu) & 3; return p == 2 ? 240 : p == 1 ? 160 : 80; }
@@ -50,7 +56,7 @@ static uint32_t run(bench_fn f)
     return best;
 }
 
-static void pass(void)
+HWT_API void pass(void)
 {
     uint32_t mhz = cpu_mhz();
     uint32_t base = run(bench_empty) - 8 * ITERS;   // loop overhead (+ the closing nop.n), assuming nop.n = 1 cycle
@@ -65,7 +71,7 @@ static void pass(void)
 
 // 240 MHz from a 40 MHz crystal: register sequence from Minespclone platforms/nosdk32/nosdk32_boot.c
 // (nosdk32_set_cpu_pll, after ESP-IDF v4.4 rtc_clk.c).
-static void set_240mhz(void)
+HWT_API void set_240mhz(void)
 {
     volatile uint32_t *rtc = &REG32(0x3FF4807Cu), *clk = &REG32(0x3FF48070u);
     while (((REG32(0x3FF4001Cu) >> 16) & 0xFF) != 0) {}
@@ -95,6 +101,7 @@ static void set_240mhz(void)
     ets_delay_us(20);
 }
 
+#ifndef HWT_COMBINED
 void call_start_cpu0(void)
 {
     REG32(0x3FF480A4u) = 0x50D83AA1u; REG32(0x3FF4808Cu) = 0; REG32(0x3FF480A4u) = 0;   // RTC watchdog off
@@ -108,3 +115,4 @@ void call_start_cpu0(void)
     puts_("HWT end\r\n");
     for (;;) {}
 }
+#endif

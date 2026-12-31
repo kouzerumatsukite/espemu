@@ -203,6 +203,75 @@ The image overwrites the app at 0x10000; flash the normal firmware again afterwa
 `examples/esp32/hwtest_cycles/build.sh` (needs `xtensa-esp32-elf-gcc`). `tests/test_esp32.py`
 checks that the compare script recovers the emulator's own defaults from its own output.
 
+## HWTEST24: memory, cache, exceptions and interrupts on a board
+
+HWTEST23 times instruction classes. `examples/esp32/hwtest_system` times what the cost table cannot get
+from those: where data lives, how the flash cache is built, and what an exception or interrupt costs.
+It measures with CCOUNT only (no logic analyzer), prints ASCII lines at 115200 baud, runs at the
+bootloader's clock and then at 240 MHz, and runs unchanged in esp32emu.
+
+| Lines | What | Calibrates |
+| --- | --- | --- |
+| `HWI` | eFuse words (revision, package, APP CPU disable, MAC), `DPORT_PRO_CACHE_CTRL`/`CTRL1`, SPI0/SPI1 CTRL and CLOCK, VECBASE, PS, PRID | which chip it is, what the cache and flash clock registers say |
+| `HWT mem_*` | load, load+use, two loads, store, store+MEMW, store+load, pointer chase for DRAM, SRAM1, IRAM data, RTC fast/slow, ROM data/code, DPORT, UART0, GPIO, TIMG0, RTC_CNTL, eFuse, SPI1, I2S0, flash cache hit | `load_lat`, `iram_load`, `dport_load`, `periph_load_apb`, `periph_store_apb`, `cache_hit` |
+| `HWT` special registers | RSR/WSR/XSR, RUR/WUR, RSIL, SSL/SLL, SSAI/SRC, S32C1I | issue cost |
+| `HWC stride_*`, `capacity_lines_*`, `assoc_S*_K*` | average cycles per flash read, cold and second pass | `cache_line`, `cache_size`, `cache_ways`, refill cycles (`cache_miss` + SPI read) |
+| `HWC exec_512_nops` | 512 NOPs executed from flash, cold and warm | instruction fetch misses |
+| `HWT syscall_*`, `winchain_depth_*` | SYSCALL to the vector and round trip; a CALL8 chain 0..24 deep (spills start past 7) | `exc_entry`, `rfe`, window overflow/underflow |
+| `HWQ` | CCOMPARE0 (level 1), CCOMPARE1 (level 3), CCOMPARE2 (level 5): CCOUNT at the first vector instruction minus CCOMPARE, 64 samples each while the CPU runs ADD, MULL, QUOU, flash misses, APB reads, DRAM stores, MEMW | interrupt entry, latency behind long instructions and bus waits |
+| `HWK` | APP CPU started with a small IRAM loop; this core's DRAM, APB and flash-hit access while it hammers DRAM, APB or DPORT | not modelled (no APP CPU); `absent` in esp32emu |
+
+The image replaces VECBASE with its own table (window handlers copied from the ROM sources, level 1/3/5
+handlers that latch CCOUNT) only inside the exception and interrupt tests. Stores in the memory
+tests write back the word they read, so no register changes. Nothing writes flash.
+
+**One firmware.** `examples/esp32/hwtest_all` links HWTEST23, 24 and 25 into one image, so a board needs one
+flash and one log (rows both would measure appear once). At each clock it runs HWTEST23, then 24, then 25:
+
+```sh
+esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_all/hwtest_all.bin
+# capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 15 s)
+build/esp32emu -q --ms 12000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
+python3 tools/esp32_cycle_compare.py board.log emu.log --model board-model.txt       # HWTEST23 rows
+python3 tools/esp32_hwtest24_report.py board.log emu.log --model board-cache.txt     # HWTEST24/25 rows
+build/esp32emu --cycle-model board-model.txt ...        # costs from the board
+```
+
+`examples/esp32/hwtest_cycles` and `hwtest_system` still build as separate images for development.
+
+The report names the chip, prints every row next to the cost-table field or device it calibrates and the
+emulator's value, and derives cache line size, capacity and associativity from the probes. If the board
+resets in the middle of a run, send the last lines; a hang tells which test to drop. `BOARD_ONLY=1 ./build.sh`
+adds regions esp32emu does not map (the DPORT AHB alias at 0x600C0000). Rebuild with `build.sh` (needs
+`xtensa-esp32-elf-gcc`). **Not run on a board yet**: the register addresses and the cache flush sequence
+(`DPORT_PRO_CACHE_CTRL` bit 4 then bit 5, as ESP-IDF's ROM `Cache_Flush` does) come from ESP-IDF headers.
+
+## HWTEST25: peripherals and ROM calls (no wiring)
+
+`examples/esp32/hwtest_system/hwtest_periph.c`, run last in every clock pass of `hwtest_all`. No pin is driven:
+SPI3 runs with its chip selects disabled and nothing routed, I2S0 transmits into nothing, TIMG0 timer 0 raises an
+interrupt through the interrupt matrix. Every wait has a CCOUNT timeout, so a different peripheral shows up as a
+`0`/`timeout` row instead of a hang.
+
+| Lines | What | Calibrates |
+| --- | --- | --- |
+| `HWS spi3_cpu_<clk>_<bits>b` | cycles from the `SPI_USR` write to `SPI_USR` clear: 80/40/20/10/1 MHz, 1..512 bits, CPU-filled buffer | SPI start latency and per-bit time (the model's "6 APB clocks") |
+| `HWS spi3_dma_<clk>_512b` | same, 64 bytes through a DMA descriptor; `spi3_dma_int_raw` is `SPI_DMA_INT_RAW` | DMA start overhead (the model's "+24") |
+| `HWB i2s0_raw_*`, `i2s0_fifo_conf_*` | `I2S_INT_RAW` and `FIFO_CONF` after reset, after 16 FIFO writes, at TX start, +2000, +40000, +1000000 cycles and after `INT_CLR` | I2S interrupt bit order, FIFO status |
+| `HWR memcpy_*`, `strlen_*`, `xthal_get_ccount`, `ets_printf_chars_*` | ROM function calls: fixed cost, per byte, ROM printf per character into an empty FIFO | `rom_call`, `rom_printf_char` |
+| `HWU uart0_64_chars_*` | 64 characters into the UART0 FIFO: fill time, time until the FIFO is empty and until the shifter is idle; `uart0_clkdiv` | UART TX drain at the baud rate |
+| `HWG tg0_ticks_per_cycles` | TIMG0 timer 0 ticks (divider 2) per CPU cycles | TIMG0 rate |
+| `HWG tg0_alarm_irq_*` | CCOUNT from timer start to the level-3 handler for alarms at 2000 and 20000 ticks, the cycles per tick and the fixed part | alarm to CPU interrupt through the matrix |
+
+The SPI and I2S registers and bit positions come from ESP-IDF `spi_reg.h` / `i2s_reg.h` / `dport_reg.h`
+and `spi_ll`; the DMA descriptor layout is `lldesc_t`. esp32emu has no TIMG model and the I2S/SPI models are still the
+old stubs on `main`, so those rows read `0` or `timeout` in the emulator until the SPI/I2S/DMA and interrupt-matrix PRs
+land; the board values are the point.
+
+**Not in the image** (needs a different setup): PSRAM costs and refill clocks are **unmeasured** (the user's board has no PSRAM; every `psram_*` cost stays inferred). They need the module's PSRAM
+initialised with ESP-IDF's driver (WROVER or similar), a separate ESP-IDF-built test that skips cleanly without PSRAM; GPIO output
+to input latency, GPIO matrix delays, SPI/I2S pin waveforms, UART/SPI loopback and external-device timing need a wire or a logic analyzer.
+
 ## Findings
 
 - **nosdk32 never sets CPENABLE.** CPENABLE is 0 after reset on Xtensa cores (inferred for the ESP32),
