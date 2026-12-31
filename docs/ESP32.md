@@ -358,3 +358,13 @@ bit numbers are the ones ESP32fun's `fun_uart_udma_esp32.h` uses (ESP-IDF `uhci_
 classic-chip erratum of needing four spare bytes in the last RX descriptor is not modelled. UART baud generation now honours
 `CONF0.TICK_REF_ALWAYS_ON` (bit 27): cleared, the divider counts the 1 MHz REF_TICK, which ESP32fun uses for UART1.
 `--uart1-in TEXT [--uart1-in-ms N]` puts bytes on UART1's RX pin and `--uart1-out FILE` records what UART1 sends.
+
+## ROM direct boot (app at flash 0x1000)
+
+A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an
+ESP32fun image looks like: the ROM loads it itself, with no second-stage bootloader. esp32emu then prints the ROM boot text
+(copied from a real board's log; `ho 0 tail 12 room 4` after a segment whose length is 12 mod 16 is inferred from two logs),
+leaves CPU and APB on the 40 MHz crystal with the clock registers at reset values, and programs UART0 for 115200 baud from the
+crystal like the ROM does. Against the board log of `examples/esp32/esp32fun/hello_flash0x0.bin`: first `hello` at CCOUNT 680347
+(board 684962), 40117792 / 40031778 cycles between hellos (board 40122941 / 40038299): about 6.5 k cycles (0.016 %) short per
+one-second loop, not yet explained.
