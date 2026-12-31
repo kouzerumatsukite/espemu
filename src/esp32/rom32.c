@@ -8,6 +8,7 @@
 #include "esp32.h"
 #include "x32_internal.h"
 #include <string.h>
+#include "../components/esp32_periph.h"
 
 static const uint8_t vectors[] = {
 #include "rom/vectors.inc"
@@ -188,6 +189,17 @@ static void f_reset(void) { x32_halt("software_reset() called"); rom_ret(0); }
 static void f_i2c_w(void) { charge(X32C.rom_call + 40); rom_ret(0); }      // BBPLL / RF analog: values only matter on silicon
 static void f_i2c_r(void) { charge(X32C.rom_call + 40); rom_ret(0); }
 static void f_txone(void) { x32_uart_tx((uint8_t)arg(0)); charge(X32C.rom_printf_char); rom_ret(0); }
+// uart_rx_one_char(uint8_t *c): 0 and the byte when UART0's RX FIFO has one, 1 when it is empty (ROM, esp32.rom.ld 0x400092d0)
+static void f_rxone(void)
+{
+    uint32_t p = arg(0), c = 0;
+    uint32_t st = esp32_periph_read(0x3FF4001Cu, XE.cycles, &c);        // UART_STATUS, RXFIFO_CNT in bits 7:0
+    charge(X32C.rom_call);
+    if (!(st & 0xFF)) { rom_ret(1); return; }
+    uint8_t b = (uint8_t)esp32_periph_read(0x3FF40000u, XE.cycles, &c);
+    x32_store(p, b, 1, X.pc, &c);
+    rom_ret(0);
+}
 static void f_txflush(void) { charge(X32C.rom_call); rom_ret(0); }
 static void f_ccount(void) { rom_ret(x32_ccount()); }
 static void f_set_appcpu_boot_addr(void) { uint32_t v = arg(0); x32_peri_write(0x3FF00038u, v, X.pc); charge(X32C.rom_call); rom_ret(0); }   // DPORT_APPCPU_CTRL_D
@@ -211,6 +223,7 @@ static const rom_fn table[] = {
     { 0x40062ccc, "SPIEraseSector", rom_spi_erase },
     { 0x40009200, "uart_tx_one_char", f_txone },
     { 0x40007cf8, "ets_write_char_uart", f_txone },
+    { 0x400092d0, "uart_rx_one_char", f_rxone },
     { 0x40009258, "uart_tx_flush", f_txflush },
     { 0x4000c050, "xthal_get_ccount", f_ccount },
     { 0x400067b0, "ets_intr_lock", f_nop0 },
