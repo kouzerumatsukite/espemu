@@ -15,16 +15,16 @@ static uint32_t regs[X32_PERI_SIZE / 4];
 // ---- register access ----
 uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 {
+    { uint32_t cv; if (x32_cache_reg_read(a, &cv)) return cv; }                    // cache control, flash MMU tables
     { uint32_t dv; if (x32_dev_read(a, pc, &dv)) return dv; }
-    if (a - 0x3FF10000u < 0x400u) return XE.mmu[(a - 0x3FF10000u) >> 2];          // PRO CPU flash MMU table
     (void)pc;
     return R(a);
 }
 
 void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
 {
+    if (x32_cache_reg_write(a, v)) return;
     if (x32_dev_write(a, v, pc)) return;
-    if (a - 0x3FF10000u < 0x400u) { XE.mmu[(a - 0x3FF10000u) >> 2] = (uint16_t)(v & 0x1FF); return; }
     R(a) = v;
 }
 

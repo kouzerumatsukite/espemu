@@ -64,7 +64,9 @@ Every instruction issues in one cycle. On top of that (all values in `struct x32
 | `periph_load_apb` | 4 | load from an APB peripheral, in APB cycles (waits for earlier stores first) |
 | `periph_store_apb` | 2 | bus time of a peripheral store, in APB cycles; a store or MEMW during it waits |
 | `cache_size`, `cache_ways`, `cache_line` | 32768, 2, 32 | PRO CPU flash cache (LRU) |
-| `cache_hit`, `cache_miss` | 0, 8 | extra cycles of a hit; fixed cycles of a refill on top of the SPI read |
+| `cache_hit`, `cache_hit_data`, `cache_miss` | 0, 0, 8 | extra cycles of an instruction-fetch hit and of a data-load hit; fixed cycles of a refill on top of the SPI read |
+| `rtcf_load`, `rtcs_load_apb`, `rom_load` | 1, 4, 0 | load from RTC FAST (cycles), RTC SLOW (APB cycles, waits for earlier peripheral stores), ROM |
+| `psram_mhz`, `psram_miss`, `psram_wb` | 40, 8, 0 | PSRAM SPI clock, fixed cycles per PSRAM transfer, 1 = write-back/write-allocate instead of write-through |
 | `rom_call`, `rom_printf_char` | 20, 30 | C-implemented ROM functions |
 
 A register read waits until the register is ready (a scoreboard over the 64 physical AR, 16 FR and
@@ -100,6 +102,33 @@ and I2S0/1 = 25/26 (the DPORT map registers route them). SPI0/SPI1 (flash) stay 
   feeds the data bytes of that bus into the ESP8266 emulator's `tft_spi` model, gated by the CS GPIO and split into command/data by the DC GPIO as they
   read when the transfer is started. There is no GPIO matrix yet, so pins are the plain GPIO numbers you give.
   Tested without firmware in `tests/esp32_spi_display.c` and `tests/esp32_periph.c`; no ESP32 firmware that drives a TFT has run yet.
+
+## Memory and cache
+
+Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/cache32.c` (cache, flash MMU, PSRAM).
+
+- **Address map** (TRM 1.3): ROM0/ROM1, SRAM0 (192 KiB, instruction bus), SRAM1/SRAM2 on the data bus, SRAM1 again on the
+  instruction bus with the word order reversed (`0x400A0000..`), RTC FAST at `0x3FF80000` / `0x400C0000`, RTC SLOW at
+  `0x50000000`, flash through the cache at `0x3F400000` (data) and `0x400C2000..0x40BFFFFF` (instructions), PSRAM at
+  `0x3F800000`, DPORT/APB at `0x3FF00000` and the AHB alias at `0x60000000`. The instruction-bus views accept only 32-bit
+  accesses (LoadStoreError otherwise, as on the chip).
+- **Flash MMU** (from ESP-IDF `soc/mmu.h`): PRO table at `0x3FF10000`, APP table at `0x3FF12000`, one 32-bit entry per
+  64 KiB page, bit 8 = invalid. Entries 0..63 map `0x3F400000`, entries 64..255 map the instruction bus from `0x40000000`
+  (so `0x400D0000` is entry 77). An access through an invalid entry raises LoadProhibited / InstrFetchProhibited.
+- **Cache control** (ESP-IDF `soc/dport_reg.h`): `DPORT_x_CACHE_CTRL` (`0x3FF00040` PRO, `0x3FF00058` APP): bit 3 enable,
+  bit 4 flush (completes at once, bit 5 reads back as done). `DPORT_x_CACHE_CTRL1` (`+4`): a set bit blocks a region (0
+  IRAM0, 1 IRAM1, 2 IROM0, 3 PSRAM, 4 DROM0); a blocked region or a disabled cache raises the same exceptions as the chip
+  (the log says which). After reset the PRO cache is on with all regions open, the APP cache is off.
+- **Model of the cache itself** is inferred: one unified instruction + data cache per core, LRU, geometry from the cost table
+  (`cache_size`/`cache_ways`/`cache_line`), indexed by virtual address (a flash page mapped twice uses two sets of lines).
+  `x32_core` selects whose cache and MMU table an access uses, so an APP-core interpreter only has to set it.
+- **PSRAM** (`--psram 4M`, `--psram-mhz`): up to 4 MiB through the same cache at `0x3F800000`, identity-mapped (the normal
+  `PSRAM_VADDR_MODE_NORMAL`, no MMU entry). A refill is 79 SPI clocks (QPI command 2, address 6, dummy 5 as in
+  `PSRAM_FAST_READ_QUAD_DUMMY`, 32 B at four bits, 2 for `PSRAM_CLK_MODE_DCLK`); a store is written through at 18 clocks
+  per word and does not allocate (`psram_wb 1` switches to write-back with write-allocate; a dirty line costs a write
+  transfer when it is evicted). Whether the real cache writes through is not confirmed.
+- The summary and `--stats-json` split cache hits and misses into instruction fetches and data accesses and count
+  evictions and PSRAM refills / stores.
 
 ## Profiler
 
@@ -177,7 +206,7 @@ registers at 0x104..0x114; plus the I2C END_DETECT bit, 3). Not in any header an
 
 ## Not modelled yet
 
-APP CPU, RMT, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
+APP CPU, RMT, Wi-Fi/BT, the PSRAM chip's own commands (only the cache path to it), SRAM0's use as cache memory, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
 but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep, a CPU or system reset requested by a watchdog
 (the run stops with a message), UART/I2C pins.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
