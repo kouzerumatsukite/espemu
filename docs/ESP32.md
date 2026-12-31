@@ -34,16 +34,54 @@ own table, to be checked against a board with HWTEST23.
 
 ## CPU model
 
-ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R, MUL16, MUL32
+ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R, MAC16 (ACC, M0..M3), MUL16, MUL32
 (+ MULUH/MULSH), DIV32, NSA/MIN/MAX/SEXT/CLAMPS, booleans, single-precision FPU, 64 windowed AR
 registers with window overflow/underflow exceptions (handlers run as real code in the emulated ROM,
 `src/esp32/rom/vectors.S`), MOVSP, S32C1I, thread pointer, 32 interrupts at levels 1..5, debug (6),
-NMI (7), three CCOMPARE timers. Not modelled: MAC16, the APP CPU, the interrupt matrix, TLB/MPU.
+NMI (7), three CCOMPARE timers. Two cores (below). Not modelled: the interrupt matrix, TLB/MPU.
 
 DIV0.S, NEXP01.S, MADDN.S, DIVN.S and the other division/square-root helper instructions run with
 the timing of the real sequence, but their exact bit results are not public: the final DIVN.S of a
 `__divsf3` / `__ieee754_sqrtf` sequence returns the IEEE quotient / root of the operands that
 MKDADJ.S / MKSADJ.S saw. The intermediate registers hold close approximations.
+
+### Two cores
+
+The APP CPU (PRID 0xABAB; the PRO CPU reads 0xCDCD) starts in reset. Firmware releases it the way ESP-IDF does:
+`ets_set_appcpu_boot_addr(entry)`, then `DPORT_APPCPU_CTRL_B` (0x3FF00030) CLKGATE_EN, `_C` (0x3FF00034) RUNSTALL off,
+and a pulse of `_A` (0x3FF0002C) RESETTING; the falling edge starts the core at the boot address in `_D` (0x3FF00038)
+with window 0, `PS` as after reset and CCOUNT restarting at 0.
+
+`smp32.c` keeps one interpreter: `X` / `XE` always hold the running core and the other one is parked, so everything that
+reads `X` (interpreter, ROM functions, profiler) is unchanged. The cores take turns in slices of `XE.smp_quantum` cycles
+(default 32); the core that is behind in time runs until it has caught up with the other plus one quantum. Memory,
+peripherals, the flash cache, the peripheral bus and the clock are shared; registers, scoreboard, CCOMPARE timers, time
+and cycle counters are per core. While the APP CPU is in reset nothing is copied, so single-core runs cost nothing. A
+core in `WAITI` with no interrupt of its own that can wake it sleeps to the end of its slice instead of halting the run
+(the other core may raise one). `x32_core_intpend(core)` returns the INTERRUPT bits of either core for the interrupt
+matrix; `x32_core_cycles` / `x32_core_insns` give per-core counters.
+
+Per-core pieces that are still shared and need their own thread: the flash MMU/cache (each core has its own table and cache
+on silicon), the interrupt matrix (routing by source and core), and the profiler (one call-stack per core;
+`x32_prof_set_core` is called on every switch).
+
+## Checking the core against a reference
+
+`tests/esp32/difftest` runs about 150 instruction classes over seeded pseudo-random and edge-case operands (integer,
+shifts, MUL/DIV, MAC16 with all halves and the load forms, FPU incl. NaN/denormal/saturating conversions, loops, windows
+with CALL4/8/12 overflow and underflow, S32C1I, branches, loads/stores) and prints one hash per class. The same
+RAM-only image runs on Espressif's QEMU `esp32` machine as the second-stage bootloader, and the output is identical:
+`difftest.golden` is the QEMU output, checked by `tests/test_esp32.py`. To compare again (or after a change):
+
+```sh
+QEMU_XTENSA=/path/to/qemu-system-xtensa tests/esp32/difftest/run.sh              # all classes
+QEMU_XTENSA=... tests/esp32/difftest/run.sh "-DSEED=7 -DONLY=t_fdiv -DVERBOSE"   # other operands, one class, every result
+```
+
+What this settled (QEMU is the reference; it has not been compared with silicon): `RSR ACCHI` sign-extends the 8-bit
+accumulator top; `LDINC` / `LDDEC` update the pointer first (`as += 4` then load, `as -= 4` then load); `UTRUNC.S` of a
+negative value is the signed truncation (`-1.6 -> 0xFFFFFFFF`, saturating at `0x80000000`); `MSUB.S` keeps the sign of a NaN operand.
+QEMU's two-core run of `tests/esp32/smptest` is not deterministic, so that test has fixed expectations instead.
 
 ## Cycle model
 

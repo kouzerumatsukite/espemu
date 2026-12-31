@@ -3,7 +3,7 @@
 // ISA options modelled (ESP32 core configuration): code density, loops (zero overhead), extended L32R,
 // MUL16, MUL32 + MULUH/MULSH, DIV32, NSA/MIN/MAX/SEXT/CLAMPS, booleans, single-precision FPU
 // (coprocessor 0), 64 windowed AR registers, S32C1I, thread pointer, 32 interrupts at levels 1..5,
-// debug (6) and NMI (7), three CCOMPARE timers. MAC16 instructions are not modelled (illegal).
+// debug (6) and NMI (7), three CCOMPARE timers, MAC16 (ACC 40 bits, M0..M3).
 //
 // Timing: every instruction issues in 1 cycle; a register read waits until the register is ready
 // (scoreboard per physical register), branches/jumps/calls/returns add a refetch penalty, flash
@@ -24,7 +24,8 @@ int x32_quiet;
 
 static jmp_buf insn_jb;
 static uint32_t cc[X32_C_N];       // cycles of the current instruction, by category
-static uint64_t ccomp_at[3];       // XE.cycles at which CCOUNT reaches CCOMPARE[i]
+uint64_t x32_ccomp_at[3];          // XE.cycles at which CCOUNT reaches CCOMPARE[i] (per core: swapped by smp32.c)
+#define ccomp_at x32_ccomp_at
 
 static const int32_t B4CONST[16]  = { -1, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 32, 64, 128, 256 };
 static const uint32_t B4CONSTU[16] = { 32768, 65536, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 32, 64, 128, 256 };
@@ -204,7 +205,7 @@ static uint32_t rsr(int sr)
     switch (sr) {
     case 0: return X.lbeg; case 1: return X.lend; case 2: return X.lcount;
     case 3: return X.sar; case 4: return X.br; case 5: return X.litbase; case 12: return X.scompare1;
-    case 16: return X.acc_lo; case 17: return X.acc_hi; case 32: case 33: case 34: case 35: return X.m[sr - 32];
+    case 16: return X.acc_lo; case 17: return (uint32_t)(int32_t)(int8_t)X.acc_hi; case 32: case 33: case 34: case 35: return X.m[sr - 32];
     case 72: return X.wb; case 73: return X.ws; case 99: return X.atomctl;
     case 177: case 178: case 179: case 180: case 181: case 182: case 183: return X.epc[sr - 176];
     case 192: return X.depc;
@@ -218,7 +219,7 @@ static uint32_t rsr(int sr)
     case 232: return X.exccause;
     case 233: return X.debugcause;
     case 234: return (uint32_t)x32_now + X.ccount_adj;
-    case 235: return 0xCDCD;                  // PRID: PRO CPU
+    case 235: return XE.core ? 0xABABu : 0xCDCDu;   // PRID: PRO CPU 0xCDCD, APP CPU 0xABAB
     case 238: return X.excvaddr;
     case 240: case 241: case 242: return X.ccompare[sr - 240];
     case 244: case 245: case 246: case 247: return X.misc[sr - 244];
@@ -270,8 +271,7 @@ static uint32_t f2i(float v, int mode, int is_unsigned)   // mode: 0 nearest eve
     if (v != v) return is_unsigned ? 0xFFFFFFFFu : 0x7FFFFFFFu;   // NaN (inferred: positive saturation)
     double d = v;
     d = mode == 0 ? nearbyint(d) : mode == 1 ? trunc(d) : mode == 2 ? floor(d) : ceil(d);
-    if (is_unsigned) {
-        if (d <= 0) return 0;
+    if (is_unsigned && !(d < 0)) {                                // negative values take the signed path (as Espressif's QEMU does)
         if (d >= 4294967295.0) return 0xFFFFFFFFu;
         return (uint32_t)d;
     }
@@ -590,7 +590,7 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
             break;
         case 3:  // RST3
             switch (op2) {
-            case 0: WC(t); A(t) = rsr((int)((r << 4) | s)); break;                                                   // RSR
+            case 0: WC(t); { int sr_ = (int)((r << 4) | s); if ((sr_ == 16 || sr_ == 17) && XE.accrdy > x32_now) { cc[X32_C_INTERLOCK] += (uint32_t)(XE.accrdy - x32_now); x32_now = XE.accrdy; } A(t) = rsr(sr_); } break;                                                   // RSR
             case 1: WC(t); SRC(t); wsr((int)((r << 4) | s), A(t)); break;                                            // WSR
             case 2: WC(MAX2(r, s)); SRC(s); A(r) = sext(A(s), (int)t + 8); break;                                    // SEXT
             case 3: {                                                                                                  // CLAMPS
@@ -658,7 +658,7 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
             case 1: FSRC(s); FSRC(t); X.fr[r] = b_(fs - ft); FDST(r, X32C.fp_lat); break;                    // SUB.S
             case 2: FSRC(s); FSRC(t); X.fr[r] = b_(fs * ft); FDST(r, X32C.fp_lat); break;                    // MUL.S
             case 4: FSRC(s); FSRC(t); FSRC(r); X.fr[r] = b_(fmaf(fs, ft, fr)); FDST(r, X32C.fp_lat); break;  // MADD.S
-            case 5: FSRC(s); FSRC(t); FSRC(r); X.fr[r] = b_(fmaf(-fs, ft, fr)); FDST(r, X32C.fp_lat); break; // MSUB.S
+            case 5: FSRC(s); FSRC(t); FSRC(r); X.fr[r] = b_(fmaf(fs != fs ? fs : -fs, ft, fr)); FDST(r, X32C.fp_lat); break; // MSUB.S
             case 6: FSRC(s); FSRC(t); FSRC(r); X.fr[r] = b_(fmaf(fs, ft, fr)); FDST(r, X32C.fp_div_lat); break;   // MADDN.S
             case 7:                                                                                           // DIVN.S
                 FSRC(s); FSRC(t); FSRC(r);
@@ -872,7 +872,40 @@ static void exec_insn(uint32_t pc, const uint8_t *p)
         break;
     }
 
-    default: ILLEGAL();                                                        // MAC16 (op0 4) and reserved
+    case 4: {  // MAC16 (op2 = form, op1 = type and half select; verified against QEMU's esp32 core by tests/esp32/difftest)
+        uint32_t o1 = (insn >> 16) & 15, o2 = (insn >> 20) & 15;
+        if (o1 == 0 && (o2 == 8 || o2 == 9)) {                                          // LDINC / LDDEC mw, as
+            WC(s); SRC(s);
+            uint32_t ad = A(s) + (o2 == 9 ? -4u : 4u);       // pre-update, as the reference core does
+            X.m[r & 3] = ld(ad, 4, pc, &mc);
+            A(s) = ad;
+            break;
+        }
+        int kind = (int)(o1 >> 2), ldf = (kind == 2 && (o2 == 0 || o2 == 1 || o2 == 4 || o2 == 5));
+        int a_first = ldf ? 0 : (int)(o2 & 1), a_second = (int)((o2 >> 2) & 1);
+        if (!ldf && o2 != 7 && o2 != 3 && o2 != 6 && o2 != 2) ILLEGAL();
+        if (kind == 0 && o2 != 7) ILLEGAL();                                             // UMUL exists only as .AA
+        if (a_first || a_second) WC(MAX2(a_first ? s : 0, a_second ? t : 0));
+        uint32_t x1, x2;
+        if (a_first) { SRC(s); x1 = A(s); } else x1 = X.m[(r >> 2) & 1];
+        if (a_second) { SRC(t); x2 = A(t); } else x2 = X.m[2 + ((t >> 2) & 1)];
+        if (ldf) { WC(s); SRC(s); if (a_second) {} }
+        if (o1 & 1) x1 >>= 16; else x1 &= 0xFFFF;
+        if (o1 & 2) x2 >>= 16; else x2 &= 0xFFFF;
+        int64_t prod = kind == 0 ? (int64_t)((uint64_t)x1 * x2) : (int64_t)((int32_t)(int16_t)x1 * (int32_t)(int16_t)x2);
+        int64_t accv = (int64_t)((((uint64_t)X.acc_hi << 32) | X.acc_lo) << 24) >> 24;
+        accv = kind <= 1 ? prod : kind == 2 ? accv + prod : accv - prod;
+        X.acc_lo = (uint32_t)accv; X.acc_hi = (uint32_t)(accv >> 32) & 0xFF;
+        XE.accrdy = x32_now + X32C.mul_lat;
+        if (ldf) {                                                                       // load the next operand, update the pointer
+            uint32_t ad = A(s) + ((o2 & 1) ? -4u : 4u);
+            X.m[r & 3] = ld(ad, 4, pc, &mc);
+            A(s) = ad;
+        }
+        break;
+    }
+
+    default: ILLEGAL();                                                        // reserved
     }
     goto commit;
 
@@ -921,6 +954,10 @@ void x32_run(uint64_t max_cycles)
                 if ((X.intenable & bit) && ccomp_at[i] < wake) wake = ccomp_at[i];
             }
             if (X.intpend & X.intenable) { X.waiting = 0; continue; }
+            if (wake == UINT64_MAX && XE.smp) {                           // the other core may raise an interrupt: sleep to the slice end
+                if (max_cycles > XE.cycles) x32_add_cycles(max_cycles - XE.cycles, X32_C_ISSUE);
+                break;
+            }
             if (wake == UINT64_MAX) { x32_halt("WAITI with no interrupt that can wake the CPU"); break; }
             if (wake > max_cycles) wake = max_cycles;
             x32_add_cycles(wake - XE.cycles, X32_C_ISSUE);

@@ -123,7 +123,7 @@ typedef struct {
     uint32_t br;                           // boolean registers b0..b15
     uint32_t fcr, fsr;
     uint32_t misc[4];
-    uint32_t acc_lo, acc_hi, m[4];         // MAC16 state (kept for RSR/WSR; ops not modelled)
+    uint32_t acc_lo, acc_hi, m[4];         // MAC16 state
     uint32_t sr_other[256];
     int waiting;
 } x32_cpu_t;
@@ -138,6 +138,7 @@ typedef struct {
     uint64_t rdy[64];         // scoreboard: cycle at which physical AR[i] is ready
     uint64_t frdy[16];        // ... FR[i]
     uint64_t brdy;            // ... any boolean register
+    uint64_t accrdy;          // ... MAC16 accumulator (RSR ACCLO/ACCHI waits for it)
     uint64_t cat[X32_C_N];    // cycles per category (whole run)
     int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit)
     const char *stop_why;
@@ -154,6 +155,9 @@ typedef struct {
     uint16_t mmu[256];        // PRO CPU flash MMU: virtual 64 KiB page -> flash page, 0x100 = invalid
     bool cache_on;
     uint32_t entry;           // image entry point
+    int core;                 // core whose state is in X / XE right now: X32_PRO or X32_APP (smp32.c)
+    int smp;                  // 1 once the APP CPU has been started: WAITI no longer halts, x32_run_smp interleaves the cores
+    unsigned smp_quantum;     // cycles a core runs ahead of the other before they swap (default 32)
 } x32_emu_t;
 
 extern x32_cpu_t X;
@@ -171,6 +175,23 @@ void x32_exception(uint32_t cause, uint32_t vaddr, uint32_t pc);
 void x32_halt(const char *why);
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
+
+// smp32.c: the two cores. X / XE always hold the *running* core; the other one is parked in a table, and
+// switching copies state (nothing else in the emulator needs to know which core runs). Cores take turns in slices
+// of XE.smp_quantum cycles, the one that is behind in time goes first, so shared-memory traffic interleaves within
+// one quantum of the real order. A core's time is its own XE.cycles / CCOUNT; XE.tick never goes backwards.
+enum { X32_PRO = 0, X32_APP = 1 };
+void x32_smp_reset(void);                          // both cores parked in reset, PRO is the running one (call after x32_cpu_reset)
+void x32_app_start(uint32_t entry);                // release the APP CPU at `entry` (clock now = PRO's time); no-op if running
+void x32_app_stop(void);                           // hold the APP CPU in reset
+int  x32_app_running(void);
+int  x32_core_cur(void);
+uint32_t *x32_core_intpend(int core);              // INTERRUPT bits of a core (the running one or the parked one): interrupt matrix output
+uint32_t x32_core_ccount(int core);
+void x32_run_smp(uint64_t max_cycles);             // like x32_run for the whole chip: min over running cores' time reaches max_cycles
+void x32_appcpu_ctrl_written(void);                // DPORT_APPCPU_CTRL_A (0x3FF0002C RESETTING), _B (CLKGATE_EN), _C (RUNSTALL), _D (boot address) were written
+void x32_prof_set_core(int core);                  // weak no-op unless the profiler overrides it
+uint64_t x32_core_cycles(int core), x32_core_insns(int core);
 
 // mem32.c: data access. *cost gets the extra cycles of the access (cache refill, peripheral wait).
 // A fault raises the exception and longjmps out of the instruction.

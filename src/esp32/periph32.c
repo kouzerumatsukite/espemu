@@ -145,6 +145,7 @@ void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
     }
     R(a) = v;
     if (a == 0x3FF48070u || a == 0x3FF0003Cu || a == 0x3FF66000u) clock_update();
+    else if (a >= 0x3FF0002Cu && a <= 0x3FF00038u) x32_appcpu_ctrl_written();                  // DPORT_APPCPU_CTRL_A..D: start / stop the APP CPU
     else if (a == 0x3FF00040u) { XE.cache_on = (v >> 3) & 1; if (v & 0x10) x32_cache_flush(); }   // DPORT_PRO_CACHE_CTRL: enable, flush
     else if ((a == 0x3FF64000u || a == 0x3FF65000u) && (v & (1u << 18))) spi_start(a, a == 0x3FF65000u);
 }

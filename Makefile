@@ -12,7 +12,7 @@ COMPONENTS_SRC = src/components/tft_spi.c src/components/spi_flash_chip.c src/co
 SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC)
 HEADERS = $(wildcard src/*.h src/components/*.h)
 # Classic ESP32 (LX6) runner with the cycle model: separate binary, shares no code with the ESP8266 emulator.
-ESP32_SRC = src/esp32/cpu32.c src/esp32/mem32.c src/esp32/periph32.c src/esp32/rom32.c src/esp32/boot32.c src/esp32/prof32.c src/esp32/main32.c
+ESP32_SRC = src/esp32/cpu32.c src/esp32/smp32.c src/esp32/mem32.c src/esp32/periph32.c src/esp32/rom32.c src/esp32/boot32.c src/esp32/prof32.c src/esp32/main32.c
 ESP32_HEADERS = src/esp32/esp32.h src/esp32/x32_internal.h src/esp32/rom/vectors.inc
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 WIN_GUI_LDFLAGS := $(if $(filter Windows_NT,$(OS)),-mconsole -lcomdlg32,)
