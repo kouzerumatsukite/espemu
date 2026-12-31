@@ -1,0 +1,120 @@
+// Glue between the CPU-independent peripheral library (src/components/esp32_*.c: DPORT + interrupt matrix, RTC_CNTL, clocks,
+// UART0-2, GPIO + IO_MUX, TIMG0/1, I2C, LEDC, eFuse) and the device registry in dev32.c.
+// The library counts CPU cycles; this file converts to the runner's time (x32_now / XE.cycles for the access, XE.tick for events).
+#include "esp32.h"
+#include "x32_internal.h"
+#include "dev32.h"
+#include "../components/esp32_periph.h"
+#include <string.h>
+
+FILE *x32_uart_out;
+
+static void uart_to_stdout(int port, uint8_t c, uint64_t cyc)
+{
+    if (port != 0) return;
+    if (x32_uart_out) { fputc(c, x32_uart_out); if (c == '\n') fflush(x32_uart_out); }
+}
+
+static void sync_clock(void)
+{
+    const struct esp32_clk *k = esp32_clk_get();
+    uint32_t cpu = k->cpu_hz / 1000000u, apb = k->apb_hz / 1000000u;
+    if (!cpu) cpu = 1;
+    if (!apb) apb = 1;
+    if (cpu != XE.cpu_mhz || apb != XE.apb_mhz) {
+        if (!x32_quiet) x32_log("CPU clock %u MHz, APB %u MHz (cycle %llu)", cpu, apb, (unsigned long long)XE.cycles);
+        x32_set_clock(cpu, apb);
+    }
+}
+
+static void dport_write_hook(uint32_t off, uint32_t v, uint64_t cyc)
+{
+    if (off == 0x40) { XE.cache_on = (v >> 3) & 1; if (v & 0x10) x32_cache_flush(); }   // DPORT_PRO_CACHE_CTRL: enable, flush
+}
+
+// ---- register windows: one device per library window, all sharing these handlers ----
+static uint32_t lib_read(uint32_t a, uint32_t pc, uint32_t *extra)
+{
+    // The cost table (X32C) owns the standard DPORT / APB load cost. The library only adds what a window costs beyond a plain
+    // APB access: today the RTC_CNTL / RTCIO / SENS bridge (a - 0x3FF48000 < 0x1000).
+    if (a - 0x3FF48000u < 0x1000u) {
+        uint32_t c = esp32_periph_cost(a, 0), apb = esp32_periph_cost(0x3FF40000u, 0);
+        *extra = c > apb ? c - apb : 0;
+    }
+    return esp32_periph_read(a, x32_now, NULL);
+}
+
+static void lib_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *extra)
+{
+    esp32_periph_write(a, v, x32_now, NULL);
+    sync_clock();
+    int cause;
+    int scope = esp32_reset_pending(&cause);
+    if (scope) x32_halt(scope == ESP32_RESET_CPU ? "CPU reset requested through RTC_CNTL (not emulated)" : "system reset requested through RTC_CNTL (not emulated)");
+}
+
+// ---- time: library events are CPU cycles, the registry's are ticks ----
+static uint64_t lib_next_event(void)
+{
+    uint64_t d = esp32_periph_due();
+    if (d == UINT64_MAX) return UINT64_MAX;
+    return d <= XE.cycles ? XE.tick : XE.tick + (d - XE.cycles) * XE.tpc;
+}
+
+static void lib_event(uint64_t tick)
+{
+    esp32_periph_event(XE.cycles);
+    int cause;
+    int scope = esp32_reset_pending(&cause);
+    if (scope) x32_halt(scope == ESP32_RESET_CPU ? "CPU reset requested by a watchdog (not emulated)" : "system reset requested by a watchdog (not emulated)");
+}
+
+static void lib_reset(bool power_on)
+{
+    esp32_periph_reset(power_on);
+    esp32_clk_set_xtal(XE.xtal_mhz * 1000000u);
+    // State after the ESP-IDF second-stage bootloader (inferred from ESP-IDF v4.4 bootloader_clock / rtc_clk code):
+    // PLL, CPU 80 MHz, cache enabled.
+    esp32_periph_post_bootloader();
+    esp32_dport_poke(0x40, 1u << 3);                  // DPORT_PRO_CACHE_CTRL: cache enabled
+    for (int p = 0; p < 40; p++) esp32_gpio_set_input(p, 1, 0);   // unconnected inputs read high (pulled up, inferred)
+    XE.cache_on = true;
+    sync_clock();
+}
+
+static void irq_set(int source, int level) { x32_irq_set(source, level != 0); }
+static void irq_route(int source, int line) { x32_irq_route(source, line); }
+
+void x32_devlib_register(void)
+{
+    static int inited;
+    if (!inited) {
+        esp32_periph_init();
+        esp32_uart_set_tx_hook(uart_to_stdout);
+        esp32_dport_set_write_hook(dport_write_hook);
+        inited = 1;
+    }
+    esp32_irq_set_sinks(irq_set, irq_route);
+    // The pseudo device with an empty window carries reset and the library's event time.
+    x32_dev_t ev = { .name = "esp32-lib", .base = 0, .size = 0, .reset = lib_reset, .next_event = lib_next_event, .event = lib_event };
+    x32_dev_register(&ev);
+    for (int i = 0; i < esp32_bus_count(); i++) {
+        x32_dev_t d = { .read = lib_read, .write = lib_write };
+        enum esp32_bus bus;
+        if (esp32_bus_info(i, &d.name, &d.base, &d.size, &bus)) continue;
+        x32_dev_register(&d);
+    }
+}
+
+// ROM output path (ets_printf, uart_tx_one_char): waits like the ROM if the FIFO is full.
+void x32_uart_tx(uint8_t c)
+{
+    uint64_t w = esp32_uart_tx_wait(0, XE.cycles);
+    if (w) x32_add_cycles(w, X32_C_ROM);
+    esp32_periph_write(0x3FF40000u, c, XE.cycles, NULL);
+}
+
+void x32_uart_rx_push(const uint8_t *p, size_t n)
+{
+    for (size_t i = 0; i < n; i++) esp32_uart_rx(0, p[i], XE.cycles);
+}
