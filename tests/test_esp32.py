@@ -16,6 +16,8 @@ import esp32_cycle_compare  # noqa: E402
 EMU = ROOT / 'build' / ('esp32emu-asan' if (ROOT / 'build' / 'esp32emu-asan').exists() else 'esp32emu')
 SELFTEST = ROOT / 'examples' / 'esp32' / 'selftest'
 HWTEST = ROOT / 'examples' / 'esp32' / 'hwtest_cycles'
+DIFFTEST = ROOT / 'tests' / 'esp32' / 'difftest'
+SMPTEST = ROOT / 'tests' / 'esp32' / 'smptest'
 
 
 def run(*args, timeout=300):
@@ -25,6 +27,24 @@ def run(*args, timeout=300):
 
 
 class Esp32Tests(unittest.TestCase):
+    def test_difftest_matches_reference_core(self):
+        # One hash per instruction class over pseudo-random operands (integer, MAC16, FPU, loops, windows, S32C1I).
+        # difftest.golden was produced by Espressif's QEMU esp32 machine running the same image
+        # (tests/esp32/difftest/run.sh with QEMU_XTENSA set regenerates and compares).
+        rc, out, err = run('-q', '--ms', '60000', DIFFTEST / 'difftest.elf')
+        got = [l for l in out.replace('\r', '').splitlines() if l.startswith('DT ')]
+        want = [l for l in (DIFFTEST / 'difftest.golden').read_text().splitlines() if l.startswith('DT ')]
+        self.assertEqual(got, want)
+        self.assertGreaterEqual(len(want), 140)
+
+    def test_two_cores(self):
+        # PRO CPU releases the APP CPU through ets_set_appcpu_boot_addr + DPORT_APPCPU_CTRL; both increment shared counters
+        # with S32C1I (1000 in total, no lost update), and PRID tells the cores apart.
+        rc, out, err = run('-q', '--ms', '2000', SMPTEST / 'smptest.elf')
+        self.assertIn('SMP prid cdcd abab', out, err)
+        self.assertIn('SMP counter 1000 plain 1000', out, err)
+        self.assertIn('SMP END', out)
+
     def test_selftest_passes(self):
         rc, out, err = run('-q', '--ms', '300', SELFTEST / 'selftest.elf')
         self.assertEqual(rc, 0, err)

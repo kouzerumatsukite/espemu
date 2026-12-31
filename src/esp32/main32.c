@@ -102,6 +102,7 @@ int main(int argc, char **argv)
     x32_mem_reset();
     x32_peri_reset();
     x32_cpu_reset();
+    x32_smp_reset();
     char err[256];
     if (x32_load_image(image, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return 1; }
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
@@ -138,7 +139,7 @@ int main(int argc, char **argv)
             uint64_t end = chunk;
             while (!XE.stop && XE.cycles < end && X.pc != prof_pc) x32_step();
             if (X.pc == prof_pc) { x32_prof_enable(true); x32_prof_call(prof_pc, 0); if (!x32_quiet) x32_log("profiling from %s at cycle %llu", prof_from, (unsigned long long)XE.cycles); }
-        } else x32_run(chunk);
+        } else x32_run_smp(chunk);
         if (max_cycles && XE.cycles >= max_cycles) { XE.stop = 2; XE.stop_why = "cycle limit"; }
         if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");

@@ -9,3 +9,4 @@ void x32_decode_invalidate(void);        // code memory changed
 uint32_t x32_drain(void);                // cycles until the peripheral store buffer is empty
 void x32_prof_cache(int data, int miss);
 extern int x32_quiet;
+extern uint64_t x32_ccomp_at[3];     // CCOMPARE match times of the running core (cpu32.c), swapped by smp32.c
