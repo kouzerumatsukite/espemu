@@ -53,7 +53,6 @@ void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
     if (x32_cache_reg_write(a, v)) return;
     if (x32_dev_write(a, v, pc)) return;
     R(a) = v;
-    if (a >= 0x3FF0002Cu && a <= 0x3FF00038u) x32_appcpu_ctrl_written();                    // DPORT_APPCPU_CTRL_A..D: start / stop the APP CPU
     if ((a == 0x3FF64000u || a == 0x3FF65000u) && (v & (1u << 18))) spi_start(a, a == 0x3FF65000u);
 }
 

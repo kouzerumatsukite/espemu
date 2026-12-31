@@ -9,6 +9,7 @@
 // Shared: memory, peripherals, flash cache, the peripheral bus and the clock.
 #include "esp32.h"
 #include "x32_internal.h"
+#include "../components/esp32_periph.h"
 #include <string.h>
 
 typedef struct {
@@ -129,14 +130,14 @@ void x32_run_smp(uint64_t max_cycles)
     }
 }
 
-// DPORT_APPCPU_CTRL_A..D (TRM): A bit0 RESETTING, B bit0 CLKGATE_EN, C bit0 RUNSTALL, D boot address. ESP-IDF's start sequence
-// sets the boot address, enables the clock, clears the stall and pulses RESETTING; the falling edge of RESETTING starts the core.
+// DPORT_APPCPU_CTRL_A..D (TRM): A bit0 RESETTING, B bit0 CLKGATE_EN, C bit0 RUNSTALL, D boot address. The register file lives in
+// components/esp32_dport.c; esp32_appcpu_running() says whether the clock is on, the core is not stalled and not in reset.
+// ESP-IDF sets the boot address, enables the clock, clears the stall and pulses RESETTING: the core starts when "running" turns on.
 void x32_appcpu_ctrl_written(void)
 {
-    static int was_resetting = 1;
-    uint32_t a = x32_peri_read(0x3FF0002Cu, 0), b = x32_peri_read(0x3FF00030u, 0), c = x32_peri_read(0x3FF00034u, 0), d = x32_peri_read(0x3FF00038u, 0);
-    int resetting = a & 1, run = (b & 1) && !(c & 1);
-    if (resetting || !run) { if (resetting && app_on) x32_app_stop(); was_resetting = resetting; return; }
-    if (was_resetting && d) x32_app_start(d);
-    was_resetting = 0;
+    static int was_running;
+    int run = esp32_appcpu_running();
+    if (run && !was_running && esp32_appcpu_boot_addr()) x32_app_start(esp32_appcpu_boot_addr());
+    else if (!run && was_running) x32_app_stop();
+    was_running = run;
 }
