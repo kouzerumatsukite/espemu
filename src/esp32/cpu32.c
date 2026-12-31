@@ -85,14 +85,16 @@ void x32_costs_default(x32_costs *c)
     c->taken_branch = 2; c->jump = 2; c->jumpx = 2; c->call = 2; c->callx = 2;
     c->loop_insn = 1; c->loop_back = 0; c->entry = 0; c->exc_entry = 3; c->rfe = 2; c->s32c1i = 2;
     c->iram_load = 1; c->dport_load = 2; c->periph_load_apb = 4; c->periph_store_apb = 2;
-    c->cache_hit = 0; c->cache_miss = 8; c->cache_size = 32768; c->cache_ways = 2; c->cache_line = 32;
+    c->cache_hit = 0; c->cache_hit_data = 0; c->cache_miss = 8; c->cache_size = 32768; c->cache_ways = 2; c->cache_line = 32;
+    c->rtcf_load = 1; c->rtcs_load_apb = 4; c->rom_load = 0;
+    c->psram_mhz = 40; c->psram_miss = 8; c->psram_wb = 0;
     c->rom_call = 20; c->rom_printf_char = 30;
 }
 
 #define COST_FIELDS(X_) X_(load_lat) X_(mul_lat) X_(mulh_lat) X_(div_cycles) X_(fp_lat) X_(fp_load_lat) X_(fp_div_lat) \
     X_(taken_branch) X_(jump) X_(jumpx) X_(call) X_(callx) X_(loop_insn) X_(loop_back) X_(entry) X_(exc_entry) X_(rfe) \
-    X_(s32c1i) X_(iram_load) X_(dport_load) X_(periph_load_apb) X_(periph_store_apb) X_(cache_hit) X_(cache_miss) \
-    X_(cache_size) X_(cache_ways) X_(cache_line) X_(rom_call) X_(rom_printf_char)
+    X_(s32c1i) X_(iram_load) X_(dport_load) X_(periph_load_apb) X_(periph_store_apb) X_(cache_hit) X_(cache_hit_data) X_(cache_miss) \
+    X_(cache_size) X_(cache_ways) X_(cache_line) X_(rtcf_load) X_(rtcs_load_apb) X_(rom_load) X_(psram_mhz) X_(psram_miss) X_(psram_wb) X_(rom_call) X_(rom_printf_char)
 
 void x32_costs_print(FILE *f, const x32_costs *c)
 {

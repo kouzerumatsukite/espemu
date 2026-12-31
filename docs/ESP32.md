@@ -38,7 +38,7 @@ ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R,
 (+ MULUH/MULSH), DIV32, NSA/MIN/MAX/SEXT/CLAMPS, booleans, single-precision FPU, 64 windowed AR
 registers with window overflow/underflow exceptions (handlers run as real code in the emulated ROM,
 `src/esp32/rom/vectors.S`), MOVSP, S32C1I, thread pointer, 32 interrupts at levels 1..5, debug (6),
-NMI (7), three CCOMPARE timers. Two cores (below). Not modelled: the interrupt matrix, TLB/MPU.
+NMI (7), three CCOMPARE timers. Two cores (below). Not modelled: TLB/MPU.
 
 DIV0.S, NEXP01.S, MADDN.S, DIVN.S and the other division/square-root helper instructions run with
 the timing of the real sequence, but their exact bit results are not public: the final DIVN.S of a
@@ -102,7 +102,9 @@ Every instruction issues in one cycle. On top of that (all values in `struct x32
 | `periph_load_apb` | 4 | load from an APB peripheral, in APB cycles (waits for earlier stores first) |
 | `periph_store_apb` | 2 | bus time of a peripheral store, in APB cycles; a store or MEMW during it waits |
 | `cache_size`, `cache_ways`, `cache_line` | 32768, 2, 32 | PRO CPU flash cache (LRU) |
-| `cache_hit`, `cache_miss` | 0, 8 | extra cycles of a hit; fixed cycles of a refill on top of the SPI read |
+| `cache_hit`, `cache_hit_data`, `cache_miss` | 0, 0, 8 | extra cycles of an instruction-fetch hit and of a data-load hit; fixed cycles of a refill on top of the SPI read |
+| `rtcf_load`, `rtcs_load_apb`, `rom_load` | 1, 4, 0 | load from RTC FAST (cycles), RTC SLOW (APB cycles, waits for earlier peripheral stores), ROM |
+| `psram_mhz`, `psram_miss`, `psram_wb` | 40, 8, 0 | PSRAM SPI clock, fixed cycles per PSRAM transfer, 1 = write-back/write-allocate instead of write-through |
 | `rom_call`, `rom_printf_char` | 20, 30 | C-implemented ROM functions |
 
 A register read waits until the register is ready (a scoreboard over the 64 physical AR, 16 FR and
@@ -114,6 +116,33 @@ SPI2/SPI3 transfers keep `SPI_USR` set for their bit time.
 
 **Every default is inferred** from the LX6 pipeline (I R E M W) and has not been compared with a
 board yet. HWTEST23 below measures each of them.
+
+## Memory and cache
+
+Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/cache32.c` (cache, flash MMU, PSRAM).
+
+- **Address map** (TRM 1.3): ROM0/ROM1, SRAM0 (192 KiB, instruction bus), SRAM1/SRAM2 on the data bus, SRAM1 again on the
+  instruction bus with the word order reversed (`0x400A0000..`), RTC FAST at `0x3FF80000` / `0x400C0000`, RTC SLOW at
+  `0x50000000`, flash through the cache at `0x3F400000` (data) and `0x400C2000..0x40BFFFFF` (instructions), PSRAM at
+  `0x3F800000`, DPORT/APB at `0x3FF00000` and the AHB alias at `0x60000000`. The instruction-bus views accept only 32-bit
+  accesses (LoadStoreError otherwise, as on the chip).
+- **Flash MMU** (from ESP-IDF `soc/mmu.h`): PRO table at `0x3FF10000`, APP table at `0x3FF12000`, one 32-bit entry per
+  64 KiB page, bit 8 = invalid. Entries 0..63 map `0x3F400000`, entries 64..255 map the instruction bus from `0x40000000`
+  (so `0x400D0000` is entry 77). An access through an invalid entry raises LoadProhibited / InstrFetchProhibited.
+- **Cache control** (ESP-IDF `soc/dport_reg.h`): `DPORT_x_CACHE_CTRL` (`0x3FF00040` PRO, `0x3FF00058` APP): bit 3 enable,
+  bit 4 flush (completes at once, bit 5 reads back as done). `DPORT_x_CACHE_CTRL1` (`+4`): a set bit blocks a region (0
+  IRAM0, 1 IRAM1, 2 IROM0, 3 PSRAM, 4 DROM0); a blocked region or a disabled cache raises the same exceptions as the chip
+  (the log says which). After reset the PRO cache is on with all regions open, the APP cache is off.
+- **Model of the cache itself** is inferred: one unified instruction + data cache per core, LRU, geometry from the cost table
+  (`cache_size`/`cache_ways`/`cache_line`), indexed by virtual address (a flash page mapped twice uses two sets of lines).
+  `x32_core` selects whose cache and MMU table an access uses, so an APP-core interpreter only has to set it.
+- **PSRAM** (`--psram 4M`, `--psram-mhz`): up to 4 MiB through the same cache at `0x3F800000`, identity-mapped (the normal
+  `PSRAM_VADDR_MODE_NORMAL`, no MMU entry). A refill is 79 SPI clocks (QPI command 2, address 6, dummy 5 as in
+  `PSRAM_FAST_READ_QUAD_DUMMY`, 32 B at four bits, 2 for `PSRAM_CLK_MODE_DCLK`); a store is written through at 18 clocks
+  per word and does not allocate (`psram_wb 1` switches to write-back with write-allocate; a dirty line costs a write
+  transfer when it is evicted). Whether the real cache writes through is not confirmed.
+- The summary and `--stats-json` split cache hits and misses into instruction fetches and data accesses and count
+  evictions and PSRAM refills / stores.
 
 ## Profiler
 
@@ -161,11 +190,39 @@ checks that the compare script recovers the emulator's own defaults from its own
   `__udivdi3` is 22.6 % of all cycles, called 2.3 million times from `nosdk_cycles64`/`millis`: every `millis()` divides a 64-bit
   cycle count. The menu loop itself (`appLoop`) is 28 %.
 
+## Basic peripherals (`src/components/esp32_*.c`)
+
+The register models live in a library that does not know the CPU: `esp32_periph_read/write(addr, cycle, &cost)` take the CPU cycle
+counter and return the stall of the access, `esp32_periph_due/event` run time-driven work, `esp32_irq_pending(core)` gives the
+interrupt-matrix output as a 32-bit CPU line mask. `src/esp32/devlib32.c` is the glue: it registers each library window as an `x32_dev_t`, passes accesses with `x32_now`, converts
+the library's next event (CPU cycles) to `XE.tick`, keeps `XE.cpu_mhz/apb_mhz` in step with the clock registers, and forwards the
+PRO CPU interrupt matrix to `x32_irq_route/x32_irq_set`. Tests: `tests/esp32_periph.c` (library, no CPU) and `tests/esp32_glue.c`
+(devices behind `x32_peri_read/write`, events, interrupts, clock).
+
+| Block | Modelled | Not modelled |
+| --- | --- | --- |
+| Clocks (RTC_CNTL CLK_CONF, DPORT CPU_PER_CONF, SYSCON pre-divider) | XTAL / PLL 80, 160, 240 / 8 MHz RC; APB 80 MHz on PLL; APB and RTC clock domains keep exact counts across changes | APLL, CPU 2x XTAL, RC_FAST calibration |
+| Interrupt matrix (DPORT 0x104/0x218 maps, status words, FROM_CPU 0..3) | 69 sources x 2 cores to 32 lines, level | NMI special handling |
+| UART 0..2 | 128-byte FIFOs, CLKDIV with fraction, frame length (data/parity/stop), TX drain time, TX empty/TX done/RX full/RX timeout/overflow interrupts | flow control, RS485, autobaud, break, pins (bytes only) |
+| GPIO + IO_MUX | OUT/ENABLE/IN regs and W1TS/W1TC, per-pin interrupts (edge and level, PRO/APP enables), output and input matrix, inversion, constant 0/1 inputs, MCU_SEL must be GPIO to use the matrix | direct IO_MUX peripheral paths, pad pull/drive, sleep hold |
+| TIMG0/1 | two 64-bit timers (divider, up/down, load, update, alarm, auto-reload, level interrupt), MWDT with 4 stages (interrupt, CPU/system reset, write protect, feed), RTC calibration | LACT timer, edge interrupts, flash-boot protection |
+| RTC_CNTL | TIME_UPDATE counter, main timer alarm, RTC watchdog, reset cause (RESET_STATE), STORE registers kept across system reset, SW reset bits | deep/light sleep, brown-out, power domains |
+| eFuse | BLK0..3 read registers, MAC, revision, read/program commands complete at once | burning fuses |
+| I2C 0/1 master | command list, 32-byte FIFOs, transaction time from the SCL periods, ACK check, interrupts, attachable device | slave mode, pins, clock stretching |
+| LEDC | HS and LS timers, 16 channels, duty latched at the next period, hpoint, waveform seen through the GPIO matrix, overflow interrupt | hardware fade, duty-change interrupt |
+
+Register access cost (`esp32_cost`, in APB clocks, converted to CPU cycles): APB read 7, APB write 4, DPORT read 3 / write 2,
+RTC_CNTL read 17 / write 14. `esp32emu` still charges its own `periph_load_apb` / `dport_load` table for every load; the library adds only the
+extra RTC_CNTL bridge cost (`extra` of the device read). The library numbers are what the HWTEST23 results should replace. Register offsets and bit positions of every block were compared with ESP-IDF v4.4 `soc/esp32/include/soc/*_reg.h`, `soc.h` and `gpio_sig_map.h`
+(three offsets differed and were corrected: LEDC low-speed channels at 0xA0, TIMG interrupt registers at 0x98..0xA4, eFuse command and interrupt
+registers at 0x104..0x114; plus the I2C END_DETECT bit, 3). Not in any header and still assumed: the eFuse MAC CRC algorithm (mask ROM
+`esp_rom_efuse_mac_address_crc8`), reset values of registers the headers do not give, I2C command op codes (`i2c_struct`), and the access cost numbers.
+
 ## Not modelled yet
 
-APP CPU, the interrupt matrix and peripheral interrupts, timers (TIMG), RMT, I2C controllers,
-LEDC, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
-but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep.
+APP CPU, RMT, Wi-Fi/BT, the PSRAM chip's own commands (only the cache path to it), SRAM0's use as cache memory, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
+but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep, a CPU or system reset requested by a watchdog
+(the run stops with a message), UART/I2C pins.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
 240 MHz chip), 20 with the profiler on.
 
