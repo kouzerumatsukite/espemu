@@ -25,6 +25,81 @@ from network_profile import CORE_VERSION, build_profile, check_image   # noqa: E
 MAX_UPLOAD = 16 * 1024 * 1024
 BACKLOG_LINES = 1500
 
+ESP32_EXE = os.path.join(CHIP, 'build', 'esp32emu.exe' if os.name == 'nt' else 'esp32emu')
+ESP32_MAX_MS = 20000.0
+ESP32_CATS = ('interlock', 'branch', 'ifetch', 'dfetch', 'periph', 'div', 'exc', 'rom')
+
+
+def parse_esp32_functions(text):
+    """Rows of esp32emu --prof: self%, self/incl cycles, calls, insns, CPI, the stall cycles by cause, function."""
+    rows = []
+    for ln in text.splitlines():
+        if not ln.strip() or ln.startswith('#'):
+            continue
+        left, _, right = ln.partition('|')
+        head = left.split()
+        mid, _, name = right.partition('|')
+        stalls = mid.split()
+        if len(head) != 6 or len(stalls) != len(ESP32_CATS):
+            continue
+        try:
+            rows.append({'pct': float(head[0]), 'self': int(head[1]), 'incl': int(head[2]), 'calls': int(head[3]),
+                         'insns': int(head[4]), 'cpi': float(head[5]),
+                         'stall': dict(zip(ESP32_CATS, map(int, stalls))), 'name': name.strip()})
+        except ValueError:
+            continue
+    return rows
+
+
+def run_esp32_profile(image, elf, ms, cpenable, prof_from, flash_mhz):
+    """Run esp32emu on one image and return the cycle profile as a dict (raises BodyError on bad input)."""
+    if not os.path.exists(ESP32_EXE):
+        raise BodyError(503, 'esp32emu is not built: run `make esp32`')
+    with tempfile.TemporaryDirectory(prefix='esp32prof-') as d:
+        img = os.path.join(d, 'image.bin')
+        with open(img, 'wb') as f:
+            f.write(image)
+        out = {k: os.path.join(d, k) for k in ('prof', 'folded', 'lines', 'stats')}
+        cmd = [ESP32_EXE, '--ms', repr(ms), '--prof', out['prof'], '--prof-folded', out['folded'],
+               '--prof-lines', out['lines'], '--stats-json', out['stats']]
+        if elf:
+            ep = os.path.join(d, 'symbols.elf')
+            with open(ep, 'wb') as f:
+                f.write(elf)
+            cmd += ['--elf', ep]
+        if cpenable:
+            cmd.append('--cpenable')
+        if prof_from:
+            cmd += ['--prof-from', prof_from]
+        if flash_mhz:
+            cmd += ['--flash-mhz', str(flash_mhz)]
+        cmd.append(img)
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise BodyError(504, 'esp32emu ran longer than 120 s')
+
+        def slurp(k):
+            try:
+                with open(out[k], errors='replace') as f:
+                    return f.read()
+            except OSError:
+                return ''
+        stats = {}
+        try:
+            stats = json.loads(slurp('stats') or '{}')
+        except ValueError:
+            pass
+        funcs = parse_esp32_functions(slurp('prof'))
+        if not stats and not funcs:
+            msg = r.stderr.decode(errors='replace').strip().splitlines()
+            raise BodyError(400, msg[-1] if msg else 'esp32emu produced no profile')
+        folded = slurp('folded')
+        return {'stats': stats, 'functions': funcs[:200], 'folded': folded[:2_000_000],
+                'log': r.stderr.decode(errors='replace')[-2000:], 'exit': r.returncode,
+                'uart': r.stdout.decode(errors='replace')[-4000:]}
+
+
 PROFILES = {'generic': load_profile()}
 DEFAULT_PROFILE = 'generic'
 
@@ -871,6 +946,8 @@ def make_handler(hub, emu, port, workdir, allow_hosts=()):
                     self.close_connection = True
             elif path == '/api/state':
                 self._json(200, {'image': hub.snap.get('image'), 'profiles': list(PROFILES), 'examples': list_examples()})
+            elif path == '/api/esp32/status':
+                self._json(200, {'esp32emu': os.path.exists(ESP32_EXE), 'max_ms': ESP32_MAX_MS})
             elif path == '/api/examples':
                 self._json(200, {'examples': list_examples()})
             elif path == '/api/example_map':
@@ -1134,6 +1211,43 @@ def make_handler(hub, emu, port, workdir, allow_hosts=()):
                 self._send(200, raw, 'application/octet-stream',
                            [('X-Sample-Rate', str(rate)),
                             ('Cross-Origin-Resource-Policy', 'same-origin')])
+            elif u.path == '/api/esp32/profile':
+                # Cycle profile of a classic ESP32 image (esp32emu): body = image (flash image, app image or ELF).
+                # ?elf=<sha> uses an ELF uploaded with /api/elf for the symbols.
+                if len(body) < 16:
+                    self._json(400, {'error': 'empty or too small ESP32 image'})
+                    return
+                try:
+                    ms = float(qs.get('ms', ['1000'])[0])
+                    flash_mhz = int(qs.get('flash_mhz', ['0'])[0])
+                except ValueError:
+                    self._json(400, {'error': 'invalid ms or flash_mhz'})
+                    return
+                if not 0 < ms <= ESP32_MAX_MS or flash_mhz not in (0, 20, 26, 40, 80):
+                    self._json(400, {'error': 'ms must be 1..%d, flash_mhz 0, 20, 26, 40 or 80' % ESP32_MAX_MS})
+                    return
+                elf = None
+                sha = qs.get('elf', [''])[0]
+                if sha:
+                    if not re.fullmatch(r'[0-9a-f]{64}', sha):
+                        self._json(400, {'error': 'invalid elf id'})
+                        return
+                    try:
+                        with open(os.path.join(workdir, 'images', sha + '.elf'), 'rb') as f:
+                            elf = f.read()
+                    except OSError:
+                        self._json(404, {'error': 'unknown elf id; upload it with /api/elf first'})
+                        return
+                frm = qs.get('from', [''])[0]
+                if frm and not re.fullmatch(r'[A-Za-z0-9_.$]{1,80}', frm):
+                    self._json(400, {'error': 'invalid symbol'})
+                    return
+                try:
+                    res = run_esp32_profile(body, elf, ms, qs.get('cpenable', ['0'])[0] == '1', frm, flash_mhz)
+                except BodyError as e:
+                    self._json(e.status, {'error': str(e)})
+                    return
+                self._json(200, res)
             elif u.path == '/api/map':
                 if not body:
                     self._json(400, {'error': 'empty .map file'})

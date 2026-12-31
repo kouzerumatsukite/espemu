@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e9208cd`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 08:15 UTC by `tools/gen_code_map.py` (fingerprint `1e429a583ffd`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -36,7 +36,7 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 228 | 13.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 229 | 13.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/esp32/hwtest_cycles/bench.S` | 97 | 4.1 | HWTEST23 benchmark loops (one instruction class per function). |
 | `examples/esp32/hwtest_cycles/build.sh` | 7 | 0.4 | Test / example / support file. |
 | `examples/esp32/hwtest_cycles/hwtest_cycles.c` | 110 | 5.4 | HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu. |
@@ -49,10 +49,10 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
 | `gui/flasher.html` | 2190 | 102.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
-| `gui/index.html` | 6128 | 307.1 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
+| `gui/index.html` | 6209 | 312.0 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
 | `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
-| `gui/server.py` | 1507 | 68.6 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
+| `gui/server.py` | 1621 | 73.8 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/shift_trace.js` | 34 | 1.9 | Test / example / support file. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -143,7 +143,7 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3166 | 138.6 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3252 | 142.5 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
@@ -173,6 +173,7 @@ Generated 2026-12-28 04:08 UTC by `tools/gen_code_map.py` (fingerprint `06c24e92
 | `tests/spiflash.c` | 434 | 21.5 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
 | `tests/test_esp32.py` | 123 | 6.2 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
+| `tests/test_esp32_ui.py` | 75 | 3.4 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1059 | 55.1 | Test / example / support file. |
 | `tests/test_hwtest19.py` | 51 | 2.1 | Test / example / support file. |

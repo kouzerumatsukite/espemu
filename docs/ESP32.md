@@ -16,6 +16,19 @@ peripherals and audio, but its timing is not a cycle model. `esp32emu` is a sepa
 written here; it uses no code or timing from `esp-emu` or QEMU, and every cost it charges is in its
 own table, to be checked against a board with HWTEST23.
 
+## Starting it from the other front ends
+
+- **CLI:** `build/esp8266emu --chip esp32 --flash IMG --symmap ELF --line-profile FILE --max-seconds S` starts
+  `build/esp32emu` (next to the ESP8266 binary) with the equivalent options (`--flash`, `--symmap`->`--elf`,
+  `--line-profile`->`--prof-lines`, `--max-seconds`->`--ms`); esp32emu's own options (`--prof`, `--prof-folded`,
+  `--cpenable`, ...) pass through. Other ESP8266 options are refused by name, and `--gui` points to the web UI.
+- **Web UI:** with the chip selector on ESP32, run `gui/server.py` and use the *ESP32 cycle profile* card: pick an
+  image (flash image, app image or ELF), optionally an ELF for symbols, the emulated time and a start symbol, then
+  Run. It shows the per-function table with stalls by cause and downloads the call stacks (folded format).
+  The server API is `POST /api/esp32/profile?ms=&cpenable=&from=&flash_mhz=&elf=<sha from /api/elf>` (body = image)
+  and `GET /api/esp32/status`. It needs `make esp32`.
+- **SDL GUI:** ESP8266 only; esp32emu has no display yet.
+
 ## What runs
 
 - **Images:** a whole flash image (bootloader at 0x1000, partition table at 0x8000), an app image
