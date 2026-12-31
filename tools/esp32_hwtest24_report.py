@@ -30,7 +30,7 @@ TABLE = (   # (name regex, cost-table field or device it calibrates)
 
 
 def parse(path):
-    d = {'HWI': {}, 'HWT': {}, 'HWC': {}, 'HWQ': {}, 'HWK': []}
+    d = {'HWI': {}, 'HWT': {}, 'HWC': {}, 'HWQ': {}, 'HWK': [], 'X': {}}
     for ln in open(path, errors='replace'):
         f = ln.split()
         if not f:
@@ -46,6 +46,8 @@ def parse(path):
                 d['HWQ'][(int(f[1]), f[2], f[3])] = tuple(int(x) for x in f[4:])
             elif f[0] == 'HWK':
                 d['HWK'].append(f[1:])
+            elif f[0] in ('HWS', 'HWB', 'HWR', 'HWU', 'HWG') and len(f) >= 4 and f[1].isdigit():
+                d['X'].setdefault(f[0], {})[(int(f[1]), f[2])] = ' '.join(f[3:])
         except ValueError:
             pass
     return d
@@ -137,6 +139,11 @@ def main(argv):
         print('%-4d %-14s %-12s %4d %20s  %s' % (k[0], k[1], k[2], v[0], '/'.join(map(str, v[1:])), '' if ev is None else ev[2]))
     for r in b['HWK']:
         print('HWK', ' '.join(r))
+    print('\nHWTEST25 (no cost-table field yet: SPI/I2S/DMA/TIMG/UART device timing, ROM calls); board | esp32emu')
+    for tag in ('HWS', 'HWB', 'HWR', 'HWU', 'HWG'):
+        for k in sorted(b['X'].get(tag, {})):
+            ev = e['X'].get(tag, {}).get(k) if e else None
+            print('%s %-4d %-44s %-28s | %s' % (tag, k[0], k[1], b['X'][tag][k], '' if ev is None else ev))
     derived = {}
     for mhz in sorted({k[0] for k in b['HWC']}):
         g = cache_geometry(b['HWC'], mhz)

@@ -18,6 +18,7 @@ EMU = ROOT / 'build' / ('esp32emu-asan' if (ROOT / 'build' / 'esp32emu-asan').ex
 SELFTEST = ROOT / 'examples' / 'esp32' / 'selftest'
 HWTEST = ROOT / 'examples' / 'esp32' / 'hwtest_cycles'
 HWTEST24 = ROOT / 'examples' / 'esp32' / 'hwtest_system'
+HWTEST_ALL = ROOT / 'examples' / 'esp32' / 'hwtest_all'
 
 
 def run(*args, timeout=300):
@@ -105,15 +106,18 @@ class Esp32Tests(unittest.TestCase):
             self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
 
     def test_hwtest24_runs_and_reports_the_cache_model(self):
-        # HWTEST24 (cache geometry, exception / interrupt latency, memory regions) runs unchanged in the emulator and
-        # the report script recovers the cache geometry of the cost table from its probes.
+        # hwtest_all (HWTEST23 + 24 + 25 in one image: what the user flashes on a board) runs unchanged in the
+        # emulator and the report script recovers the cache geometry of the cost table from its probes.
         with tempfile.TemporaryDirectory() as d:
-            rc, out, err = run('-q', '--ms', '6000', HWTEST24 / 'hwtest_system.elf')
+            rc, out, err = run('-q', '--ms', '8000', HWTEST_ALL / 'hwtest_all.elf')
             self.assertEqual(rc, 0, err)
             log = Path(d) / 'sys.log'
             log.write_text(out)
             self.assertIn('HWT end', out)
             self.assertNotIn('never_fired', out)
+            self.assertIn('HWT 240 load_use ', out)                    # HWTEST23 rows
+            self.assertIn('HWR 240 memcpy_64 ', out)                   # HWTEST25 rows
+            self.assertIn('HWS 240 spi3_cpu_10M_32b ', out)
             r = esp32_hwtest24_report.parse(str(log))
             geo = esp32_hwtest24_report.cache_geometry(r['HWC'], 240)
             self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
@@ -125,6 +129,8 @@ class Esp32Tests(unittest.TestCase):
                            check=True, capture_output=True)
             rc, out, err = run('-q', '--ms', '10', '--cycle-model', model, SELFTEST / 'selftest.elf')
             self.assertNotIn('unknown cycle-model field', err)
+            # the HWTEST23 compare script reads the same combined log
+            self.assertTrue(esp32_cycle_compare.derive(esp32_cycle_compare.parse(str(log)), 240))
 
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction

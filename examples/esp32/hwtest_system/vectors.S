@@ -83,6 +83,9 @@ _WindowUnderflow12:
     rsr     a0, ccount
     wsr     a0, excsave6
     wsr     a0, ccompare1
+    movi    a0, 0
+    wsr     a0, intenable           /* a level-triggered peripheral source stays asserted until C clears it */
+    rsync
     rsr     a0, excsave3
     rfi     3
     .org 0x240                      /* level 5: ccompare2 = INT16 */

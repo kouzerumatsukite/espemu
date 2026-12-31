@@ -107,17 +107,14 @@ static const region_t regions[] = {
     { "rom_data_0x3ff90000", 0x3FF90000u, 0, 0 },
     { "rom_code_0x40000000", 0x40000000u, 0, 0 },
     { "uart0_status", 0x3FF4001Cu, 0, 0 },
-    { "gpio_in", 0x3FF4403Cu, 0, 0 },
     { "timg0_t0lo", 0x3FF5F004u, 0, 0 },
     { "rtc_cntl_clk_conf", 0x3FF48070u, 1, 0 },
     { "efuse_blk0_rd0", 0x3FF5A000u, 0, 0 },
-    { "dport_0x3ff0003c", 0x3FF0003Cu, 1, 0 },
 #ifdef BOARD_ONLY_REGIONS                       // not mapped in esp32emu (build.sh BOARD_ONLY=1)
     { "dport_ahb_0x600c003c", 0x600C003Cu, 1, 0 },
 #endif
     { "spi1_ctrl", 0x3FF42008u, 1, 0 },
     { "i2s0_conf", 0x3FF4F008u, 1, 0 },
-    { "flash_dcache_hit", 0, 0, 0 },            // filled in: flash_blob
 };
 
 static void run_ops(void)
@@ -127,7 +124,6 @@ static void run_ops(void)
         uint32_t *p = (uint32_t *)(uintptr_t)regions[i].addr;
         if (i == 0) p = dram_buf;
         if (i == 2) p = (uint32_t *)(uintptr_t)op_ld;
-        if (i == sizeof regions / sizeof regions[0] - 1) p = (uint32_t *)(uintptr_t)flash_blob;
         print_ht("mem_ld_", regions[i].name, bench(op_ld, p));
         print_ht("mem_ld_use_", regions[i].name, bench(op_ld_use, p));
         print_ht("mem_ld2_", regions[i].name, bench(op_ld2, p));
@@ -306,6 +302,7 @@ static void run_irq(void)
             uint32_t s[64]; int n = 0;
             int_set(1u << vecs[v].intnum);
             for (int i = 0; i < 64; i++) {
+                int_set(1u << vecs[v].intnum);          /* the level-3 handler clears INTENABLE */
                 uint32_t lat = irq_sample(vecs[v].cc, m, 400 + (uint32_t)((i * 13) % 61), (uint32_t)i * 977);
                 if (lat != 0xFFFFFFFFu) s[n++] = lat;
             }
@@ -376,17 +373,35 @@ static void info(void)
     puts_("HWI prid "); puth(id); puts_("\r\n");
 }
 
+#ifdef HWT_COMBINED
+extern void hwt23_pass(void);                   // examples/esp32/hwtest_cycles (renamed by build.sh)
+extern void hwt23_set_240mhz(void);
+#endif
+
+// helpers for hwtest_periph.c
+void hwt_puts(const char *t) { puts_(t); }
+void hwt_putu(uint32_t v) { putu(v); }
+void hwt_sp(void) { sp(); }
+uint32_t hwt_mhz(void) { return mhz_now; }
+void hwt_int_set(uint32_t m) { int_set(m); }
+extern void hwt25_run(void);
+
 static void pass(void)
 {
     mhz_now = cpu_mhz();
+#ifdef HWT_COMBINED
+    hwt23_pass();                                   // HWTEST23 first, same clock
+#endif
     puts_("HWI cpu_mhz "); putu(mhz_now); puts_("\r\n");
     run_ops();
     run_cache();
     run_exec();
     run_irq();
     run_contention();
+    hwt25_run();            // HWTEST25: SPI, I2S, ROM calls, UART, TIMG; last because it touches the most peripherals
 }
 
+#ifndef HWT_COMBINED
 // 240 MHz from a 40 MHz crystal: same register sequence as examples/esp32/hwtest_cycles (nosdk32_set_cpu_pll).
 static void set_240mhz(void)
 {
@@ -417,6 +432,9 @@ static void set_240mhz(void)
     ets_update_cpu_frequency_rom(240);
     ets_delay_us(20);
 }
+#else
+#define set_240mhz hwt23_set_240mhz
+#endif
 
 void call_start_cpu0(void)
 {
@@ -425,7 +443,11 @@ void call_start_cpu0(void)
     REG32(0x3FF60064u) = 0x50D83AA1u; REG32(0x3FF60048u) = 0; REG32(0x3FF60064u) = 0;   // TIMG1 watchdog off
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
+    #ifdef HWT_COMBINED
+    puts_("\r\nHWT begin hwtest_all v1 (HWTEST23 + HWTEST24)\r\n");
+#else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
+#endif
     info();
     pass();
     if (cpu_mhz() != 240) { set_240mhz(); pass(); }
