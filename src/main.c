@@ -1587,7 +1587,7 @@ static int        g_sym_cap = 0;
 static void sym_add_raw(uint32_t addr, const char *name)
 {
     if (!name || !*name || g_sym_cnt >= 32768) return;
-    if (!prof_symbol_addr_ok(addr)) return; // ignore addresses that are not RAM/ROM/flash of the selected chip family
+    if (addr < 0x3FFE0000u) return; // ignore non-ESP8266 addresses
     if (g_sym_cnt >= g_sym_cap) {
         int ncap = g_sym_cap ? g_sym_cap * 2 : 512;
         emu_sym_t *n = (emu_sym_t *)realloc(g_syms, (size_t)ncap * sizeof(emu_sym_t));
@@ -1637,12 +1637,15 @@ int emu_sym_count(void)
 
 static int sym_mem_region(uint32_t a)
 {
-    return prof_region(a);
+    if (a < 0x40000000u) return 0;
+    if (a < 0x40100000u) return 1;
+    if (a < 0x40200000u) return 2;
+    return 3;
 }
 
 const char *emu_sym_lookup(uint32_t addr, uint32_t *sym_addr_out)
 {
-    if (g_prof_family == PROF_FAMILY_ESP8266 && addr - ROM_BASE < ROM_SIZE) {   // the open ESP8266 ROM names; the ESP32 ROM comes from the ELF
+    if (addr - ROM_BASE < ROM_SIZE) {
         const char *rn = rom_name(addr);
         if (rn) { if (sym_addr_out) *sym_addr_out = addr; return rn; }
     }
@@ -1691,7 +1694,7 @@ static void load_elf_symbols(const uint8_t *buf, size_t len)
             uint32_t st_val  = rd_le32(sym + 4);
             uint8_t  st_info = sym[12];
             uint8_t  st_type = st_info & 0xFu;
-            if (st_name == 0 || st_name >= str_size || !prof_symbol_addr_ok(st_val)) continue;
+            if (st_name == 0 || st_name >= str_size || st_val < 0x3FFE0000u) continue;
             if (st_type != 0 && st_type != 1 && st_type != 2) continue; // NOTYPE, OBJECT, FUNC
             const char *nm = strtab + st_name;
             if (nm[0] == '$' || nm[0] == '\0') continue;
@@ -1733,7 +1736,7 @@ int emu_sym_load_map(const char *path, char *err, size_t err_cap)
         if (strncmp(p, "0x", 2) == 0 || strncmp(p, "0X", 2) == 0) {
             char *endp = NULL;
             unsigned long long v = strtoull(p, &endp, 16);
-            if (endp && (*endp == ' ' || *endp == '\t') && v >= (g_prof_family == PROF_FAMILY_ESP32 ? 0x3F400000ull : 0x3FFE0000ull) && v <= 0x60010000ull) {
+            if (endp && (*endp == ' ' || *endp == '\t') && v >= 0x3FFE0000ull && v <= 0x60010000ull) {
                 char *q = endp;
                 while (*q == ' ' || *q == '\t') q++;
                 if (*q && *q != '.' && *q != '[' && *q != '(' && *q != '0' && *q != '*' &&
@@ -1763,17 +1766,15 @@ int emu_sym_load_map(const char *path, char *err, size_t err_cap)
 
 void emu_prof_set_active(bool on)
 {
-    for (int c = 0; c < PROF_CORES; c++) g_prof_c[c].active = on;
+    g_prof.active = on;
     ic_prof_set_cpu_active(on);
 }
-bool emu_prof_is_active(void)     { return g_prof_c[0].active; }
+bool emu_prof_is_active(void)     { return g_prof.active; }
 void emu_prof_reset(void)
 {
-    bool was = g_prof_c[0].active;
-    for (int c = 0; c < PROF_CORES; c++) {
-        memset(&g_prof_c[c], 0, sizeof g_prof_c[c]);
-        g_prof_c[c].active = was;
-    }
+    bool was = g_prof.active;
+    memset(&g_prof, 0, sizeof g_prof);
+    g_prof.active = was;
     ic_prof_reset_cpu();
 }
 
@@ -1788,28 +1789,17 @@ static int prof_cmp_desc(const void *a, const void *b)
 
 int emu_prof_top(prof_entry_t *out, int max_out, uint64_t *total_out)
 {
-    return emu_prof_top_core(0, out, max_out, total_out);
-}
-
-// core < 0 adds every core together.
-int emu_prof_top_core(int core, prof_entry_t *out, int max_out, uint64_t *total_out)
-{
-    uint64_t total = 0;
-    for (int c = 0; c < PROF_CORES; c++) if (core < 0 || c == core) total += g_prof_c[c].total_hits;
-    if (total_out) *total_out = total;
-    if (!out || max_out <= 0 || total == 0) return 0;
+    if (total_out) *total_out = g_prof.total_hits;
+    if (!out || max_out <= 0 || g_prof.total_hits == 0) return 0;
 
     // Aggregate into up to 512 buckets by symbol (or 32-byte block if no symbol)
     static prof_entry_t agg[512];
     int n_agg = 0;
 
-    for (int c = 0; c < PROF_CORES; c++) {
-      if (core >= 0 && c != core) continue;
-      const dbg_prof_t *gp = &g_prof_c[c];
-      for (uint32_t i = 0; i < PROF_SLOTS; i++) {
-        uint64_t h = gp->hits[i];
+    for (uint32_t i = 0; i < PROF_SLOTS; i++) {
+        uint64_t h = g_prof.hits[i];
         if (!h) continue;
-        uint32_t pc = gp->pc[i];
+        uint32_t pc = g_prof.pc[i];
         uint32_t key = pc & ~0x1Fu;
         const char *sn = emu_sym_lookup(pc, &key);
 
@@ -1826,7 +1816,6 @@ int emu_prof_top_core(int core, prof_entry_t *out, int max_out, uint64_t *total_
             else    snprintf(agg[n_agg].name, sizeof(agg[n_agg].name), "0x%08X", key);
             n_agg++;
         }
-      }
     }
     if (n_agg > 1) qsort(agg, (size_t)n_agg, sizeof(prof_entry_t), prof_cmp_desc);
     int ret = (n_agg < max_out) ? n_agg : max_out;

@@ -3,7 +3,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include "prof_core.h"
 
 #define IC_PROF_STACK_MAX 64
 #define IC_PROF_SLOTS     1024
@@ -76,17 +75,6 @@ static inline void ic_prof_ret(uint32_t ret_pc)
 {
     if (__builtin_expect(g_ic_prof_stack_active, 0)) ic_prof_ret_slow(ret_pc);
 }
-// Windowed calls (ESP32 CALL4/8/12, CALLX4/8/12 and RETW/RETW.N). target is the callee address, ret_addr the address of
-// the instruction after the call (pc + 3) and ret_pc the address returned to, both without the window bits that
-// the hardware keeps in the top two bits of a0. Window overflow/underflow handlers and interrupt entry are not calls.
-static inline void ic_prof_callw(uint32_t target, uint32_t ret_addr)
-{
-    if (__builtin_expect(g_ic_prof_stack_active, 0)) ic_prof_call_slow(target, ret_addr);
-}
-static inline void ic_prof_retw(uint32_t ret_pc)
-{
-    if (__builtin_expect(g_ic_prof_stack_active, 0)) ic_prof_ret_slow(ret_pc);
-}
 static inline void ic_prof_hit(int data)
 {
     if (__builtin_expect(g_ic_prof_active, 0)) ic_prof_hit_slow(data);
@@ -104,11 +92,7 @@ static inline void ic_prof_after_rom(uint32_t rom_pc, uint32_t prev_ra, uint32_t
     if (__builtin_expect(g_ic_prof_stack_active, 0)) ic_prof_after_rom_slow(rom_pc, prev_ra, new_pc, new_ra);
 }
 
-// Core 0 (the only core of an ESP8266).
 int ic_prof_top(ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out);
 int ic_prof_tree_snapshot(ic_prof_tree_node_t *out, int max_out);
-// A given core of a dual-core chip. State is kept per core; hits/misses go to the core set with prof_set_core().
-int ic_prof_top_core(int core, ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out);
-int ic_prof_tree_snapshot_core(int core, ic_prof_tree_node_t *out, int max_out);
 
 #endif // ICACHE_PROF_H

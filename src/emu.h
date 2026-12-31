@@ -443,10 +443,7 @@ typedef struct {
     uint32_t pc[PROF_SLOTS];
     uint64_t hits[PROF_SLOTS];
 } dbg_prof_t;
-#include "components/prof_core.h"
-// One hotspot table per core; `g_prof` is the table of the core that is running (core 0 on an ESP8266).
-extern dbg_prof_t g_prof_c[PROF_CORES];
-#define g_prof (g_prof_c[g_prof_core])
+extern dbg_prof_t g_prof;
 
 typedef struct {
     uint32_t addr;
@@ -462,7 +459,6 @@ void emu_prof_set_active(bool on);
 bool emu_prof_is_active(void);
 void emu_prof_reset(void);
 int  emu_prof_top(prof_entry_t *out, int max_out, uint64_t *total_out);
-int  emu_prof_top_core(int core, prof_entry_t *out, int max_out, uint64_t *total_out);
 
 int         emu_sym_load_map(const char *path, char *err, size_t err_cap);
 void        emu_sym_clear(void);
