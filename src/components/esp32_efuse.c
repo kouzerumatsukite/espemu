@@ -2,12 +2,13 @@
 // finishes at once without changing the fuses (the emulated chip is never burned).
 #include "esp32_periph_internal.h"
 
-enum { E_BLK0 = 0x00, E_BLK1 = 0x38, E_BLK2 = 0x58, E_BLK3 = 0x78, E_CMD = 0x1D4, E_INT_RAW = 0x1D8, E_INT_ST = 0x1DC,
-       E_INT_ENA = 0x1E0, E_INT_CLR = 0x1E4, E_CONF = 0x1FC, E_STATUS = 0x1D0 };
+// Offsets checked against ESP-IDF v4.4 soc/esp32/include/soc/efuse_reg.h.
+enum { E_BLK0 = 0x00, E_BLK1 = 0x38, E_BLK2 = 0x58, E_BLK3 = 0x78, E_CLK = 0xF8, E_CONF = 0xFC, E_STATUS = 0x100, E_CMD = 0x104,
+       E_INT_RAW = 0x108, E_INT_ST = 0x10C, E_INT_ENA = 0x110, E_INT_CLR = 0x114, E_DATE = 0x1FC };
 static uint32_t regs[0x300 / 4];
 static uint8_t mac[6] = { 0x24, 0x0A, 0xC4, 0x00, 0x00, 0x01 };
 
-// CRC-8 over the MAC bytes stored in BLK0 (assumed: reflected polynomial 0x8C, least significant MAC byte first, init 0).
+// CRC-8 over the MAC bytes stored in BLK0. esp_rom_efuse_mac_address_crc8 is mask ROM code, not in the ESP-IDF sources, so the algorithm is an assumption ( reflected polynomial 0x8C, least significant MAC byte first, init 0).
 static uint8_t mac_crc(const uint8_t m[6])
 {
     uint8_t crc = 0;
@@ -40,7 +41,7 @@ static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
 
 static void wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
 {
-    if (off < E_STATUS) return;           // read data registers are read-only
+    if (off < E_CLK) return;           // read data registers are read-only
     switch (off) {
     case E_CMD:
         if (v & 1) regs[E_INT_RAW >> 2] |= 1u;                   // READ_DONE

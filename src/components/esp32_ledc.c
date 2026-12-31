@@ -56,8 +56,8 @@ uint32_t esp32_ledc_level(int c, uint64_t cyc)
 static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
 {
     if (off < 0x140) {
-        int c = off < 0x50 ? off / 0x14 : 8 + (off - 0x50) / 0x14;
-        uint32_t f = off < 0x50 ? off % 0x14 : (off - 0x50) % 0x14;
+        int c = off < 0xA0 ? off / 0x14 : 8 + (off - 0xA0) / 0x14;           // HS channels at 0x00, LS channels at 0xA0 (stride 0x14)
+        uint32_t f = off < 0xA0 ? off % 0x14 : (off - 0xA0) % 0x14;
         if (c > 15) return 0;
         switch (f) { case 0: return ch[c].conf0; case 4: return ch[c].hpoint; case 8: return ch[c].duty; case 0xC: return ch[c].conf1;
                      case 0x10: settle(c, esp32_apb_now(cyc)); return ch[c].applied; }
@@ -77,8 +77,8 @@ static void wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
 {
     uint64_t apb = esp32_apb_now(cyc);
     if (off < 0x140) {
-        int c = off < 0x50 ? off / 0x14 : 8 + (off - 0x50) / 0x14;
-        uint32_t f = off < 0x50 ? off % 0x14 : (off - 0x50) % 0x14;
+        int c = off < 0xA0 ? off / 0x14 : 8 + (off - 0xA0) / 0x14;           // HS channels at 0x00, LS channels at 0xA0 (stride 0x14)
+        uint32_t f = off < 0xA0 ? off % 0x14 : (off - 0xA0) % 0x14;
         if (c > 15) return;
         switch (f) {
         case 0: ch[c].conf0 = v & 0x1F; break;

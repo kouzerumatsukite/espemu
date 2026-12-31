@@ -6,7 +6,7 @@ enum {
     T_CFG = 0x00, T_LO = 0x04, T_HI = 0x08, T_UPDATE = 0x0C, T_ALARMLO = 0x10, T_ALARMHI = 0x14, T_LOADLO = 0x18, T_LOADHI = 0x1C,
     T_LOAD = 0x20, T_STRIDE = 0x24,
     WDT_CFG0 = 0x48, WDT_CFG1 = 0x4C, WDT_CFG2 = 0x50, WDT_FEED = 0x60, WDT_WPROT = 0x64, CALI_CFG = 0x68, CALI_RES = 0x6C,
-    INT_RAW = 0x98, INT_ST = 0x9C, INT_ENA = 0xA0, INT_CLR = 0xA4,
+    INT_ENA = 0x98, INT_RAW = 0x9C, INT_ST = 0xA0, INT_CLR = 0xA4,   // offsets from ESP-IDF v4.4 timer_group_reg.h
     C_EN = 1u << 31, C_INC = 1u << 30, C_AUTORELOAD = 1u << 29, C_ALARM_EN = 1u << 10,
 };
 #define WDT_KEY 0x50D83AA1u

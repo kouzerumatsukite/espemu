@@ -146,9 +146,10 @@ PRO CPU interrupt matrix to `x32_irq_route/x32_irq_set`. Tests: `tests/esp32_per
 
 Register access cost (`esp32_cost`, in APB clocks, converted to CPU cycles): APB read 7, APB write 4, DPORT read 3 / write 2,
 RTC_CNTL read 17 / write 14. `esp32emu` still charges its own `periph_load_apb` / `dport_load` table for every load; the library adds only the
-extra RTC_CNTL bridge cost (`extra` of the device read). The library numbers are what the HWTEST23 results should replace. **All register offsets are written from the ESP32
-TRM / ESP-IDF headers from memory and have not been compared with a header or a board**: the eFuse MAC CRC algorithm, the LEDC
-timer configuration bit positions, the I2C FIFO reset bits, RTC_CNTL WDT stage fields and the cost numbers above are the least certain.
+extra RTC_CNTL bridge cost (`extra` of the device read). The library numbers are what the HWTEST23 results should replace. Register offsets and bit positions of every block were compared with ESP-IDF v4.4 `soc/esp32/include/soc/*_reg.h`, `soc.h` and `gpio_sig_map.h`
+(three offsets differed and were corrected: LEDC low-speed channels at 0xA0, TIMG interrupt registers at 0x98..0xA4, eFuse command and interrupt
+registers at 0x104..0x114; plus the I2C END_DETECT bit, 3). Not in any header and still assumed: the eFuse MAC CRC algorithm (mask ROM
+`esp_rom_efuse_mac_address_crc8`), reset values of registers the headers do not give, I2C command op codes (`i2c_struct`), and the access cost numbers.
 
 ## Not modelled yet
 

@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 08:19 UTC by `tools/gen_code_map.py` (fingerprint `9a86d175beac`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 09:15 UTC by `tools/gen_code_map.py` (fingerprint `9556f3d33036`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -83,10 +83,10 @@ Generated 2026-12-31 08:19 UTC by `tools/gen_code_map.py` (fingerprint `9a86d175
 | `src/components/dport_mac.c` | 143 | 5.5 | DPORT, eFuse, WDEV, MAC TX completion. |
 | `src/components/dport_mac.h` | 9 | 0.3 | DPORT/MAC hooks. |
 | `src/components/esp32_dport.c` | 75 | 3.4 | Test / example / support file. |
-| `src/components/esp32_efuse.c` | 64 | 2.5 | Test / example / support file. |
+| `src/components/esp32_efuse.c` | 65 | 2.7 | Test / example / support file. |
 | `src/components/esp32_gpio.c` | 217 | 8.8 | Test / example / support file. |
 | `src/components/esp32_i2c.c` | 139 | 5.9 | Test / example / support file. |
-| `src/components/esp32_ledc.c` | 149 | 6.6 | Test / example / support file. |
+| `src/components/esp32_ledc.c` | 149 | 6.7 | Test / example / support file. |
 | `src/components/esp32_periph.c` | 185 | 7.6 | Test / example / support file. |
 | `src/components/esp32_periph.h` | 108 | 7.0 | Test / example / support file. |
 | `src/components/esp32_periph_internal.h` | 78 | 3.6 | Test / example / support file. |

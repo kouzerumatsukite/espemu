@@ -204,7 +204,7 @@ static void test_timg(void)
     W(TG0 + 0x0C, 1, 600); CHECK(R(TG0 + 0x04, 600) == 1100);
     // alarm at 1500 (400 steps from the load = 800 clocks after 400)
     W(TG0 + 0x10, 1500, 600); W(TG0 + 0x14, 0, 600);
-    W(TG0 + 0xA0, 1, 600);
+    W(TG0 + 0x98, 1, 600);
     W(TG0 + 0x00, (1u << 31) | (1u << 30) | (2u << 13) | (1u << 11) | (1u << 10), 600);
     CHECK(esp32_periph_due() == 1400);
     run_to(1399); CHECK(esp32_irq_pending(0) == 0);
@@ -221,7 +221,7 @@ static void test_wdt(void)
     W(TG0 + 0x50, 1000, 0); W(TG0 + 0x54, 2000, 0);               // stage 0, 1 timeouts
     W(TG0 + 0x4C, 1u << 16, 0);                                   // prescale 1
     W(TG0 + 0x48, (1u << 31) | (1u << 29) | (3u << 27) | (1u << 14), 0);   // stage0 interrupt, stage1 system reset
-    W(TG0 + 0xA0, 1u << 2, 0);
+    W(TG0 + 0x98, 1u << 2, 0);
     CHECK(esp32_periph_due() == 1000);
     W(TG0 + 0x60, 1, 500);                                        // feed
     CHECK(esp32_periph_due() == 1500);
@@ -278,7 +278,7 @@ static void test_efuse(void)
     CHECK((R(EFUSE + 0x08, 0) & 0xFFFF) == 0x240A);
     CHECK((R(EFUSE + 0x0C, 0) >> 15 & 1) == 1);
     W(EFUSE + 0x04, 0, 0); CHECK(R(EFUSE + 0x04, 0) == 0xC4123456u);   // read-only
-    W(EFUSE + 0x1D4, 1, 0); CHECK(R(EFUSE + 0x1D4, 0) == 0 && (R(EFUSE + 0x1D8, 0) & 1));
+    W(EFUSE + 0x104, 1, 0); CHECK(R(EFUSE + 0x104, 0) == 0 && (R(EFUSE + 0x108, 0) & 1));
 }
 
 struct fake { int addr_ok; uint8_t wr[16]; int nwr; uint8_t rd[4]; int nrd; int stops; int last_rw; };
@@ -335,14 +335,14 @@ static void test_ledc(void)
     boot();
     // low-speed timer 0: 10-bit resolution, divider 1.0 (256 in 8.8) -> period 1024 APB clocks = 78.125 kHz
     W(LEDC + 0x160, 10 | (256u << 5), 0);
-    W(LEDC + 0x50, 4 | 0, 0);                                     // LS channel 0: timer 0, output enabled
-    W(LEDC + 0x58, 256u << 4, 0);                                 // duty 256/1024 = 25%
-    W(LEDC + 0x5C, 1u << 31, 0);                                  // DUTY_START
+    W(LEDC + 0xA0, 4 | 0, 0);                                     // LS channel 0: timer 0, output enabled
+    W(LEDC + 0xA8, 256u << 4, 0);                                 // duty 256/1024 = 25%
+    W(LEDC + 0xAC, 1u << 31, 0);                                  // DUTY_START
     int hi = 0;
     for (uint64_t c = 2048; c < 2048 + 1024; c++) hi += esp32_ledc_level(8, c);
     CHECK(hi == 256);
     // 50%, then the new duty only applies at the next period start
-    W(LEDC + 0x58, 512u << 4, 3000); W(LEDC + 0x5C, 1u << 31, 3000);
+    W(LEDC + 0xA8, 512u << 4, 3000); W(LEDC + 0xAC, 1u << 31, 3000);
     CHECK(esp32_ledc_level(8, 3000 + 10) == ((3000 + 10) % 1024 < 256));
     hi = 0;
     for (uint64_t c = 4096; c < 4096 + 1024; c++) hi += esp32_ledc_level(8, c);

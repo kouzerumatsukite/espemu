@@ -39,14 +39,14 @@ int main(void)
     // timer group 0, timer 0: alarm after 100 us raises source 14 on CPU line 9 (PRO map write routes it)
     x32_peri_write(0x3FF00104u + 4 * 14, 9, 0);
     X.intenable = 1u << 9;
-    x32_peri_write(0x3FF5F000u + 0xA0, 1, 0);                                       // INT_ENA T0
+    x32_peri_write(0x3FF5F000u + 0x98, 1, 0);                                       // INT_ENA T0
     x32_peri_write(0x3FF5F000u + 0x10, 80000, 0);                                   // alarm at 80000 counts = 1 ms at divider 1
     x32_peri_write(0x3FF5F000u + 0x00, (1u << 31) | (1u << 30) | (1u << 13) | (1u << 11) | (1u << 10), 0);
     advance(80 * 900);
     CHECK(!(X.intpend & (1u << 9)));
     advance(80 * 120);
     CHECK(X.intpend & (1u << 9));
-    CHECK(x32_peri_read(0x3FF5F000u + 0x9C, 0) == 1);
+    CHECK(x32_peri_read(0x3FF5F000u + 0xA0, 0) == 1);
     x32_peri_write(0x3FF5F000u + 0xA4, 1, 0);
     CHECK(!(X.intpend & (1u << 9)));
 
