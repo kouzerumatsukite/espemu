@@ -191,8 +191,9 @@ Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/ca
 - `--prof-folded FILE`: call stacks with self cycles, for `flamegraph.pl` or speedscope.
 - **APP CPU:** the profile is kept per core. When the APP CPU ran, its reports are written beside the PRO CPU's with `.app`
   added to each name (`FILE.app` for `--prof`, `--prof-lines` and `--prof-folded`). The PRO CPU's files are unchanged, and a
-  single-core run allocates nothing for the APP CPU.
-- `--prof-from SYMBOL`: start counting when the PC first reaches SYMBOL, for example `loop`.
+  single-core run allocates nothing for the APP CPU. The run summary and `--stats-json` are the PRO CPU's; the APP CPU's
+  cycles and instructions follow on their own line (`app` in the JSON).
+- `--prof-from SYMBOL`: start counting when the PC first reaches SYMBOL on either core (the APP CPU keeps running while it waits), for example `loop`.
 - The run summary on stderr gives cycles, instructions, CPI, emulated time, the share of each
   stall cause and the cache hit/miss count; `--stats-json FILE` writes the same as JSON.
 

@@ -6102,7 +6102,7 @@ function e32ProfShow(d, keepCore) {
   sel.style.display = d.app ? '' : 'none';
   if (!keepCore || !d.app) sel.value = 'pro';
   const view = (sel.value === 'app' && d.app) ? d.app : d;
-  const st = d.stats || {};
+  const st = (view === d || !d.stats) ? (d.stats || {}) : Object.assign({}, d.stats, d.stats.app || {});
   const cats = st.cat || {};
   const tot = st.cycles || 0;
   const share = Object.keys(cats).map(k => k + ' ' + (tot ? (100 * cats[k] / tot).toFixed(1) : '0') + '%').join(' · ');

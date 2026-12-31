@@ -175,9 +175,10 @@ static int dump_functions(const char *path)
     FILE *f = fopen(path, "w");
     if (!f) return -1;
     free(fs); fs = NULL; nfs = 0;
-    uint64_t total = 0;
+    uint64_t total = 0, total_insns = 0;
     for (uint32_t i = 0; i < LINE_SLOTS; i++) {
         if (!lines[i].used) continue;
+        total_insns += lines[i].exec;
         fstat_t *s = fstat_of(func_of(lines[i].pc));
         s->self += lines[i].cycles; s->insns += lines[i].exec;
         for (int c = 0; c < X32_C_N; c++) s->cat[c] += lines[i].cat[c];
@@ -197,7 +198,7 @@ static int dump_functions(const char *path)
     free(sub);
     qsort(fs, nfs, sizeof *fs, cmp_self);
     fprintf(f, "# esp32emu cycle profile: %llu cycles, %llu instructions profiled, CPU %u MHz at the end\n",
-            (unsigned long long)total, (unsigned long long)XE.insns, XE.cpu_mhz);
+            (unsigned long long)total, (unsigned long long)total_insns, XE.cpu_mhz);
     fprintf(f, "# self%% self_cycles incl_cycles calls insns CPI | interlock branch ifetch dfetch periph div exc rom | function\n");
     for (size_t i = 0; i < nfs; i++) {
         char b[96];

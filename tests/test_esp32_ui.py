@@ -64,8 +64,27 @@ class Esp32ProfileApiTests(unittest.TestCase):
         self.assertEqual(res['app']['functions'][0]['name'], 'app_main')
         self.assertNotIn('app_main', {f['name'] for f in res['functions']})
         self.assertIn('app_main', res['app']['folded'])
+        # The summary is the PRO CPU's and the APP CPU's numbers sit beside it, not mixed in.
+        stats = res['stats']
+        self.assertNotEqual(stats['insns'], stats['app']['insns'])
         single = server.run_esp32_profile(SELFTEST.read_bytes(), SELFTEST.read_bytes(), 50.0, True, '', 0)
         self.assertIsNone(single['app'])
+
+    def test_prof_from_waits_for_a_symbol_on_the_app_cpu(self):
+        res = server.run_esp32_profile(SMPTEST.read_bytes(), SMPTEST.read_bytes(), 100.0, True, 'app_main', 0)
+        self.assertTrue(res['app'] and res['app']['functions'][0]['name'] == 'app_main')
+
+    def test_profile_header_counts_that_cores_instructions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prof = Path(tmp) / 'p.txt'
+            subprocess.run([str(ESP32), '-q', '--ms', '100', '--cpenable', '--prof', str(prof), str(SMPTEST)],
+                           check=True, capture_output=True, timeout=60)
+            def header_insns(path):
+                return int(path.read_text().splitlines()[0].split(', ')[1].split()[0])
+            rows = lambda path: sum(int(l.split('|')[0].split()[4]) for l in path.read_text().splitlines() if l and l[0] != '#')
+            for path in (prof, Path(str(prof) + '.app')):
+                self.assertEqual(header_insns(path), rows(path))
+            self.assertNotEqual(header_insns(prof), header_insns(Path(str(prof) + '.app')))
 
     def test_prof_from_and_bad_image(self):
         res = server.run_esp32_profile(SELFTEST.read_bytes(), None, 100.0, True, 'fib', 0)

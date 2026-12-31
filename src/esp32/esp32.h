@@ -199,6 +199,8 @@ void x32_run_smp(uint64_t max_cycles);             // like x32_run for the whole
 void x32_appcpu_ctrl_written(void);                // DPORT_APPCPU_CTRL_A (0x3FF0002C RESETTING), _B (CLKGATE_EN), _C (RUNSTALL), _D (boot address) were written
 void x32_prof_set_core(int core);                  // weak no-op unless the profiler overrides it
 uint64_t x32_core_cycles(int core), x32_core_insns(int core);
+const uint64_t *x32_core_cat(int core);           // cycles by cause (X32_C_N entries) of a core
+void x32_step_smp(void);                          // one instruction of whichever core is due, like x32_run_smp
 
 // mem32.c: data access. *cost gets the extra cycles of the access (cache refill, peripheral wait).
 // A fault raises the exception and longjmps out of the instruction.

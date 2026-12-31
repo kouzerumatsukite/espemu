@@ -97,7 +97,8 @@ def run_esp32_profile(image, elf, ms, cpenable, prof_from, flash_mhz):
         folded = slurp('folded')
         out_app = {}
         if os.path.exists(out['prof'] + '.app'):       # the APP CPU ran: esp32emu wrote its profile beside the PRO CPU's
-            out_app = {'functions': parse_esp32_functions(open(out['prof'] + '.app', errors='replace').read())[:200]}
+            with open(out['prof'] + '.app', errors='replace') as f:
+                out_app = {'functions': parse_esp32_functions(f.read())[:200]}
             try:
                 with open(out['folded'] + '.app', errors='replace') as f:
                     out_app['folded'] = f.read()[:2_000_000]
