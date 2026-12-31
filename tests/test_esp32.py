@@ -176,6 +176,21 @@ class Esp32Tests(unittest.TestCase):
             rc, out, err = run('-q', '--ms', '1500', d / 'i2c_oled.elf')
             self.assertIn('OLED initialization failed', out)
 
+    def test_rom_direct_boot_matches_board_log(self):
+        # whole-flash image with the app at 0x1000 (esptool write_flash 0x0): ROM boot log, CPU on the 40 MHz crystal.
+        # Board run of the same file: hello 0 at CCOUNT 0xa73a2, then 40122941, 40038299 cycles apart.
+        rc, out, err = run('-q', '--ms', '2200', ROOT / 'examples' / 'esp32' / 'esp32fun' / 'hello_flash0x0.bin')
+        self.assertEqual(rc, 0, err)
+        for line in ('rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)', 'mode:DIO, clock div:2', 'load:0x3fff0000,len:76',
+                     'ho 0 tail 12 room 4', 'load:0x40080400,len:680', 'entry 0x40080408', 'ESP32fun esp32: startup PASS'):
+            self.assertIn(line, out)
+        import re
+        c = [int(x, 16) for x in re.findall(r'hello \d+, cycles=([0-9a-f]{8})', out)]
+        self.assertGreaterEqual(len(c), 3)
+        self.assertAlmostEqual(c[0], 0xa73a2, delta=0xa73a2 * 0.02)
+        self.assertAlmostEqual(c[1] - c[0], 40122941, delta=40122941 * 0.001)
+        self.assertAlmostEqual(c[2] - c[1], 40038299, delta=40038299 * 0.001)
+
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction
         # raises Coprocessor0Disabled (cause 32), which the ROM vector cannot handle: the run stops.

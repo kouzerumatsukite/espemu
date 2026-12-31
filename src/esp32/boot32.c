@@ -192,6 +192,15 @@ int x32_load_image(const char *path, char *err, size_t el)
         while (size < len) size <<= 1;
         if (alloc_flash(size)) { free(b); snprintf(err, el, "out of memory"); return -1; }
         uint32_t app = 0x10000;
+        // Whole-flash image with the app straight at 0x1000 (esptool write_flash 0x0, no bootloader, no partition table):
+        // the ROM bootloader loads it itself and the CPU is still on the 40 MHz crystal.
+        if (b[0] != 0xE9 && len >= 0x1018 && b[0x1000] == 0xE9 && !(len >= 0x8002 && b[0x8000] == 0xAA && b[0x8001] == 0x50)) {
+            memcpy(XE.flash, b, len);
+            XE.rom_boot = true;
+            rc = load_app(0x1000, err, el);
+            free(b);
+            return rc;
+        }
         if (b[0] == 0xE9) {                       // app image alone: where the bootloader would find it
             if (app + len > XE.flash_size) { free(b); snprintf(err, el, "app image too large"); return -1; }
             memcpy(XE.flash + app, b, len);
@@ -213,4 +222,30 @@ int x32_load_image(const char *path, char *err, size_t el)
     }
     free(b);
     return rc;
+}
+
+// What the ROM prints on UART0 before it jumps to an app at flash 0x1000 (text copied from a real board's log:
+// POWERON_RESET, boot mode 0x13, DIO, 40 MHz flash). "ho 0 tail 12 room 4" followed a 76-byte segment on that board;
+// the rule used here (segment length % 16 == 12) is inferred from two logs.
+static void rom_puts(const char *s) { while (*s) x32_uart_tx((uint8_t)*s++); }
+void x32_rom_boot_log(void)
+{
+    const uint8_t *h = XE.flash + 0x1000;
+    static const char *mode[] = { "QIO", "QOUT", "DIO", "DOUT" };
+    char line[160];
+    rom_puts("ets Jun  8 2016 00:22:57\r\n\r\nrst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n"
+             "configsip: 0, SPIWP:0xee\r\nclk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00\r\n");
+    snprintf(line, sizeof line, "mode:%s, clock div:%d\r\n", mode[h[2] & 3], (h[3] & 0xF) == 0xF ? 1 : 2);
+    rom_puts(line);
+    uint32_t pos = 0x1000 + 24;
+    for (int i = 0; i < h[1]; i++) {
+        uint32_t a = le32(XE.flash + pos), n = le32(XE.flash + pos + 4);
+        pos += 8 + n;
+        if (is_flash_vaddr(a)) continue;                      // flash-mapped segments are not copied by the ROM
+        snprintf(line, sizeof line, "load:0x%08x,len:%u\r\n", a, n);
+        rom_puts(line);
+        if (n % 16 == 12) rom_puts("ho 0 tail 12 room 4\r\n");
+    }
+    snprintf(line, sizeof line, "entry 0x%08x\r\n", XE.entry);
+    rom_puts(line);
 }

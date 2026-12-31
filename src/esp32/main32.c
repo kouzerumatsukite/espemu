@@ -129,6 +129,7 @@ int main(int argc, char **argv)
     if (x32_load_image(image, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return 1; }
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
     x32_rom_install();
+    if (XE.rom_boot) { x32_peri_rom_boot(); if (!x32_quiet) x32_log("ROM boot from flash 0x1000: CPU on the 40 MHz crystal"); x32_rom_boot_log(); }
 
     // Enter the app as the bootloader does: CALLX8 entry with interrupts off, windowed code, a ROM stack.
     X.pc = XE.entry;

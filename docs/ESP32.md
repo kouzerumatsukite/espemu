@@ -356,3 +356,13 @@ the ESP8266 emulator's SSD1306/SH1106/SSD1309 panel model (`src/components/ssd13
 bit-bangs the bus (ESP32fun's `i2c_oled` and `spi_oled`). The GPIO out hook feeds the decoder with the levels the chip drives; the
 slave ACK pulls SDA low through the external-drive path. `GPIO_PINn_PAD_DRIVER` (open drain) is modelled so a 1 releases the pad,
 and external pull-ups are assumed on SDA/SCL. Not modelled: the hardware I2C and SPI peripherals driving the panel, clock stretching.
+
+## ROM direct boot (app at flash 0x1000)
+
+A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an
+ESP32fun image looks like: the ROM loads it itself, with no second-stage bootloader. esp32emu then prints the ROM boot text
+(copied from a real board's log; `ho 0 tail 12 room 4` after a segment whose length is 12 mod 16 is inferred from two logs),
+leaves CPU and APB on the 40 MHz crystal with the clock registers at reset values, and programs UART0 for 115200 baud from the
+crystal like the ROM does. Against the board log of `examples/esp32/esp32fun/hello_flash0x0.bin`: first `hello` at CCOUNT 680347
+(board 684962), 40117792 / 40031778 cycles between hellos (board 40122941 / 40038299): about 6.5 k cycles (0.016 %) short per
+one-second loop, not yet explained.
