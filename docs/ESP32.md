@@ -189,7 +189,11 @@ Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/ca
   exceptions show up as `_WindowOverflow8` and so on.
 - `--prof-lines FILE`: one row per instruction address with the same split.
 - `--prof-folded FILE`: call stacks with self cycles, for `flamegraph.pl` or speedscope.
-- `--prof-from SYMBOL`: start counting when the PC first reaches SYMBOL, for example `loop`.
+- **APP CPU:** the profile is kept per core. When the APP CPU ran, its reports are written beside the PRO CPU's with `.app`
+  added to each name (`FILE.app` for `--prof`, `--prof-lines` and `--prof-folded`). The PRO CPU's files are unchanged, and a
+  single-core run allocates nothing for the APP CPU. The run summary and `--stats-json` are the PRO CPU's; the APP CPU's
+  cycles and instructions follow on their own line (`app` in the JSON).
+- `--prof-from SYMBOL`: start counting when the PC first reaches SYMBOL on either core (the APP CPU keeps running while it waits), for example `loop`.
 - The run summary on stderr gives cycles, instructions, CPI, emulated time, the share of each
   stall cause and the cache hit/miss count; `--stats-json FILE` writes the same as JSON.
 
@@ -347,7 +351,13 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Time.** Use `XE.tick` (480 ticks per us), `XE.tpc` and `x32_apb_ticks()`. A device reports its next action through `next_event()`. `x32_run` calls `event()` when the tick is reached, and WAITI wakes for it.
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
-- **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+- **Dual core.** `X`/`XE` hold the running core and `smp32.c` parks the other one. Interrupts are routed per core, see below.
+
+### Interrupt routing per core
+
+The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and one level per source and core. A level or pulse reaches the INTERRUPT bits of every core whose map routes the source, through `x32_core_intpend()`, so the APP CPU gets peripheral interrupts while it is parked or running. `x32_irq_*_core(core, ...)` sets one core only; the plain `x32_irq_set/pulse/route` keep their old meaning (both cores / PRO map). The peripheral library's sinks now carry the core number.
+
+CPU lines 6, 7, 11, 15, 16 and 29 are the core's own timers, software and profiling interrupts. Mapping a source to one of them disconnects it, so it neither raises nor clears that line. When the APP CPU leaves reset it takes over the sources that are already high.
 
 ## SSD1306 OLED on GPIO pins (`src/esp32/oled32.c`)
 

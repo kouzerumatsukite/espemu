@@ -5,24 +5,43 @@
 #include <stdlib.h>
 #include <string.h>
 
-bool x32_prof_on;
-
 typedef struct { uint32_t pc; uint32_t used; uint64_t exec, cycles; uint64_t cat[X32_C_N]; } line_t;
 #define LINE_SLOTS (1u << 18)
-static line_t *lines;
-static uint64_t lines_dropped;
-
 typedef struct { uint32_t parent, func; uint64_t self, insns, calls; } node_t;
-static node_t *nodes; static uint32_t nnodes, cap_nodes;
 #define CH_SLOTS (1u << 18)
-static uint32_t *child;   // hash (parent, func) -> node index + 1
-
 typedef struct { uint32_t node, ret; uint8_t exc; } frame_t;
 #define MAX_DEPTH 512
-static frame_t stack[MAX_DEPTH];
-static int depth;
-static uint32_t cur;      // current node
-static uint64_t unmatched_rets, cache_i[2], cache_d[2];
+
+// One profile per core. The SMP scheduler (smp32.c) calls x32_prof_set_core() on every switch, so everything below
+// works on the running core's profile through `cx`; the dumps pick a core explicitly. The APP core's tables are only
+// allocated once it runs while the profiler is on, so a single-core run costs what it did.
+typedef struct {
+    line_t *lines;
+    uint64_t lines_dropped;
+    node_t *nodes; uint32_t nnodes, cap_nodes;
+    uint32_t *child;                    // hash (parent, func) -> node index + 1
+    frame_t stack[MAX_DEPTH];
+    int depth;
+    uint32_t cur;                       // current node
+    uint64_t unmatched_rets, cache_i[2], cache_d[2];
+} prof_t;
+
+bool x32_prof_on;
+static prof_t pr[2];
+static prof_t *cx = &pr[0];
+int x32_prof_core_used(int core) { return pr[core ? 1 : 0].nnodes > 0; }   // before the macros below hide the member names
+#define lines (cx->lines)
+#define lines_dropped (cx->lines_dropped)
+#define nodes (cx->nodes)
+#define nnodes (cx->nnodes)
+#define cap_nodes (cx->cap_nodes)
+#define child (cx->child)
+#define stack (cx->stack)
+#define depth (cx->depth)
+#define cur (cx->cur)
+#define unmatched_rets (cx->unmatched_rets)
+#define cache_i (cx->cache_i)
+#define cache_d (cx->cache_d)
 
 void x32_prof_cache(int data, int miss) { if (data) cache_d[miss]++; else cache_i[miss]++; }
 
@@ -42,17 +61,35 @@ static uint32_t node_get(uint32_t parent, uint32_t func)
     return nnodes - 1;
 }
 
-void x32_prof_enable(bool on)
+static void push(uint32_t func, uint32_t ret, int exc);
+
+static int prof_alloc(void)
 {
-    if (on && !lines) {
+    if (!lines) {
         lines = calloc(LINE_SLOTS, sizeof *lines);
         child = calloc(CH_SLOTS, sizeof *child);
         nnodes = 0;
-        node_get(0, 0);                 // root
-        nodes[0].parent = UINT32_MAX;
-        cur = 0; depth = 0;
+        if (lines && child) {
+            node_get(0, 0);                 // root
+            nodes[0].parent = UINT32_MAX;
+            cur = 0; depth = 0;
+        }
     }
+    return lines && child;
+}
+
+void x32_prof_enable(bool on)
+{
+    if (on) prof_alloc();
     x32_prof_on = on && lines && child;
+}
+
+// Called on every core switch. The APP core gets its own tables the first time it runs with the profiler on; its
+// entry point becomes the root function, as the PRO core's does.
+void x32_prof_set_core(int core)
+{
+    cx = &pr[core ? 1 : 0];
+    if (x32_prof_on && !lines && prof_alloc()) push(X.pc, 0, 0);
 }
 
 void x32_prof_insn(uint32_t pc, const uint32_t *cat, uint32_t total)
@@ -132,15 +169,16 @@ static uint32_t func_of(uint32_t pc)
 
 static int cmp_self(const void *a, const void *b) { const fstat_t *x = a, *y = b; return x->self < y->self ? 1 : x->self > y->self ? -1 : 0; }
 
-int x32_prof_dump_functions(const char *path)
+static int dump_functions(const char *path)
 {
     if (!lines) return -1;
     FILE *f = fopen(path, "w");
     if (!f) return -1;
     free(fs); fs = NULL; nfs = 0;
-    uint64_t total = 0;
+    uint64_t total = 0, total_insns = 0;
     for (uint32_t i = 0; i < LINE_SLOTS; i++) {
         if (!lines[i].used) continue;
+        total_insns += lines[i].exec;
         fstat_t *s = fstat_of(func_of(lines[i].pc));
         s->self += lines[i].cycles; s->insns += lines[i].exec;
         for (int c = 0; c < X32_C_N; c++) s->cat[c] += lines[i].cat[c];
@@ -160,7 +198,7 @@ int x32_prof_dump_functions(const char *path)
     free(sub);
     qsort(fs, nfs, sizeof *fs, cmp_self);
     fprintf(f, "# esp32emu cycle profile: %llu cycles, %llu instructions profiled, CPU %u MHz at the end\n",
-            (unsigned long long)total, (unsigned long long)XE.insns, XE.cpu_mhz);
+            (unsigned long long)total, (unsigned long long)total_insns, XE.cpu_mhz);
     fprintf(f, "# self%% self_cycles incl_cycles calls insns CPI | interlock branch ifetch dfetch periph div exc rom | function\n");
     for (size_t i = 0; i < nfs; i++) {
         char b[96];
@@ -181,7 +219,7 @@ int x32_prof_dump_functions(const char *path)
 
 static int cmp_line(const void *a, const void *b) { const line_t *x = a, *y = b; return x->pc < y->pc ? -1 : x->pc > y->pc; }
 
-int x32_prof_dump_lines(const char *path)
+static int dump_lines(const char *path)
 {
     if (!lines) return -1;
     FILE *f = fopen(path, "w");
@@ -211,7 +249,7 @@ static void path_name(FILE *f, uint32_t n)
     fputs(fname(nodes[n].func, b, sizeof b), f);
 }
 
-int x32_prof_dump_folded(const char *path)
+static int dump_folded(const char *path)
 {
     if (!lines) return -1;
     FILE *f = fopen(path, "w");
@@ -224,3 +262,19 @@ int x32_prof_dump_folded(const char *path)
     fclose(f);
     return 0;
 }
+
+// Reports for one core (0 PRO, 1 APP). The plain x32_prof_dump_*() write the PRO core, which is all a single-core run has.
+
+#define DUMP_CORE(name) \
+    int x32_prof_dump_##name##_core(const char *path, int core) \
+    { \
+        prof_t *saved = cx; \
+        cx = &pr[core ? 1 : 0]; \
+        int rc = dump_##name(path); \
+        cx = saved; \
+        return rc; \
+    } \
+    int x32_prof_dump_##name(const char *path) { return x32_prof_dump_##name##_core(path, 0); }
+DUMP_CORE(functions)
+DUMP_CORE(lines)
+DUMP_CORE(folded)

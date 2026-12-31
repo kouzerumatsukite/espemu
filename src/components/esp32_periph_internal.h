@@ -58,7 +58,7 @@ enum { ESP32_RST_POWERON = 1, ESP32_RST_SW = 3, ESP32_RST_DEEPSLEEP = 5, ESP32_R
        ESP32_RST_RTCWDT_RTC = 16 };
 void esp32_reset_request(int scope, int cause);
 void esp32_rtc_note_reset(int cause);
-void esp32_irq_route_changed(int source, int line);
+void esp32_irq_route_changed(int core, int source, int line);
 
 // component init (each registers its windows)
 void esp32_dport_init(void);

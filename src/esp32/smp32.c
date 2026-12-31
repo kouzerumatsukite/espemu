@@ -9,6 +9,7 @@
 // Shared: memory, peripherals, flash cache, the peripheral bus and the clock.
 #include "esp32.h"
 #include "x32_internal.h"
+#include "dev32.h"
 #include "../components/esp32_periph.h"
 #include <string.h>
 
@@ -104,6 +105,7 @@ void x32_app_start(uint32_t entry)
     park.cpu.ccount_adj = (uint32_t)-(uint32_t)park.cycles;
     app_on = 1;
     XE.smp = 1;
+    x32_irq_core_started(X32_APP);           // sources that were asserted before the start are still asserted
 }
 
 void x32_app_stop(void)
@@ -129,6 +131,22 @@ void x32_run_smp(uint64_t max_cycles)
         if (XE.cycles >= max_cycles && park.cycles >= max_cycles) break;
     }
 }
+
+// One instruction of the whole chip, scheduled like x32_run_smp (same slices), for callers that look at X after every
+// instruction (--prof-from waits for a PC on either core).
+void x32_step_smp(void)
+{
+    static uint64_t limit;
+    if (!app_on) { x32_step(); return; }
+    if (XE.cycles >= limit) {
+        if (park.cycles < XE.cycles) swap_cores();
+        limit = park.cycles + XE.smp_quantum;
+        if (limit <= XE.cycles) limit = XE.cycles + 1;
+    }
+    x32_step();
+}
+
+const uint64_t *x32_core_cat(int core) { return core == XE.core ? XE.cat : park.cat; }
 
 // DPORT_APPCPU_CTRL_A..D (TRM): A bit0 RESETTING, B bit0 CLKGATE_EN, C bit0 RUNSTALL, D boot address. The register file lives in
 // components/esp32_dport.c; esp32_appcpu_running() says whether the clock is on, the core is not stalled and not in reset.

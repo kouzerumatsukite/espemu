@@ -11,6 +11,8 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-31 13:00 UTC — Claude: esp32emu profiles each core separately: with the APP CPU running, `--prof`, `--prof-lines` and `--prof-folded` also write `FILE.app`; the web ESP32 profile card gets a PRO/APP selector (`app` in `POST /api/esp32/profile`); the profile header and the run summary count the right core's instructions, and `--prof-from` no longer stalls the APP CPU while it waits.
+
 - 2026-12-31 15:40 UTC — Claude: `examples/esp32/hwtest_all/hwtest_all_flash0x0.bin`, a merged flash image for `write_flash 0x0` (IDF v5.3.2 bootloader at 0x1000, `partitions.csv` at 0x8000, `hwtest_all.bin` at 0x10000); boots in `esp32emu`.
 - 2026-12-31 08:20 UTC — Claude: ESP32 front ends: `esp8266emu --chip esp32` hands over to `esp32emu`; the web UI has an ESP32 cycle profile card backed by `POST /api/esp32/profile`; the ESP32 module and profile cards are now registered with the tiling layout (the modules card was never shown before).
 

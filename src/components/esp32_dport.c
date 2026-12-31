@@ -45,8 +45,8 @@ static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
 
 static void wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
 {
-    if (off >= D_PRO_MAP && off < D_PRO_MAP + 4 * ESP32_NUM_IRQ_SOURCES) { esp32_irq_map[0][(off - D_PRO_MAP) >> 2] = v & 31; esp32_irq_gen++; esp32_irq_route_changed((off - D_PRO_MAP) >> 2, v & 31); return; }
-    if (off >= D_APP_MAP && off < D_MAP_END) { esp32_irq_map[1][(off - D_APP_MAP) >> 2] = v & 31; esp32_irq_gen++; return; }
+    if (off >= D_PRO_MAP && off < D_PRO_MAP + 4 * ESP32_NUM_IRQ_SOURCES) { esp32_irq_map[0][(off - D_PRO_MAP) >> 2] = v & 31; esp32_irq_gen++; esp32_irq_route_changed(0, (off - D_PRO_MAP) >> 2, v & 31); return; }
+    if (off >= D_APP_MAP && off < D_MAP_END) { esp32_irq_map[1][(off - D_APP_MAP) >> 2] = v & 31; esp32_irq_gen++; esp32_irq_route_changed(1, (off - D_APP_MAP) >> 2, v & 31); return; }
     if (off >= D_FROM_CPU0 && off < D_FROM_CPU0 + 16) {               // software interrupts: level = bit 0 of the register
         regs[off >> 2] = v & 1;
         esp32_irq_set(ESP32_SRC_FROM_CPU0 + ((off - D_FROM_CPU0) >> 2), v & 1);
