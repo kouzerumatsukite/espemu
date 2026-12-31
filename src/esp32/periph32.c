@@ -34,3 +34,12 @@ void x32_peri_reset(void)
     memset(regs, 0, sizeof regs);
     x32_dev_reset_all(true);
 }
+
+int x32_wdt_resets = 1;
+int x32_last_reset = 1;
+
+void x32_peri_reboot(void)
+{
+    memset(regs, 0, sizeof regs);
+    x32_dev_reset_all(false);
+}

@@ -130,6 +130,21 @@ SPI2/SPI3 transfers are modelled by `src/components/esp32_spi.c` (see "SPI, I2S 
 **Every default is inferred** from the LX6 pipeline (I R E M W) and has not been compared with a
 board yet. HWTEST23 below measures each of them.
 
+## Watchdog and resets in `esp32emu`
+
+`esp32emu` does what the chip does on a reset: it prints the ROM banner (`ets Jun  8 2016 ...`, `rst:0x7 (TG0WDT_SYS_RESET),boot:0x13
+(SPI_FAST_FLASH_BOOT)`, `configsip` ... `mode:DIO, clock div:2`), loads the app again, and starts it at its entry with CCOUNT at 0
+(the ROM and the second-stage bootloader are not run; flash contents come from the image again). Causes: TIMG0/TIMG1 and RTC
+watchdogs (`rst:0x7`, `0x8`, `0x9`, `0xb`, `0xd`, `0x10`) and the software reset bits. `ets_get_reset_reason`-style ROM calls return the cause.
+`--wdt off` ignores watchdog resets (default on, like every accuracy model).
+
+The state the bootloader leaves is "watchdogs off", the emulator starts there. A DPORT_PERIP_RST_EN pulse on the timer group
+(bit 13/15) puts that group back to its reset state, and the reset value of `TIMG_WDTCONFIG0` has flash-boot mode on
+(`WDT_FLASHBOOT_MOD_EN`, bit 14): the watchdog runs without `EN`, stage 0 resets the system after `WDTCONFIG2` = 26,000,000 APB ticks
+(about 0.33 s at 80 MHz). That is what the first board run of `hwtest_all` hit (see the HWTEST25 timer test): `tests/fixtures/hwtest_all_v1_wdt_reset.bin`
+is that image and `tests/test_esp32.py` checks that it reboots with `rst:0x7` over and over, as the board log did, and that `--wdt off` lets it finish.
+The timeout of a reset group is the register's reset value (from the register description, not measured).
+
 ## SPI, I2S and DMA
 
 `src/components/esp32_{spi,i2s,dma}.c` model SPI2 (HSPI, `0x3FF64000`), SPI3 (VSPI, `0x3FF65000`), I2S0/I2S1

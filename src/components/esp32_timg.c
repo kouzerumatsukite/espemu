@@ -10,6 +10,7 @@ enum {
     C_EN = 1u << 31, C_INC = 1u << 30, C_AUTORELOAD = 1u << 29, C_ALARM_EN = 1u << 10,
 };
 #define WDT_KEY 0x50D83AA1u
+#define WDT_FLASHBOOT (1u << 14)
 
 struct timer { uint32_t cfg; uint64_t val, ref_apb, alarm, load, latched; };
 struct tg {
@@ -47,10 +48,15 @@ static uint64_t wdt_ticks(struct tg *g, int stage)
 static void wdt_arm(struct tg *g, uint64_t apb)
 {
     uint32_t c = g->r[WDT_CFG0 >> 2];
-    if (!(c >> 31)) { g->wdt_deadline = UINT64_MAX; return; }
+    if (!(c >> 31) && !(c & WDT_FLASHBOOT)) { g->wdt_deadline = UINT64_MAX; return; }
     g->wdt_deadline = apb + wdt_ticks(g, g->wdt_stage);
 }
-static uint32_t wdt_action(struct tg *g, int st) { return (g->r[WDT_CFG0 >> 2] >> (29 - 2 * st)) & 3; }
+static uint32_t wdt_action(struct tg *g, int st)
+{
+    // Flash-boot mode (WDT_FLASHBOOT_MOD_EN, bit 14, reset value 1) runs the watchdog without EN, and stage 0 resets the system.
+    if (!(g->r[WDT_CFG0 >> 2] >> 31) && st == 0) return 3;
+    return (g->r[WDT_CFG0 >> 2] >> (29 - 2 * st)) & 3;
+}
 
 static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
 {
@@ -172,6 +178,19 @@ static void rst(void *ctx, int cold)
     g->r[(WDT_CFG2 >> 2)] = g->r[(WDT_CFG2 >> 2) + 1] = g->r[(WDT_CFG2 >> 2) + 2] = g->r[(WDT_CFG2 >> 2) + 3] = 26000000u;
     g->wdt_deadline = UINT64_MAX;
     irq_update(g);
+}
+
+// DPORT_PERIP_RST_EN bit 13 (group 0) / 15 (group 1) put the group back in its reset state. That includes WDTCONFIG0: flash-boot
+// mode is on again, so the watchdog runs and resets the system after WDTCONFIG2[0] ticks (26,000,000 APB ticks, about 0.33 s at
+// 80 MHz) unless software disables it again. Real board: hwtest_all resetting TIMG0 for its timer test was reset with rst:0x7.
+// The power-on state of the emulator stays "bootloader already disabled it".
+void esp32_timg_group_reset(int idx, uint64_t cyc)
+{
+    struct tg *g = &tgs[idx];
+    rst(g, 0);
+    g->r[WDT_CFG0 >> 2] = WDT_FLASHBOOT | (1u << 15) | (1u << 18);
+    g->wdt_stage = 0;
+    wdt_arm(g, esp32_apb_now(cyc));
 }
 
 void esp32_timg_init(void)

@@ -46,13 +46,23 @@ static uint32_t lib_read(uint32_t a, uint32_t pc, uint32_t *extra)
     return esp32_periph_read(a, x32_now, NULL);
 }
 
+// A reset requested by a register write, a software reset bit or a watchdog: the chip reboots (esp32emu main loop). With --wdt off
+// the watchdog causes are ignored.
+static void reset_check(void)
+{
+    int cause;
+    int scope = esp32_reset_pending(&cause);
+    if (!scope) return;
+    int wdt = cause == 7 || cause == 8 || cause == 9 || cause == 11 || cause == 13 || cause == 16;   // TG0/TG1/RTC watchdog reset reasons;
+    if (wdt && !x32_wdt_resets) return;
+    if (!XE.stop) { XE.stop = 4; XE.reboot_cause = cause; }
+}
+
 static void lib_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *extra)
 {
     esp32_periph_write(a, v, x32_now, NULL);
     sync_clock();
-    int cause;
-    int scope = esp32_reset_pending(&cause);
-    if (scope) x32_halt(scope == ESP32_RESET_CPU ? "CPU reset requested through RTC_CNTL (not emulated)" : "system reset requested through RTC_CNTL (not emulated)");
+    reset_check();
 }
 
 // ---- time: library events are CPU cycles, the registry's are ticks ----
@@ -66,9 +76,7 @@ static uint64_t lib_next_event(void)
 static void lib_event(uint64_t tick)
 {
     esp32_periph_event(XE.cycles);
-    int cause;
-    int scope = esp32_reset_pending(&cause);
-    if (scope) x32_halt(scope == ESP32_RESET_CPU ? "CPU reset requested by a watchdog (not emulated)" : "system reset requested by a watchdog (not emulated)");
+    reset_check();
 }
 
 static void lib_reset(bool power_on)
