@@ -93,11 +93,18 @@ typedef struct {
     uint32_t dport_load;      // extra cycles for a load from DPORT (0x3FF00000..0x3FF3FFFF)
     uint32_t periph_load_apb; // load from an APB peripheral (0x3FF40000.., 0x60000000..): APB cycles
     uint32_t periph_store_apb;// APB bus busy per peripheral store (later MMIO accesses and MEMW wait for it)
-    uint32_t cache_hit;       // extra cycles for a flash fetch/load that hits the cache
+    uint32_t cache_hit;       // extra cycles for an instruction fetch that hits the cache
+    uint32_t cache_hit_data;  // extra cycles for a data load that hits the cache (flash or PSRAM)
     uint32_t cache_miss;      // fixed extra cycles per refill on top of the SPI line read
     uint32_t cache_size;      // bytes (PRO CPU cache)
     uint32_t cache_ways;
     uint32_t cache_line;      // bytes
+    uint32_t rtcf_load;       // extra cycles for a load from RTC FAST memory (0x3FF80000)
+    uint32_t rtcs_load_apb;   // load from RTC SLOW memory (0x50000000): APB cycles
+    uint32_t rom_load;        // extra cycles for a data load from ROM (0x3FF90000, 0x40000000)
+    uint32_t psram_mhz;       // PSRAM SPI clock for cache refills and stores (40 or 80)
+    uint32_t psram_miss;      // fixed extra cycles per PSRAM transfer on top of the SPI time
+    uint32_t psram_wb;        // 0: PSRAM stores are written through (no allocate); 1: write-back, write-allocate
     uint32_t rom_call;        // cycles charged for a C-implemented ROM function call (plus its own time)
     uint32_t rom_printf_char; // cycles per character in ets_printf (plus UART FIFO waits)
 } x32_costs;
@@ -151,7 +158,7 @@ typedef struct {
     int flash_addr_lines;     // address phase lines (1 for DOUT/QOUT, 2 DIO, 4 QIO)
     int flash_mhz;            // SPI flash clock
     int flash_dummy;          // dummy clocks of the read command
-    uint16_t mmu[256];        // PRO CPU flash MMU: virtual 64 KiB page -> flash page, 0x100 = invalid
+    uint16_t mmu[384];        // PRO CPU flash MMU table (0x3FF10000): virtual 64 KiB page -> flash page, 0x100 = invalid. Entries 0..63 DROM, 64..255 instruction bus
     bool cache_on;
     uint32_t entry;           // image entry point
 } x32_emu_t;
@@ -179,11 +186,32 @@ void     x32_store(uint32_t a, uint32_t v, int size, uint32_t pc, uint32_t *cost
 const uint8_t *x32_fetch_ptr(uint32_t pc, uint32_t *cost);   // NULL: fetch error (exception already raised)
 int  x32_flash_map(uint32_t vaddr, uint32_t *flash_off);     // 1 if vaddr is mapped flash
 void x32_mem_reset(void);
-void x32_cache_flush(void);
-uint64_t x32_cache_hits(void), x32_cache_misses(void);
 uint32_t x32_flash_line_cycles(void);                         // CPU cycles of one cache line read from flash
 uint8_t *x32_ram_ptr(uint32_t a, uint32_t len);               // host pointer for SRAM/RTC ranges, NULL otherwise
 extern volatile int x32_fault;                                // set when an access raised an exception
+
+// cache32.c: per-core flash/PSRAM cache, flash MMU tables, DPORT cache registers (docs/ESP32.md, "Memory and cache")
+enum { X32_CA_OK = 0, X32_CA_UNMAPPED, X32_CA_OFF, X32_CA_MASKED };
+typedef struct {
+    uint64_t i_hits, i_misses, d_hits, d_misses;   // instruction fetches / data accesses (flash and PSRAM)
+    uint64_t psram_misses, psram_stores;           // line refills from PSRAM, write-through stores
+    uint64_t evictions, writebacks;                // valid lines replaced, dirty PSRAM lines written back
+    uint64_t flushes, enables;                     // DPORT flush requests, cache enables
+} x32_cache_stats;
+extern x32_cache_stats X32S;
+extern int x32_core;                                          // core whose cache/MMU the next access uses (0 PRO, 1 APP)
+extern uint8_t *x32_psram; extern uint32_t x32_psram_size;    // PSRAM at 0x3F800000 (0 = none)
+int  x32_psram_init(uint32_t size);                           // size in bytes (max 4 MiB); 0 removes the PSRAM
+void x32_cache_reset(void);                                   // power-on: PRO cache on, APP off, MMU entries invalid
+void x32_cache_flush(void);                                   // invalidate both caches
+void x32_cache_flush_core(int core);
+void x32_mmu_set(int core, unsigned idx, uint16_t val);
+int  x32_cache_reg_read(uint32_t a, uint32_t *v);             // DPORT cache registers and MMU tables; 1 = handled
+int  x32_cache_reg_write(uint32_t a, uint32_t v);
+int  x32_cache_flash(uint32_t a, int data, uint32_t *off, uint32_t *cost);                 // X32_CA_*; adds hit/refill cycles to *cost
+int  x32_cache_psram(uint32_t a, uint32_t size, int write, uint32_t *off, uint32_t *cost);
+uint32_t x32_psram_line_cycles(void);
+uint64_t x32_cache_hits(void), x32_cache_misses(void);
 
 // periph32.c
 uint32_t x32_peri_read(uint32_t a, uint32_t pc);

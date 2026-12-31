@@ -105,7 +105,7 @@ static void spi_start(uint32_t base, int n)
 // ---- register access ----
 uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 {
-    if (a - 0x3FF10000u < 0x400u) return XE.mmu[(a - 0x3FF10000u) >> 2];          // PRO CPU flash MMU table
+    { uint32_t cv; if (x32_cache_reg_read(a, &cv)) return cv; }                    // cache control, flash MMU tables
     if (a == UART0 + 0x00) {                                                       // RX FIFO
         if (!rx_len) return 0;
         uint8_t c = rx_buf[rx_head]; rx_head = (rx_head + 1) % sizeof rx_buf; rx_len--;
@@ -130,7 +130,7 @@ uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
 {
     (void)pc;
-    if (a - 0x3FF10000u < 0x400u) { XE.mmu[(a - 0x3FF10000u) >> 2] = (uint16_t)(v & 0x1FF); return; }
+    if (x32_cache_reg_write(a, v)) return;
     if (a == UART0 + 0x00) { uart_push((uint8_t)v); return; }
     switch (a) {
     case 0x3FF44008u: R(0x3FF44004) |= v; return;           // GPIO_OUT_W1TS
@@ -145,7 +145,6 @@ void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
     }
     R(a) = v;
     if (a == 0x3FF48070u || a == 0x3FF0003Cu || a == 0x3FF66000u) clock_update();
-    else if (a == 0x3FF00040u) { XE.cache_on = (v >> 3) & 1; if (v & 0x10) x32_cache_flush(); }   // DPORT_PRO_CACHE_CTRL: enable, flush
     else if ((a == 0x3FF64000u || a == 0x3FF65000u) && (v & (1u << 18))) spi_start(a, a == 0x3FF65000u);
 }
 
@@ -159,8 +158,6 @@ void x32_peri_reset(void)
     R(0x3FF0003C) = 0;                                // DPORT_CPU_PER_CONF: 80 MHz
     R(0x3FF480B0) = XE.xtal_mhz | (XE.xtal_mhz << 16);   // RTC_XTAL_FREQ_REG
     R(0x3FF480B4) = (80000000u >> 12) | ((80000000u >> 12) << 16);   // RTC_APB_FREQ_REG
-    R(0x3FF00040) = 1u << 3;                          // DPORT_PRO_CACHE_CTRL: cache enabled
     R(UART0 + 0x14) = 80000000u / 115200u | ((80000000u * 16u / 115200u) & 0xF) << 20;   // CLKDIV for 115200 baud at APB 80 MHz
     R(UART0 + 0x20) = 0x0800001C;                     // CONF0 reset value
-    XE.cache_on = true;
 }
