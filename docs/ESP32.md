@@ -47,16 +47,54 @@ own table, to be checked against a board with HWTEST23.
 
 ## CPU model
 
-ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R, MUL16, MUL32
+ISA options of the ESP32 core: code density, zero-overhead loops, extended L32R, MAC16 (ACC, M0..M3), MUL16, MUL32
 (+ MULUH/MULSH), DIV32, NSA/MIN/MAX/SEXT/CLAMPS, booleans, single-precision FPU, 64 windowed AR
 registers with window overflow/underflow exceptions (handlers run as real code in the emulated ROM,
 `src/esp32/rom/vectors.S`), MOVSP, S32C1I, thread pointer, 32 interrupts at levels 1..5, debug (6),
-NMI (7), three CCOMPARE timers. Not modelled: MAC16, the APP CPU, the interrupt matrix, TLB/MPU.
+NMI (7), three CCOMPARE timers. Two cores (below). Not modelled: TLB/MPU.
 
 DIV0.S, NEXP01.S, MADDN.S, DIVN.S and the other division/square-root helper instructions run with
 the timing of the real sequence, but their exact bit results are not public: the final DIVN.S of a
 `__divsf3` / `__ieee754_sqrtf` sequence returns the IEEE quotient / root of the operands that
 MKDADJ.S / MKSADJ.S saw. The intermediate registers hold close approximations.
+
+### Two cores
+
+The APP CPU (PRID 0xABAB; the PRO CPU reads 0xCDCD) starts in reset. Firmware releases it the way ESP-IDF does:
+`ets_set_appcpu_boot_addr(entry)`, then `DPORT_APPCPU_CTRL_B` (0x3FF00030) CLKGATE_EN, `_C` (0x3FF00034) RUNSTALL off,
+and a pulse of `_A` (0x3FF0002C) RESETTING; the falling edge starts the core at the boot address in `_D` (0x3FF00038)
+with window 0, `PS` as after reset and CCOUNT restarting at 0.
+
+`smp32.c` keeps one interpreter: `X` / `XE` always hold the running core and the other one is parked, so everything that
+reads `X` (interpreter, ROM functions, profiler) is unchanged. The cores take turns in slices of `XE.smp_quantum` cycles
+(default 32); the core that is behind in time runs until it has caught up with the other plus one quantum. Memory,
+peripherals, the flash cache, the peripheral bus and the clock are shared; registers, scoreboard, CCOMPARE timers, time
+and cycle counters are per core. While the APP CPU is in reset nothing is copied, so single-core runs cost nothing. A
+core in `WAITI` with no interrupt of its own that can wake it sleeps to the end of its slice instead of halting the run
+(the other core may raise one). `x32_core_intpend(core)` returns the INTERRUPT bits of either core for the interrupt
+matrix; `x32_core_cycles` / `x32_core_insns` give per-core counters.
+
+Per-core pieces that are still shared and need their own thread: the flash MMU/cache (each core has its own table and cache
+on silicon), the interrupt matrix (routing by source and core), and the profiler (one call-stack per core;
+`x32_prof_set_core` is called on every switch).
+
+## Checking the core against a reference
+
+`tests/esp32/difftest` runs about 150 instruction classes over seeded pseudo-random and edge-case operands (integer,
+shifts, MUL/DIV, MAC16 with all halves and the load forms, FPU incl. NaN/denormal/saturating conversions, loops, windows
+with CALL4/8/12 overflow and underflow, S32C1I, branches, loads/stores) and prints one hash per class. The same
+RAM-only image runs on Espressif's QEMU `esp32` machine as the second-stage bootloader, and the output is identical:
+`difftest.golden` is the QEMU output, checked by `tests/test_esp32.py`. To compare again (or after a change):
+
+```sh
+QEMU_XTENSA=/path/to/qemu-system-xtensa tests/esp32/difftest/run.sh              # all classes
+QEMU_XTENSA=... tests/esp32/difftest/run.sh "-DSEED=7 -DONLY=t_fdiv -DVERBOSE"   # other operands, one class, every result
+```
+
+What this settled (QEMU is the reference; it has not been compared with silicon): `RSR ACCHI` sign-extends the 8-bit
+accumulator top; `LDINC` / `LDDEC` update the pointer first (`as += 4` then load, `as -= 4` then load); `UTRUNC.S` of a
+negative value is the signed truncation (`-1.6 -> 0xFFFFFFFF`, saturating at `0x80000000`); `MSUB.S` keeps the sign of a NaN operand.
+QEMU's two-core run of `tests/esp32/smptest` is not deterministic, so that test has fixed expectations instead.
 
 ## Cycle model
 
@@ -77,7 +115,9 @@ Every instruction issues in one cycle. On top of that (all values in `struct x32
 | `periph_load_apb` | 4 | load from an APB peripheral, in APB cycles (waits for earlier stores first) |
 | `periph_store_apb` | 2 | bus time of a peripheral store, in APB cycles; a store or MEMW during it waits |
 | `cache_size`, `cache_ways`, `cache_line` | 32768, 2, 32 | PRO CPU flash cache (LRU) |
-| `cache_hit`, `cache_miss` | 0, 8 | extra cycles of a hit; fixed cycles of a refill on top of the SPI read |
+| `cache_hit`, `cache_hit_data`, `cache_miss` | 0, 0, 8 | extra cycles of an instruction-fetch hit and of a data-load hit; fixed cycles of a refill on top of the SPI read |
+| `rtcf_load`, `rtcs_load_apb`, `rom_load` | 1, 4, 0 | load from RTC FAST (cycles), RTC SLOW (APB cycles, waits for earlier peripheral stores), ROM |
+| `psram_mhz`, `psram_miss`, `psram_wb` | 40, 8, 0 | PSRAM SPI clock, fixed cycles per PSRAM transfer, 1 = write-back/write-allocate instead of write-through |
 | `rom_call`, `rom_printf_char` | 20, 30 | C-implemented ROM functions |
 
 A register read waits until the register is ready (a scoreboard over the 64 physical AR, 16 FR and
@@ -85,10 +125,61 @@ the booleans), so dependent chains cost more than independent ones. A cache refi
 over SPI at the image header's mode and clock: command, address and mode bits, dummy clocks, data,
 for example 152 flash clocks for DIO at 40 MHz (912 CPU cycles at 240 MHz) and 84 for QIO.
 `--flash-mode` / `--flash-mhz` override the header. UART0 TX drains at the baud rate set in CLKDIV,
-SPI2/SPI3 transfers keep `SPI_USR` set for their bit time.
+SPI2/SPI3 transfers are modelled by `src/components/esp32_spi.c` (see "SPI, I2S and DMA").
 
 **Every default is inferred** from the LX6 pipeline (I R E M W) and has not been compared with a
 board yet. HWTEST23 below measures each of them.
+
+## SPI, I2S and DMA
+
+`src/components/esp32_{spi,i2s,dma}.c` model SPI2 (HSPI, `0x3FF64000`), SPI3 (VSPI, `0x3FF65000`), I2S0/I2S1
+(`0x3FF4F000`/`0x3FF6D000`) and the linked-list DMA (`lldesc_t`) they share. They are `x32_dev_t` devices registered
+in `x32_dev_init_all()`: time is `XE.tick`, APB cycles convert with `x32_apb_ticks()`, descriptors and buffers are
+read and written with `x32_dma_read/write`, and interrupts use `x32_irq_set()` with the ETS sources SPI2/3 DMA = 22/23
+and I2S0/1 = 25/26 (the DPORT map registers route them). SPI0/SPI1 (flash) stay with the cache model.
+
+- **SPI master:** command, address, dummy, MOSI and MISO phases; `CLK_EQU_SYSCLK` and the `CLKDIV_PRE`/`CLKCNT_N` divider
+  ((pre+1)(n+1) APB cycles per bit); 1/2/4-bit data widths; full duplex (`DOUTDIN`); CS setup/hold clocks; byte and
+  bit order; W0..W15 buffer; DMA with out/in links (descriptor owner bit returned, `OUT_*`/`IN_*` interrupt raw/status,
+  `SPI_TRANS_DONE`). `SPI_USR` stays set for the whole transfer: `ESP32_SPI_START_APB` (6) APB cycles of start latency plus
+  the bits, plus 24 more with DMA. Both latencies are inferred, not measured. Bytes reach the slave (a display) with their own
+  start tick; the bytes of a transfer are processed when it starts and the completion at its end.
+- **I2S:** TX and RX with DMA, a 64-word FIFO that is refilled from the descriptors as words leave, `I2S_CLK` = 160 MHz or an APLL
+  frequency set by the host, divided by `N + B/A`, then by the BCK divider; a word takes `bits_mod * samples_per_word * BCK`.
+  `OUT_EOF`/`OUT_TOTAL_EOF`/`IN_SUC_EOF` interrupts, TX underrun. Not modelled: LCD, camera and PDM modes, mono word
+  packing, MSB-shift/right-first options, APLL register values (the host sets the frequency). The interrupt bit order is from
+  `i2s_struct.h` and unchecked on a chip.
+- **Display:** `--tft-spi hspi|vspi --tft-controller ili9341 --tft-size 240x320 --tft-dc 2 --tft-cs 5 [--tft-offset X,Y] [--tft-out x.png]`
+  feeds the data bytes of that bus into the ESP8266 emulator's `tft_spi` model, gated by the CS GPIO and split into command/data by the DC GPIO as they
+  read when the transfer is started. There is no GPIO matrix yet, so pins are the plain GPIO numbers you give.
+  Tested without firmware in `tests/esp32_spi_display.c` and `tests/esp32_periph.c`; no ESP32 firmware that drives a TFT has run yet.
+
+## Memory and cache
+
+Source: `src/esp32/mem32.c` (address decode, per-region costs) and `src/esp32/cache32.c` (cache, flash MMU, PSRAM).
+
+- **Address map** (TRM 1.3): ROM0/ROM1, SRAM0 (192 KiB, instruction bus), SRAM1/SRAM2 on the data bus, SRAM1 again on the
+  instruction bus with the word order reversed (`0x400A0000..`), RTC FAST at `0x3FF80000` / `0x400C0000`, RTC SLOW at
+  `0x50000000`, flash through the cache at `0x3F400000` (data) and `0x400C2000..0x40BFFFFF` (instructions), PSRAM at
+  `0x3F800000`, DPORT/APB at `0x3FF00000` and the AHB alias at `0x60000000`. The instruction-bus views accept only 32-bit
+  accesses (LoadStoreError otherwise, as on the chip).
+- **Flash MMU** (from ESP-IDF `soc/mmu.h`): PRO table at `0x3FF10000`, APP table at `0x3FF12000`, one 32-bit entry per
+  64 KiB page, bit 8 = invalid. Entries 0..63 map `0x3F400000`, entries 64..255 map the instruction bus from `0x40000000`
+  (so `0x400D0000` is entry 77). An access through an invalid entry raises LoadProhibited / InstrFetchProhibited.
+- **Cache control** (ESP-IDF `soc/dport_reg.h`): `DPORT_x_CACHE_CTRL` (`0x3FF00040` PRO, `0x3FF00058` APP): bit 3 enable,
+  bit 4 flush (completes at once, bit 5 reads back as done). `DPORT_x_CACHE_CTRL1` (`+4`): a set bit blocks a region (0
+  IRAM0, 1 IRAM1, 2 IROM0, 3 PSRAM, 4 DROM0); a blocked region or a disabled cache raises the same exceptions as the chip
+  (the log says which). After reset the PRO cache is on with all regions open, the APP cache is off.
+- **Model of the cache itself** is inferred: one unified instruction + data cache per core, LRU, geometry from the cost table
+  (`cache_size`/`cache_ways`/`cache_line`), indexed by virtual address (a flash page mapped twice uses two sets of lines).
+  `x32_core` selects whose cache and MMU table an access uses, so an APP-core interpreter only has to set it.
+- **PSRAM** (`--psram 4M`, `--psram-mhz`): up to 4 MiB through the same cache at `0x3F800000`, identity-mapped (the normal
+  `PSRAM_VADDR_MODE_NORMAL`, no MMU entry). A refill is 79 SPI clocks (QPI command 2, address 6, dummy 5 as in
+  `PSRAM_FAST_READ_QUAD_DUMMY`, 32 B at four bits, 2 for `PSRAM_CLK_MODE_DCLK`); a store is written through at 18 clocks
+  per word and does not allocate (`psram_wb 1` switches to write-back with write-allocate; a dirty line costs a write
+  transfer when it is evicted). Whether the real cache writes through is not confirmed.
+- The summary and `--stats-json` split cache hits and misses into instruction fetches and data accesses and count
+  evictions and PSRAM refills / stores.
 
 ## Profiler
 
@@ -125,6 +216,75 @@ The image overwrites the app at 0x10000; flash the normal firmware again afterwa
 `examples/esp32/hwtest_cycles/build.sh` (needs `xtensa-esp32-elf-gcc`). `tests/test_esp32.py`
 checks that the compare script recovers the emulator's own defaults from its own output.
 
+## HWTEST24: memory, cache, exceptions and interrupts on a board
+
+HWTEST23 times instruction classes. `examples/esp32/hwtest_system` times what the cost table cannot get
+from those: where data lives, how the flash cache is built, and what an exception or interrupt costs.
+It measures with CCOUNT only (no logic analyzer), prints ASCII lines at 115200 baud, runs at the
+bootloader's clock and then at 240 MHz, and runs unchanged in esp32emu.
+
+| Lines | What | Calibrates |
+| --- | --- | --- |
+| `HWI` | eFuse words (revision, package, APP CPU disable, MAC), `DPORT_PRO_CACHE_CTRL`/`CTRL1`, SPI0/SPI1 CTRL and CLOCK, VECBASE, PS, PRID | which chip it is, what the cache and flash clock registers say |
+| `HWT mem_*` | load, load+use, two loads, store, store+MEMW, store+load, pointer chase for DRAM, SRAM1, IRAM data, RTC fast/slow, ROM data/code, DPORT, UART0, GPIO, TIMG0, RTC_CNTL, eFuse, SPI1, I2S0, flash cache hit | `load_lat`, `iram_load`, `dport_load`, `periph_load_apb`, `periph_store_apb`, `cache_hit` |
+| `HWT` special registers | RSR/WSR/XSR, RUR/WUR, RSIL, SSL/SLL, SSAI/SRC, S32C1I | issue cost |
+| `HWC stride_*`, `capacity_lines_*`, `assoc_S*_K*` | average cycles per flash read, cold and second pass | `cache_line`, `cache_size`, `cache_ways`, refill cycles (`cache_miss` + SPI read) |
+| `HWC exec_512_nops` | 512 NOPs executed from flash, cold and warm | instruction fetch misses |
+| `HWT syscall_*`, `winchain_depth_*` | SYSCALL to the vector and round trip; a CALL8 chain 0..24 deep (spills start past 7) | `exc_entry`, `rfe`, window overflow/underflow |
+| `HWQ` | CCOMPARE0 (level 1), CCOMPARE1 (level 3), CCOMPARE2 (level 5): CCOUNT at the first vector instruction minus CCOMPARE, 64 samples each while the CPU runs ADD, MULL, QUOU, flash misses, APB reads, DRAM stores, MEMW | interrupt entry, latency behind long instructions and bus waits |
+| `HWK` | APP CPU started with a small IRAM loop; this core's DRAM, APB and flash-hit access while it hammers DRAM, APB or DPORT | not modelled (no APP CPU); `absent` in esp32emu |
+
+The image replaces VECBASE with its own table (window handlers copied from the ROM sources, level 1/3/5
+handlers that latch CCOUNT) only inside the exception and interrupt tests. Stores in the memory
+tests write back the word they read, so no register changes. Nothing writes flash.
+
+**One firmware.** `examples/esp32/hwtest_all` links HWTEST23, 24 and 25 into one image, so a board needs one
+flash and one log (rows both would measure appear once). At each clock it runs HWTEST23, then 24, then 25:
+
+```sh
+esptool.py --chip esp32 write_flash 0x10000 examples/esp32/hwtest_all/hwtest_all.bin
+# capture the serial output at 115200 baud into board.log, from "HWT begin" to "HWT end" (about 15 s)
+build/esp32emu -q --ms 12000 examples/esp32/hwtest_all/hwtest_all.elf > emu.log
+python3 tools/esp32_cycle_compare.py board.log emu.log --model board-model.txt       # HWTEST23 rows
+python3 tools/esp32_hwtest24_report.py board.log emu.log --model board-cache.txt     # HWTEST24/25 rows
+build/esp32emu --cycle-model board-model.txt ...        # costs from the board
+```
+
+`examples/esp32/hwtest_cycles` and `hwtest_system` still build as separate images for development.
+
+The report names the chip, prints every row next to the cost-table field or device it calibrates and the
+emulator's value, and derives cache line size, capacity and associativity from the probes. If the board
+resets in the middle of a run, send the last lines; a hang tells which test to drop. `BOARD_ONLY=1 ./build.sh`
+adds regions esp32emu does not map (the DPORT AHB alias at 0x600C0000). Rebuild with `build.sh` (needs
+`xtensa-esp32-elf-gcc`). **Not run on a board yet**: the register addresses and the cache flush sequence
+(`DPORT_PRO_CACHE_CTRL` bit 4 then bit 5, as ESP-IDF's ROM `Cache_Flush` does) come from ESP-IDF headers.
+
+## HWTEST25: peripherals and ROM calls (no wiring)
+
+`examples/esp32/hwtest_system/hwtest_periph.c`, run last in every clock pass of `hwtest_all`. No pin is driven:
+SPI3 runs with its chip selects disabled and nothing routed, I2S0 transmits into nothing, TIMG0 timer 0 raises an
+interrupt through the interrupt matrix. Every wait has a CCOUNT timeout, so a different peripheral shows up as a
+`0`/`timeout` row instead of a hang.
+
+| Lines | What | Calibrates |
+| --- | --- | --- |
+| `HWS spi3_cpu_<clk>_<bits>b` | cycles from the `SPI_USR` write to `SPI_USR` clear: 80/40/20/10/1 MHz, 1..512 bits, CPU-filled buffer | SPI start latency and per-bit time (the model's "6 APB clocks") |
+| `HWS spi3_dma_<clk>_512b` | same, 64 bytes through a DMA descriptor; `spi3_dma_int_raw` is `SPI_DMA_INT_RAW` | DMA start overhead (the model's "+24") |
+| `HWB i2s0_raw_*`, `i2s0_fifo_conf_*` | `I2S_INT_RAW` and `FIFO_CONF` after reset, after 16 FIFO writes, at TX start, +2000, +40000, +1000000 cycles and after `INT_CLR` | I2S interrupt bit order, FIFO status |
+| `HWR memcpy_*`, `strlen_*`, `xthal_get_ccount`, `ets_printf_chars_*` | ROM function calls: fixed cost, per byte, ROM printf per character into an empty FIFO | `rom_call`, `rom_printf_char` |
+| `HWU uart0_64_chars_*` | 64 characters into the UART0 FIFO: fill time, time until the FIFO is empty and until the shifter is idle; `uart0_clkdiv` | UART TX drain at the baud rate |
+| `HWG tg0_ticks_per_cycles` | TIMG0 timer 0 ticks (divider 2) per CPU cycles | TIMG0 rate |
+| `HWG tg0_alarm_irq_*` | CCOUNT from timer start to the level-3 handler for alarms at 2000 and 20000 ticks, the cycles per tick and the fixed part | alarm to CPU interrupt through the matrix |
+
+The SPI and I2S registers and bit positions come from ESP-IDF `spi_reg.h` / `i2s_reg.h` / `dport_reg.h`
+and `spi_ll`; the DMA descriptor layout is `lldesc_t`. esp32emu has no TIMG model and the I2S/SPI models are still the
+old stubs on `main`, so those rows read `0` or `timeout` in the emulator until the SPI/I2S/DMA and interrupt-matrix PRs
+land; the board values are the point.
+
+**Not in the image** (needs a different setup): PSRAM costs and refill clocks are **unmeasured** (the user's board has no PSRAM; every `psram_*` cost stays inferred). They need the module's PSRAM
+initialised with ESP-IDF's driver (WROVER or similar), a separate ESP-IDF-built test that skips cleanly without PSRAM; GPIO output
+to input latency, GPIO matrix delays, SPI/I2S pin waveforms, UART/SPI loopback and external-device timing need a wire or a logic analyzer.
+
 ## Findings
 
 - **nosdk32 never sets CPENABLE.** CPENABLE is 0 after reset on Xtensa cores (inferred for the ESP32),
@@ -136,11 +296,39 @@ checks that the compare script recovers the emulator's own defaults from its own
   `__udivdi3` is 22.6 % of all cycles, called 2.3 million times from `nosdk_cycles64`/`millis`: every `millis()` divides a 64-bit
   cycle count. The menu loop itself (`appLoop`) is 28 %.
 
+## Basic peripherals (`src/components/esp32_*.c`)
+
+The register models live in a library that does not know the CPU: `esp32_periph_read/write(addr, cycle, &cost)` take the CPU cycle
+counter and return the stall of the access, `esp32_periph_due/event` run time-driven work, `esp32_irq_pending(core)` gives the
+interrupt-matrix output as a 32-bit CPU line mask. `src/esp32/devlib32.c` is the glue: it registers each library window as an `x32_dev_t`, passes accesses with `x32_now`, converts
+the library's next event (CPU cycles) to `XE.tick`, keeps `XE.cpu_mhz/apb_mhz` in step with the clock registers, and forwards the
+PRO CPU interrupt matrix to `x32_irq_route/x32_irq_set`. Tests: `tests/esp32_periph.c` (library, no CPU) and `tests/esp32_glue.c`
+(devices behind `x32_peri_read/write`, events, interrupts, clock).
+
+| Block | Modelled | Not modelled |
+| --- | --- | --- |
+| Clocks (RTC_CNTL CLK_CONF, DPORT CPU_PER_CONF, SYSCON pre-divider) | XTAL / PLL 80, 160, 240 / 8 MHz RC; APB 80 MHz on PLL; APB and RTC clock domains keep exact counts across changes | APLL, CPU 2x XTAL, RC_FAST calibration |
+| Interrupt matrix (DPORT 0x104/0x218 maps, status words, FROM_CPU 0..3) | 69 sources x 2 cores to 32 lines, level | NMI special handling |
+| UART 0..2 | 128-byte FIFOs, CLKDIV with fraction, frame length (data/parity/stop), TX drain time, TX empty/TX done/RX full/RX timeout/overflow interrupts | flow control, RS485, autobaud, break, pins (bytes only) |
+| GPIO + IO_MUX | OUT/ENABLE/IN regs and W1TS/W1TC, per-pin interrupts (edge and level, PRO/APP enables), output and input matrix, inversion, constant 0/1 inputs, MCU_SEL must be GPIO to use the matrix | direct IO_MUX peripheral paths, pad pull/drive, sleep hold |
+| TIMG0/1 | two 64-bit timers (divider, up/down, load, update, alarm, auto-reload, level interrupt), MWDT with 4 stages (interrupt, CPU/system reset, write protect, feed), RTC calibration | LACT timer, edge interrupts, flash-boot protection |
+| RTC_CNTL | TIME_UPDATE counter, main timer alarm, RTC watchdog, reset cause (RESET_STATE), STORE registers kept across system reset, SW reset bits | deep/light sleep, brown-out, power domains |
+| eFuse | BLK0..3 read registers, MAC, revision, read/program commands complete at once | burning fuses |
+| I2C 0/1 master | command list, 32-byte FIFOs, transaction time from the SCL periods, ACK check, interrupts, attachable device | slave mode, pins, clock stretching |
+| LEDC | HS and LS timers, 16 channels, duty latched at the next period, hpoint, waveform seen through the GPIO matrix, overflow interrupt | hardware fade, duty-change interrupt |
+
+Register access cost (`esp32_cost`, in APB clocks, converted to CPU cycles): APB read 7, APB write 4, DPORT read 3 / write 2,
+RTC_CNTL read 17 / write 14. `esp32emu` still charges its own `periph_load_apb` / `dport_load` table for every load; the library adds only the
+extra RTC_CNTL bridge cost (`extra` of the device read). The library numbers are what the HWTEST23 results should replace. Register offsets and bit positions of every block were compared with ESP-IDF v4.4 `soc/esp32/include/soc/*_reg.h`, `soc.h` and `gpio_sig_map.h`
+(three offsets differed and were corrected: LEDC low-speed channels at 0xA0, TIMG interrupt registers at 0x98..0xA4, eFuse command and interrupt
+registers at 0x104..0x114; plus the I2C END_DETECT bit, 3). Not in any header and still assumed: the eFuse MAC CRC algorithm (mask ROM
+`esp_rom_efuse_mac_address_crc8`), reset values of registers the headers do not give, I2C command op codes (`i2c_struct`), and the access cost numbers.
+
 ## Not modelled yet
 
-APP CPU, the interrupt matrix and peripheral interrupts, timers (TIMG), RMT, I2C controllers,
-LEDC, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
-but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep.
+APP CPU, RMT, Wi-Fi/BT, the PSRAM chip's own commands (only the cache path to it), SRAM0's use as cache memory, the display and OLED models of the ESP8266 emulator (VSPI bytes are counted
+but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep, a CPU or system reset requested by a watchdog
+(the run stops with a message), UART/I2C pins.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
 240 MHz chip), 20 with the profiler on.
 

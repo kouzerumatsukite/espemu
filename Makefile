@@ -13,7 +13,7 @@ SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $
 HEADERS = $(wildcard src/*.h src/components/*.h)
 # Classic ESP32 (LX6) runner with the cycle model: separate binary, shares no code with the ESP8266 emulator.
 # Wildcards: a thread adds files under src/esp32/ or src/components/esp32_*.c without touching this line.
-ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c)
+ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c) src/components/tft_spi.c src/components/png_writer.c
 ESP32_HEADERS = $(wildcard src/esp32/*.h src/components/esp32_*.h) src/esp32/rom/vectors.inc
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 WIN_GUI_LDFLAGS := $(if $(filter Windows_NT,$(OS)),-mconsole -lcomdlg32,)
@@ -59,7 +59,11 @@ $(ESP32_OUT): $(ESP32_SRC) $(ESP32_HEADERS)
 
 build/esp32emu-asan: $(ESP32_SRC) $(ESP32_HEADERS)
 	@mkdir -p build
-	$(CC) $(TEST_CFLAGS) -Isrc/esp32 -o $@ $(ESP32_SRC) -lm
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ $(ESP32_SRC) -lm
+
+build/test-esp32-cache: tests/test_esp32_cache.c src/esp32/cache32.c src/esp32/esp32.h src/esp32/x32_internal.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc/esp32 -o $@ tests/test_esp32_cache.c src/esp32/cache32.c
 
 esp32: $(ESP32_OUT)
 
@@ -122,6 +126,17 @@ build/test-host.o: src/main.c $(HEADERS)
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -Dmain=emu_original_main -c $< -o $@
 
+# CPU-independent ESP32 peripheral library (also linked into esp32emu through src/esp32/devlib32.c)
+ESP32_LIB_SRC = $(addprefix src/components/esp32_,periph.c dport.c rtc.c uart.c gpio.c timg.c i2c.c ledc.c efuse.c)
+build/test-esp32-periph: tests/esp32_periph.c $(ESP32_LIB_SRC) $(wildcard src/components/esp32_periph*.h)
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/esp32_periph.c $(ESP32_LIB_SRC)
+
+build/test-esp32-glue: tests/esp32_glue.c $(ESP32_SRC) $(ESP32_HEADERS)
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -Dmain=x32_main_unused -c src/esp32/main32.c -o build/esp32-main-unused.o
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ tests/esp32_glue.c $(filter-out src/esp32/main32.c,$(ESP32_SRC)) build/esp32-main-unused.o -lm
+
 build/test-peripherals: tests/peripherals.c $(SRC) src/emu.h build/test-host.o
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/peripherals.c src/cpu.c src/soc.c src/rom.c src/crypto.c src/chip_profile.c $(COMPONENTS_SRC) $(NET_SRC) build/test-host.o -lm
 
@@ -181,11 +196,24 @@ build/test-net: tests/net.c src/net.c src/net_profile.c $(HEADERS)
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/net.c src/net.c src/net_profile.c
 
+build/test-esp32-spi-i2s: tests/esp32_spi_i2s.c $(filter-out src/esp32/main32.c,$(ESP32_SRC)) $(ESP32_HEADERS) src/emu.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ tests/esp32_spi_i2s.c $(filter-out src/esp32/main32.c,$(ESP32_SRC)) -lm
+
+build/test-esp32-spi-display: tests/esp32_spi_display.c $(filter-out src/esp32/main32.c,$(ESP32_SRC)) $(ESP32_HEADERS) src/emu.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -Isrc/esp32 -o $@ tests/esp32_spi_display.c $(filter-out src/esp32/main32.c,$(ESP32_SRC)) -lm
+
 build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/host_dns.c src/host_dns.c
 
-test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan
+test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan build/test-esp32-periph build/test-esp32-glue build/test-esp32-cache build/test-esp32-spi-i2s build/test-esp32-spi-display
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-periph
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-glue
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-cache
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-spi-i2s
+	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-spi-display
 	ASAN_OPTIONS=detect_leaks=0 build/test-peripherals
 	ASAN_OPTIONS=detect_leaks=0 build/test-tft-spi
 	@if command -v node >/dev/null 2>&1; then node tests/tft_web.mjs; else echo "tft_web: skipped (no node)"; fi

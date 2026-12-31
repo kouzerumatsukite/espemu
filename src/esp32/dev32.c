@@ -1,6 +1,10 @@
 #include "dev32.h"
 #include "x32_internal.h"
 #include <string.h>
+#include "components/esp32_spi.h"
+#include "components/esp32_i2s.h"
+
+void x32_devlib_register(void);
 
 #define MAXDEV 32
 static x32_dev_t devs[MAXDEV];
@@ -14,6 +18,9 @@ void x32_dev_register(const x32_dev_t *d) { if (ndev < MAXDEV) devs[ndev++] = *d
 void x32_dev_init_all(void)
 {
     ndev = 0;
+    x32_devlib_register();                 // clocks, interrupt matrix maps, UART, GPIO, TIMG, RTC_CNTL, I2C, LEDC, eFuse (devlib32.c)
+    esp32_spi_register();
+    esp32_i2s_register();
 }
 
 void x32_dev_reset_all(bool power_on)

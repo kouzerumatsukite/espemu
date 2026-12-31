@@ -12,10 +12,15 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import esp32_cycle_compare  # noqa: E402
+import esp32_hwtest24_report  # noqa: E402
 
 EMU = ROOT / 'build' / ('esp32emu-asan' if (ROOT / 'build' / 'esp32emu-asan').exists() else 'esp32emu')
 SELFTEST = ROOT / 'examples' / 'esp32' / 'selftest'
 HWTEST = ROOT / 'examples' / 'esp32' / 'hwtest_cycles'
+HWTEST24 = ROOT / 'examples' / 'esp32' / 'hwtest_system'
+HWTEST_ALL = ROOT / 'examples' / 'esp32' / 'hwtest_all'
+DIFFTEST = ROOT / 'tests' / 'esp32' / 'difftest'
+SMPTEST = ROOT / 'tests' / 'esp32' / 'smptest'
 
 
 def run(*args, timeout=300):
@@ -25,6 +30,24 @@ def run(*args, timeout=300):
 
 
 class Esp32Tests(unittest.TestCase):
+    def test_difftest_matches_reference_core(self):
+        # One hash per instruction class over pseudo-random operands (integer, MAC16, FPU, loops, windows, S32C1I).
+        # difftest.golden was produced by Espressif's QEMU esp32 machine running the same image
+        # (tests/esp32/difftest/run.sh with QEMU_XTENSA set regenerates and compares).
+        rc, out, err = run('-q', '--ms', '60000', DIFFTEST / 'difftest.elf')
+        got = [l for l in out.replace('\r', '').splitlines() if l.startswith('DT ')]
+        want = [l for l in (DIFFTEST / 'difftest.golden').read_text().splitlines() if l.startswith('DT ')]
+        self.assertEqual(got, want)
+        self.assertGreaterEqual(len(want), 140)
+
+    def test_two_cores(self):
+        # PRO CPU releases the APP CPU through ets_set_appcpu_boot_addr + DPORT_APPCPU_CTRL; both increment shared counters
+        # with S32C1I (1000 in total, no lost update), and PRID tells the cores apart.
+        rc, out, err = run('-q', '--ms', '2000', SMPTEST / 'smptest.elf')
+        self.assertIn('SMP prid cdcd abab', out, err)
+        self.assertIn('SMP counter 1000 plain 1000', out, err)
+        self.assertIn('SMP END', out)
+
     def test_selftest_passes(self):
         rc, out, err = run('-q', '--ms', '300', SELFTEST / 'selftest.elf')
         self.assertEqual(rc, 0, err)
@@ -101,6 +124,33 @@ class Esp32Tests(unittest.TestCase):
             self.assertIn('call_start_cpu0;fib;fib;fib', folded.read_text())
             self.assertIn('_WindowOverflow8', prof.read_text())
             self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
+
+    def test_hwtest24_runs_and_reports_the_cache_model(self):
+        # hwtest_all (HWTEST23 + 24 + 25 in one image: what the user flashes on a board) runs unchanged in the
+        # emulator and the report script recovers the cache geometry of the cost table from its probes.
+        with tempfile.TemporaryDirectory() as d:
+            rc, out, err = run('-q', '--ms', '12000', HWTEST_ALL / 'hwtest_all.elf')
+            self.assertEqual(rc, 0, err)
+            log = Path(d) / 'sys.log'
+            log.write_text(out)
+            self.assertIn('HWT end', out)
+            self.assertNotIn('never_fired', out)
+            self.assertIn('HWT 240 load_use ', out)                    # HWTEST23 rows
+            self.assertIn('HWR 240 memcpy_64 ', out)                   # HWTEST25 rows
+            self.assertIn('HWS 240 spi3_cpu_10M_32b ', out)
+            r = esp32_hwtest24_report.parse(str(log))
+            geo = esp32_hwtest24_report.cache_geometry(r['HWC'], 240)
+            self.assertEqual((geo['cache_line'], geo['cache_size'], geo['cache_ways']), (32, 32768, 2))
+            self.assertIn((240, 'ccompare2_l5', 'add'), r['HWQ'])
+            self.assertIn((240, 'syscall_roundtrip'), r['HWT'])
+            self.assertTrue(any(x[:2] == ['240', 'appcpu'] for x in r['HWK']))
+            model = Path(d) / 'm.txt'
+            subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
+                           check=True, capture_output=True)
+            rc, out, err = run('-q', '--ms', '10', '--cycle-model', model, SELFTEST / 'selftest.elf')
+            self.assertNotIn('unknown cycle-model field', err)
+            # the HWTEST23 compare script reads the same combined log
+            self.assertTrue(esp32_cycle_compare.derive(esp32_cycle_compare.parse(str(log)), 240))
 
     def test_fpu_needs_cpenable(self):
         # wfr f1, a2 ; j . in IRAM, as an app image. With CPENABLE clear (the default) the FP instruction

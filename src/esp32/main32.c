@@ -4,9 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "emu.h"
 
 extern int x32_flash_mode_override;
-uint64_t x32_spi_bytes(int n);
+#include "components/esp32_spi.h"
+int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
+void x32_display_attach(st7735_cfg_t *cfg, int bus);
+void x32_display_finish(void);
 
 static void usage(int code)
 {
@@ -20,6 +24,8 @@ static void usage(int code)
         "  --cpenable            start with CPENABLE = 1 (FPU on). Default 0: the bootloader is not known to enable it\n"
         "  --flash-mode M        qio | qout | dio | dout: override the image header for cache refill timing\n"
         "  --flash-mhz N         flash SPI clock for cache refills (default: from the image header)\n"
+        "  --psram SIZE          add PSRAM at 0x3F800000 through the cache: bytes, or N with K/M suffix (max 4M)\n"
+        "  --psram-mhz N         PSRAM SPI clock for cache refills and stores (40 or 80, default 40)\n"
         "  --xtal N              crystal MHz (default 40)\n"
         "  --cycle-model FILE    load cost table overrides ('name value' lines); --print-cycle-model shows the table\n"
         "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause)\n"
@@ -28,6 +34,12 @@ static void usage(int code)
         "  --prof-from SYMBOL    start profiling when PC first reaches SYMBOL (e.g. loop); default: from the entry\n"
         "  --trace N             print the first N instructions to stderr\n"
         "  --stats-json FILE     write the run summary as JSON\n"
+        "  --tft-spi BUS         attach an SPI TFT to hspi (SPI2) or vspi (SPI3); needs the options below\n"
+        "  --tft-controller C    st7735 (default), st7789, ili9341, ili9488, gc9a01, st7796\n"
+        "  --tft-size WxH        panel size (default 128x128)\n"
+        "  --tft-dc PIN          data/command GPIO (default 2); --tft-cs PIN chip select GPIO (default none: always selected)\n"
+        "  --tft-offset X,Y      glass position in the controller's frame memory\n"
+        "  --tft-out FILE.png    write the screen at the end of the run\n"
         "  -q                    no emulator messages (UART output still goes to stdout)\n"
         "  -h, --help            this text\n"
         "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
@@ -55,6 +67,8 @@ int main(int argc, char **argv)
 {
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
     const char *cm = NULL, *serial = NULL, *stats_json = NULL;
+    st7735_cfg_t tft; int tft_bus = 3; memset(&tft, 0, sizeof tft); tft.w = tft.h = 128; tft.dc_pin = 2; tft.cs_pin = -1; tft.bl_pin = -1;
+    uint32_t psram_size = 0, psram_mhz = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
     XE.xtal_mhz = 40;
     x32_costs_default(&X32C);
@@ -72,6 +86,8 @@ int main(int argc, char **argv)
             x32_flash_mode_override = !strcmp(m, "qio") ? 0 : !strcmp(m, "qout") ? 1 : !strcmp(m, "dio") ? 2 : !strcmp(m, "dout") ? 3 : (usage(2), 0);
         }
         else if (!strcmp(a, "--flash-mhz")) XE.flash_mhz = atoi(NEXT());
+        else if (!strcmp(a, "--psram")) { char *e; unsigned long v = strtoul(NEXT(), &e, 0); if (*e == 'K' || *e == 'k') v <<= 10; else if (*e == 'M' || *e == 'm') v <<= 20; psram_size = (uint32_t)v; }
+        else if (!strcmp(a, "--psram-mhz")) psram_mhz = (uint32_t)atoi(NEXT());
         else if (!strcmp(a, "--xtal")) XE.xtal_mhz = (uint32_t)atoi(NEXT());
         else if (!strcmp(a, "--cycle-model")) cm = NEXT();
         else if (!strcmp(a, "--print-cycle-model")) print_cm = 1;
@@ -82,19 +98,24 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
         else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
         else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (i + 1 < argc && x32_display_option(a, argv[i + 1], &tft, &tft_bus)) i++;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
         else image = a;
     }
     if (cm && x32_costs_load(&X32C, cm)) { fprintf(stderr, "cannot load cycle model %s\n", cm); return 2; }
+    if (psram_mhz) X32C.psram_mhz = psram_mhz;
     if (print_cm) { x32_costs_print(stdout, &X32C); if (!image) return 0; }
     if (!image) usage(2);
     x32_uart_out = stdout;
     XE.trace_left = trace;
 
+    if (psram_size && x32_psram_init(psram_size)) { fprintf(stderr, "esp32emu: out of memory for PSRAM\n"); return 1; }
     x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
     x32_mem_reset();
     x32_peri_reset();
+    x32_display_attach(&tft, tft_bus);
     x32_cpu_reset();
+    x32_smp_reset();
     char err[256];
     if (x32_load_image(image, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return 1; }
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
@@ -131,11 +152,12 @@ int main(int argc, char **argv)
             uint64_t end = chunk;
             while (!XE.stop && XE.cycles < end && X.pc != prof_pc) x32_step();
             if (X.pc == prof_pc) { x32_prof_enable(true); x32_prof_call(prof_pc, 0); if (!x32_quiet) x32_log("profiling from %s at cycle %llu", prof_from, (unsigned long long)XE.cycles); }
-        } else x32_run(chunk);
+        } else x32_run_smp(chunk);
         if (max_cycles && XE.cycles >= max_cycles) { XE.stop = 2; XE.stop_why = "cycle limit"; }
         if (!max_cycles && XE.tick >= lim_tick) { XE.stop = 2; XE.stop_why = "time limit"; }
         if (X.pc == 0 || X.pc == 0x80000000u) x32_halt("the app returned to the bootloader");
     }
+    x32_display_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
     fflush(stdout);
 
@@ -150,13 +172,23 @@ int main(int argc, char **argv)
         fprintf(stderr, "\n[esp32] flash cache: %llu hits, %llu misses (refill %u cycles); VSPI %llu bytes\n",
                 (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses(), x32_flash_line_cycles(),
                 (unsigned long long)x32_spi_bytes(1));
+        fprintf(stderr, "[esp32] cache fetch %llu hits %llu misses, data %llu hits %llu misses, %llu evictions",
+                (unsigned long long)X32S.i_hits, (unsigned long long)X32S.i_misses, (unsigned long long)X32S.d_hits,
+                (unsigned long long)X32S.d_misses, (unsigned long long)X32S.evictions);
+        if (x32_psram_size)
+            fprintf(stderr, "; PSRAM %u KiB: %llu refills (%u cycles), %llu write-through stores, %llu write-backs",
+                    x32_psram_size >> 10, (unsigned long long)X32S.psram_misses, x32_psram_line_cycles(),
+                    (unsigned long long)X32S.psram_stores, (unsigned long long)X32S.writebacks);
+        fprintf(stderr, "\n");
     }
     if (stats_json) {
         FILE *f = fopen(stats_json, "w");
         if (f) {
-            fprintf(f, "{\"stop\":\"%s\",\"pc\":%u,\"cycles\":%llu,\"insns\":%llu,\"ms\":%.6f,\"cpu_mhz\":%u,\"cache_hits\":%llu,\"cache_misses\":%llu,\"cat\":{",
+            fprintf(f, "{\"stop\":\"%s\",\"pc\":%u,\"cycles\":%llu,\"insns\":%llu,\"ms\":%.6f,\"cpu_mhz\":%u,\"cache_hits\":%llu,\"cache_misses\":%llu,\"cache_i_hits\":%llu,\"cache_i_misses\":%llu,\"cache_d_hits\":%llu,\"cache_d_misses\":%llu,\"cache_evictions\":%llu,\"psram_misses\":%llu,\"psram_stores\":%llu,\"cat\":{",
                     XE.stop_why ? XE.stop_why : "", X.pc, (unsigned long long)tot, (unsigned long long)XE.insns, (double)XE.tick / 480000.0, XE.cpu_mhz,
-                    (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses());
+                    (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses(),
+                    (unsigned long long)X32S.i_hits, (unsigned long long)X32S.i_misses, (unsigned long long)X32S.d_hits, (unsigned long long)X32S.d_misses,
+                    (unsigned long long)X32S.evictions, (unsigned long long)X32S.psram_misses, (unsigned long long)X32S.psram_stores);
             for (int i = 0; i < X32_C_N; i++) fprintf(f, "%s\"%s\":%llu", i ? "," : "", cat_name[i], (unsigned long long)XE.cat[i]);
             fprintf(f, "}}\n");
             fclose(f);
