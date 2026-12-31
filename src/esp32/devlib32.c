@@ -83,6 +83,14 @@ static void lib_reset(bool power_on)
     sync_clock();
 }
 
+void x32_peri_rom_boot(void)
+{
+    esp32_periph_rom_boot();
+    sync_clock();
+    // The ROM programs the console divider for 115200 baud from the crystal: uart_div_modify(0, (40 MHz << 4) / 115200) = 5555
+    esp32_periph_write(0x3FF40014u, (XE.xtal_mhz * 1000000u << 4) / 115200u >> 4 | (((XE.xtal_mhz * 1000000u << 4) / 115200u) & 15u) << 20, XE.cycles, NULL);
+}
+
 static void irq_set(int source, int level) { x32_irq_set(source, level != 0); }
 static void irq_route(int source, int line) { x32_irq_route(source, line); }
 
