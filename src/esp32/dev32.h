@@ -31,11 +31,15 @@ void x32_dev_changed(void);                                // a device's next_ev
 // ---- Interrupt matrix ----
 // Sources use the ETS_*_INTR_SOURCE numbers (ESP-IDF soc/soc.h, 0..68). The DPORT *_INTR_MAP registers
 // (the periph/DPORT thread) call x32_irq_route(); a device calls x32_irq_set() for a level source (stays asserted
-// until it sets 0) or x32_irq_pulse() for an edge source. The result lands in X.intpend of the PRO CPU line.
+// until it sets 0) or x32_irq_pulse() for an edge source. The result lands in the INTERRUPT bits of each core whose map routes the source.
 #define X32_NSOURCES 69
-void x32_irq_route(int source, int cpu_line);              // cpu_line 0..31, -1 = disconnected
-void x32_irq_set(int source, bool level);
-void x32_irq_pulse(int source);
+void x32_irq_route(int source, int cpu_line);              // PRO CPU map: cpu_line 0..31; -1 or a line of the core's own (6, 7, 11, 15, 16, 29) = disconnected
+void x32_irq_set(int source, bool level);                  // both cores (each through its own map)
+void x32_irq_pulse(int source);                            // both cores
+void x32_irq_route_core(int core, int source, int cpu_line);   // core 0 = PRO map, 1 = APP map
+void x32_irq_set_core(int core, int source, bool level);
+void x32_irq_pulse_core(int core, int source);
+void x32_irq_core_started(int core);                       // a core left reset with cleared INTERRUPT bits: take over the levels that are high
 
 // ---- DMA / bus-master access to guest RAM (no CPU cost, no exceptions) ----
 // Returns false for addresses that are not RAM; flash and peripheral windows are not DMA targets.

@@ -72,44 +72,61 @@ void x32_dev_poll(void)
 }
 
 // ---- interrupt matrix ----
-static int8_t route[X32_NSOURCES];
-static uint8_t level[X32_NSOURCES];
+// One route per source and core (DPORT PRO_*_MAP / APP_*_MAP), one level per source and core. The result goes to the
+// INTERRUPT bits of that core, which x32_core_intpend() finds whether the core is running or parked.
+static int8_t route[2][X32_NSOURCES];
+static uint8_t level[2][X32_NSOURCES];
+// CPU lines 6, 7, 11, 15, 16 and 29 belong to the core itself (timers, software, profiling). The matrix does not drive
+// them: mapping a source to one of them is how firmware disconnects it.
+#define INTERNAL_LINES ((1u << 6) | (1u << 7) | (1u << 11) | (1u << 15) | (1u << 16) | (1u << 29))
 
 void x32_irq_reset(void)
 {
     memset(level, 0, sizeof level);
-    for (int i = 0; i < X32_NSOURCES; i++) route[i] = -1;
+    for (int c = 0; c < 2; c++) for (int i = 0; i < X32_NSOURCES; i++) route[c][i] = -1;
 }
 
-static void recompute(int line)
+static void recompute(int core, int line)
 {
-    // The interrupt matrix feeds the PRO CPU: X holds whichever core is running right now, which may be the APP CPU.
-    uint32_t *ip = x32_core_intpend(X32_PRO);
-    for (int s = 0; s < X32_NSOURCES; s++) if (route[s] == line && level[s]) { *ip |= 1u << line; return; }
+    uint32_t *ip = x32_core_intpend(core);
+    for (int s = 0; s < X32_NSOURCES; s++) if (route[core][s] == line && level[core][s]) { *ip |= 1u << line; return; }
     *ip &= ~(1u << line);
 }
 
-void x32_irq_route(int source, int cpu_line)
+void x32_irq_route_core(int core, int source, int cpu_line)
 {
+    core &= 1;
     if (source < 0 || source >= X32_NSOURCES) return;
-    int old = route[source];
-    route[source] = (int8_t)cpu_line;
-    if (old >= 0) recompute(old);
-    if (cpu_line >= 0) recompute(cpu_line);
+    if (cpu_line >= 0 && (INTERNAL_LINES >> (cpu_line & 31) & 1)) cpu_line = -1;
+    int old = route[core][source];
+    route[core][source] = (int8_t)cpu_line;
+    if (old >= 0) recompute(core, old);
+    if (cpu_line >= 0) recompute(core, cpu_line);
 }
 
-void x32_irq_set(int source, bool lv)
+void x32_irq_set_core(int core, int source, bool lv)
 {
+    core &= 1;
     if (source < 0 || source >= X32_NSOURCES) return;
-    level[source] = lv;
-    if (route[source] >= 0) recompute(route[source]);
+    level[core][source] = lv;
+    if (route[core][source] >= 0) recompute(core, route[core][source]);
 }
 
-void x32_irq_pulse(int source)
+void x32_irq_pulse_core(int core, int source)
 {
-    if (source < 0 || source >= X32_NSOURCES || route[source] < 0) return;
-    *x32_core_intpend(X32_PRO) |= 1u << route[source];
+    core &= 1;
+    if (source < 0 || source >= X32_NSOURCES || route[core][source] < 0) return;
+    *x32_core_intpend(core) |= 1u << route[core][source];
 }
+
+void x32_irq_core_started(int core)
+{
+    for (int line = 0; line < 32; line++) if (!(INTERNAL_LINES >> line & 1)) recompute(core & 1, line);
+}
+
+void x32_irq_route(int source, int cpu_line) { x32_irq_route_core(0, source, cpu_line); }
+void x32_irq_set(int source, bool lv)        { x32_irq_set_core(0, source, lv); x32_irq_set_core(1, source, lv); }
+void x32_irq_pulse(int source)               { x32_irq_pulse_core(0, source); x32_irq_pulse_core(1, source); }
 
 // ---- DMA ----
 bool x32_dma_read(uint32_t a, void *dst, uint32_t n)

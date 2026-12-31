@@ -99,8 +99,8 @@ void x32_peri_rom_boot(void)
     esp32_periph_write(0x3FF40014u, (XE.xtal_mhz * 1000000u << 4) / 115200u >> 4 | (((XE.xtal_mhz * 1000000u << 4) / 115200u) & 15u) << 20, XE.cycles, NULL);
 }
 
-static void irq_set(int source, int level) { x32_irq_set(source, level != 0); }
-static void irq_route(int source, int line) { x32_irq_route(source, line); }
+static void irq_set(int core, int source, int level) { x32_irq_set_core(core, source, level != 0); }
+static void irq_route(int core, int source, int line) { x32_irq_route_core(core, source, line); }
 
 void x32_devlib_register(void)
 {
