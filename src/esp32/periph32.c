@@ -4,6 +4,7 @@
 // Register offsets: ESP32 TRM v4.x and ESP-IDF soc/esp32/include/soc/*_reg.h.
 #include "esp32.h"
 #include "x32_internal.h"
+#include "dev32.h"
 #include <string.h>
 
 FILE *x32_uart_out;
@@ -105,6 +106,7 @@ static void spi_start(uint32_t base, int n)
 // ---- register access ----
 uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 {
+    { uint32_t dv; if (x32_dev_read(a, pc, &dv)) return dv; }
     if (a - 0x3FF10000u < 0x400u) return XE.mmu[(a - 0x3FF10000u) >> 2];          // PRO CPU flash MMU table
     if (a == UART0 + 0x00) {                                                       // RX FIFO
         if (!rx_len) return 0;
@@ -129,7 +131,7 @@ uint32_t x32_peri_read(uint32_t a, uint32_t pc)
 
 void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
 {
-    (void)pc;
+    if (x32_dev_write(a, v, pc)) return;
     if (a - 0x3FF10000u < 0x400u) { XE.mmu[(a - 0x3FF10000u) >> 2] = (uint16_t)(v & 0x1FF); return; }
     if (a == UART0 + 0x00) { uart_push((uint8_t)v); return; }
     switch (a) {
@@ -152,6 +154,7 @@ void x32_peri_write(uint32_t a, uint32_t v, uint32_t pc)
 
 void x32_peri_reset(void)
 {
+    x32_dev_init_all();
     memset(regs, 0, sizeof regs);
     memset(spi, 0, sizeof spi);
     tx_cnt = 0; rx_head = rx_len = 0;
@@ -164,4 +167,5 @@ void x32_peri_reset(void)
     R(UART0 + 0x14) = 80000000u / 115200u | ((80000000u * 16u / 115200u) & 0xF) << 20;   // CLKDIV for 115200 baud at APB 80 MHz
     R(UART0 + 0x20) = 0x0800001C;                     // CONF0 reset value
     XE.cache_on = true;
+    x32_dev_reset_all(true);
 }
