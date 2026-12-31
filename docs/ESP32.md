@@ -340,3 +340,7 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
 - **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+
+### Interrupt routing per core
+
+The matrix in `dev32.c` keeps one route (DPORT `PRO_*_MAP` or `APP_*_MAP`) and one level per source and core. A level or pulse reaches the INTERRUPT bits of every core whose map routes the source, through `x32_core_intpend()`, so the APP CPU gets peripheral interrupts while it is parked or running. `x32_irq_*_core(core, ...)` sets one core only; the plain `x32_irq_set/pulse/route` keep their old meaning (both cores / PRO map). The peripheral library's sinks now carry the core number.

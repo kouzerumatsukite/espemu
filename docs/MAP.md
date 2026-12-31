@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 12:11 UTC by `tools/gen_code_map.py` (fingerprint `d08c08bc9c52`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 12:46 UTC by `tools/gen_code_map.py` (fingerprint `2770adc62a5a`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -91,7 +91,7 @@ Generated 2026-12-31 12:11 UTC by `tools/gen_code_map.py` (fingerprint `d08c08bc
 | `src/components/esp32_i2s.c` | 253 | 11.0 | Test / example / support file. |
 | `src/components/esp32_i2s.h` | 52 | 2.7 | Test / example / support file. |
 | `src/components/esp32_ledc.c` | 149 | 6.7 | Test / example / support file. |
-| `src/components/esp32_periph.c` | 185 | 7.6 | Test / example / support file. |
+| `src/components/esp32_periph.c` | 185 | 7.7 | Test / example / support file. |
 | `src/components/esp32_periph.h` | 108 | 7.0 | Test / example / support file. |
 | `src/components/esp32_periph_internal.h` | 78 | 3.6 | Test / example / support file. |
 | `src/components/esp32_rtc.c` | 174 | 7.6 | Test / example / support file. |
@@ -149,8 +149,8 @@ Generated 2026-12-31 12:11 UTC by `tools/gen_code_map.py` (fingerprint `d08c08bc
 | `src/esp32/boot32.c` | 216 | 9.4 | ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols. |
 | `src/esp32/cache32.c` | 247 | 9.8 | Test / example / support file. |
 | `src/esp32/cpu32.c` | 974 | 50.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
-| `src/esp32/dev32.c` | 128 | 3.2 | Test / example / support file. |
-| `src/esp32/dev32.h` | 45 | 3.1 | Test / example / support file. |
+| `src/esp32/dev32.c` | 138 | 4.0 | Test / example / support file. |
+| `src/esp32/dev32.h` | 48 | 3.4 | Test / example / support file. |
 | `src/esp32/devlib32.c` | 121 | 4.8 | Test / example / support file. |
 | `src/esp32/display32.c` | 58 | 2.6 | Test / example / support file. |
 | `src/esp32/esp32.h` | 266 | 16.1 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
@@ -177,7 +177,7 @@ Generated 2026-12-31 12:11 UTC by `tools/gen_code_map.py` (fingerprint `d08c08bc
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
-| `tests/esp32_glue.c` | 77 | 3.2 | Test / example / support file. |
+| `tests/esp32_glue.c` | 93 | 4.1 | Test / example / support file. |
 | `tests/esp32_periph.c` | 380 | 17.2 | Test / example / support file. |
 | `tests/esp32_spi_display.c` | 96 | 3.7 | Test / example / support file. |
 | `tests/esp32_spi_i2s.c` | 188 | 7.6 | Test / example / support file. |

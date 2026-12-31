@@ -50,6 +50,22 @@ int main(void)
     x32_peri_write(0x3FF5F000u + 0xA4, 1, 0);
     CHECK(!(X.intpend & (1u << 9)));
 
+    // Interrupt matrix per core: the same source goes to PRO line 5 and APP line 7 through their own maps
+    // (software interrupt FROM_CPU_INTR0 is source 24 at DPORT 0x0DC).
+    x32_peri_write(0x3FF00104u + 4 * 24, 5, 0);
+    x32_peri_write(0x3FF00218u + 4 * 24, 7, 0);
+    uint32_t *app_ip = x32_core_intpend(1);
+    x32_peri_write(0x3FF000DCu, 1, 0);
+    CHECK(X.intpend & (1u << 5));
+    CHECK(*app_ip & (1u << 7));
+    CHECK(!(X.intpend & (1u << 7)) && !(*app_ip & (1u << 5)));
+    x32_peri_write(0x3FF000DCu, 0, 0);
+    CHECK(!(X.intpend & (1u << 5)) && !(*app_ip & (1u << 7)));
+    x32_peri_write(0x3FF00218u + 4 * 24, 9, 0);                                      // remapping the APP side moves only the APP line
+    x32_peri_write(0x3FF000DCu, 1, 0);
+    CHECK((X.intpend & (1u << 5)) && (*app_ip & (1u << 9)) && !(*app_ip & (1u << 7)));
+    x32_peri_write(0x3FF000DCu, 0, 0);
+
     // UART0 TX byte reaches the output hook's stream; the TX FIFO counter follows the baud rate
     char buf[16] = ""; FILE *f = fmemopen(buf, sizeof buf, "w"); x32_uart_out = f;
     x32_uart_tx('Q'); fflush(f);

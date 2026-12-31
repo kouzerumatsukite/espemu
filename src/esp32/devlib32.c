@@ -83,8 +83,8 @@ static void lib_reset(bool power_on)
     sync_clock();
 }
 
-static void irq_set(int source, int level) { x32_irq_set(source, level != 0); }
-static void irq_route(int source, int line) { x32_irq_route(source, line); }
+static void irq_set(int core, int source, int level) { x32_irq_set_core(core, source, level != 0); }
+static void irq_route(int core, int source, int line) { x32_irq_route_core(core, source, line); }
 
 void x32_devlib_register(void)
 {
