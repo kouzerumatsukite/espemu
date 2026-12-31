@@ -93,11 +93,18 @@ typedef struct {
     uint32_t dport_load;      // extra cycles for a load from DPORT (0x3FF00000..0x3FF3FFFF)
     uint32_t periph_load_apb; // load from an APB peripheral (0x3FF40000.., 0x60000000..): APB cycles
     uint32_t periph_store_apb;// APB bus busy per peripheral store (later MMIO accesses and MEMW wait for it)
-    uint32_t cache_hit;       // extra cycles for a flash fetch/load that hits the cache
+    uint32_t cache_hit;       // extra cycles for an instruction fetch that hits the cache
+    uint32_t cache_hit_data;  // extra cycles for a data load that hits the cache (flash or PSRAM)
     uint32_t cache_miss;      // fixed extra cycles per refill on top of the SPI line read
     uint32_t cache_size;      // bytes (PRO CPU cache)
     uint32_t cache_ways;
     uint32_t cache_line;      // bytes
+    uint32_t rtcf_load;       // extra cycles for a load from RTC FAST memory (0x3FF80000)
+    uint32_t rtcs_load_apb;   // load from RTC SLOW memory (0x50000000): APB cycles
+    uint32_t rom_load;        // extra cycles for a data load from ROM (0x3FF90000, 0x40000000)
+    uint32_t psram_mhz;       // PSRAM SPI clock for cache refills and stores (40 or 80)
+    uint32_t psram_miss;      // fixed extra cycles per PSRAM transfer on top of the SPI time
+    uint32_t psram_wb;        // 0: PSRAM stores are written through (no allocate); 1: write-back, write-allocate
     uint32_t rom_call;        // cycles charged for a C-implemented ROM function call (plus its own time)
     uint32_t rom_printf_char; // cycles per character in ets_printf (plus UART FIFO waits)
 } x32_costs;
@@ -123,7 +130,7 @@ typedef struct {
     uint32_t br;                           // boolean registers b0..b15
     uint32_t fcr, fsr;
     uint32_t misc[4];
-    uint32_t acc_lo, acc_hi, m[4];         // MAC16 state (kept for RSR/WSR; ops not modelled)
+    uint32_t acc_lo, acc_hi, m[4];         // MAC16 state
     uint32_t sr_other[256];
     int waiting;
 } x32_cpu_t;
@@ -138,6 +145,7 @@ typedef struct {
     uint64_t rdy[64];         // scoreboard: cycle at which physical AR[i] is ready
     uint64_t frdy[16];        // ... FR[i]
     uint64_t brdy;            // ... any boolean register
+    uint64_t accrdy;          // ... MAC16 accumulator (RSR ACCLO/ACCHI waits for it)
     uint64_t cat[X32_C_N];    // cycles per category (whole run)
     int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit)
     const char *stop_why;
@@ -151,9 +159,12 @@ typedef struct {
     int flash_addr_lines;     // address phase lines (1 for DOUT/QOUT, 2 DIO, 4 QIO)
     int flash_mhz;            // SPI flash clock
     int flash_dummy;          // dummy clocks of the read command
-    uint16_t mmu[256];        // PRO CPU flash MMU: virtual 64 KiB page -> flash page, 0x100 = invalid
+    uint16_t mmu[384];        // PRO CPU flash MMU table (0x3FF10000): virtual 64 KiB page -> flash page, 0x100 = invalid. Entries 0..63 DROM, 64..255 instruction bus
     bool cache_on;
     uint32_t entry;           // image entry point
+    int core;                 // core whose state is in X / XE right now: X32_PRO or X32_APP (smp32.c)
+    int smp;                  // 1 once the APP CPU has been started: WAITI no longer halts, x32_run_smp interleaves the cores
+    unsigned smp_quantum;     // cycles a core runs ahead of the other before they swap (default 32)
 } x32_emu_t;
 
 extern x32_cpu_t X;
@@ -172,6 +183,23 @@ void x32_halt(const char *why);
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
 
+// smp32.c: the two cores. X / XE always hold the *running* core; the other one is parked in a table, and
+// switching copies state (nothing else in the emulator needs to know which core runs). Cores take turns in slices
+// of XE.smp_quantum cycles, the one that is behind in time goes first, so shared-memory traffic interleaves within
+// one quantum of the real order. A core's time is its own XE.cycles / CCOUNT; XE.tick never goes backwards.
+enum { X32_PRO = 0, X32_APP = 1 };
+void x32_smp_reset(void);                          // both cores parked in reset, PRO is the running one (call after x32_cpu_reset)
+void x32_app_start(uint32_t entry);                // release the APP CPU at `entry` (clock now = PRO's time); no-op if running
+void x32_app_stop(void);                           // hold the APP CPU in reset
+int  x32_app_running(void);
+int  x32_core_cur(void);
+uint32_t *x32_core_intpend(int core);              // INTERRUPT bits of a core (the running one or the parked one): interrupt matrix output
+uint32_t x32_core_ccount(int core);
+void x32_run_smp(uint64_t max_cycles);             // like x32_run for the whole chip: min over running cores' time reaches max_cycles
+void x32_appcpu_ctrl_written(void);                // DPORT_APPCPU_CTRL_A (0x3FF0002C RESETTING), _B (CLKGATE_EN), _C (RUNSTALL), _D (boot address) were written
+void x32_prof_set_core(int core);                  // weak no-op unless the profiler overrides it
+uint64_t x32_core_cycles(int core), x32_core_insns(int core);
+
 // mem32.c: data access. *cost gets the extra cycles of the access (cache refill, peripheral wait).
 // A fault raises the exception and longjmps out of the instruction.
 uint32_t x32_load(uint32_t a, int size, uint32_t pc, uint32_t *cost);
@@ -179,11 +207,32 @@ void     x32_store(uint32_t a, uint32_t v, int size, uint32_t pc, uint32_t *cost
 const uint8_t *x32_fetch_ptr(uint32_t pc, uint32_t *cost);   // NULL: fetch error (exception already raised)
 int  x32_flash_map(uint32_t vaddr, uint32_t *flash_off);     // 1 if vaddr is mapped flash
 void x32_mem_reset(void);
-void x32_cache_flush(void);
-uint64_t x32_cache_hits(void), x32_cache_misses(void);
 uint32_t x32_flash_line_cycles(void);                         // CPU cycles of one cache line read from flash
 uint8_t *x32_ram_ptr(uint32_t a, uint32_t len);               // host pointer for SRAM/RTC ranges, NULL otherwise
 extern volatile int x32_fault;                                // set when an access raised an exception
+
+// cache32.c: per-core flash/PSRAM cache, flash MMU tables, DPORT cache registers (docs/ESP32.md, "Memory and cache")
+enum { X32_CA_OK = 0, X32_CA_UNMAPPED, X32_CA_OFF, X32_CA_MASKED };
+typedef struct {
+    uint64_t i_hits, i_misses, d_hits, d_misses;   // instruction fetches / data accesses (flash and PSRAM)
+    uint64_t psram_misses, psram_stores;           // line refills from PSRAM, write-through stores
+    uint64_t evictions, writebacks;                // valid lines replaced, dirty PSRAM lines written back
+    uint64_t flushes, enables;                     // DPORT flush requests, cache enables
+} x32_cache_stats;
+extern x32_cache_stats X32S;
+#define x32_core (XE.core)                                      // core whose cache/MMU the next access uses (0 PRO, 1 APP): the running core, smp32.c
+extern uint8_t *x32_psram; extern uint32_t x32_psram_size;    // PSRAM at 0x3F800000 (0 = none)
+int  x32_psram_init(uint32_t size);                           // size in bytes (max 4 MiB); 0 removes the PSRAM
+void x32_cache_reset(void);                                   // power-on: PRO cache on, APP off, MMU entries invalid
+void x32_cache_flush(void);                                   // invalidate both caches
+void x32_cache_flush_core(int core);
+void x32_mmu_set(int core, unsigned idx, uint16_t val);
+int  x32_cache_reg_read(uint32_t a, uint32_t *v);             // DPORT cache registers and MMU tables; 1 = handled
+int  x32_cache_reg_write(uint32_t a, uint32_t v);
+int  x32_cache_flash(uint32_t a, int data, uint32_t *off, uint32_t *cost);                 // X32_CA_*; adds hit/refill cycles to *cost
+int  x32_cache_psram(uint32_t a, uint32_t size, int write, uint32_t *off, uint32_t *cost);
+uint32_t x32_psram_line_cycles(void);
+uint64_t x32_cache_hits(void), x32_cache_misses(void);
 
 // periph32.c
 uint32_t x32_peri_read(uint32_t a, uint32_t pc);

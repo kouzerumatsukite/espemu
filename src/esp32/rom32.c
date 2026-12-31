@@ -190,6 +190,7 @@ static void f_i2c_r(void) { charge(X32C.rom_call + 40); rom_ret(0); }
 static void f_txone(void) { x32_uart_tx((uint8_t)arg(0)); charge(X32C.rom_printf_char); rom_ret(0); }
 static void f_txflush(void) { charge(X32C.rom_call); rom_ret(0); }
 static void f_ccount(void) { rom_ret(x32_ccount()); }
+static void f_set_appcpu_boot_addr(void) { uint32_t v = arg(0); x32_peri_write(0x3FF00038u, v, X.pc); charge(X32C.rom_call); rom_ret(0); }   // DPORT_APPCPU_CTRL_D
 static void f_nop0(void) { charge(X32C.rom_call); rom_ret(0); }
 static void f_reset_reason(void) { charge(X32C.rom_call); rom_ret(1); }     // POWERON_RESET
 static void f_xtal(void) { charge(X32C.rom_call); rom_ret(XE.xtal_mhz * 1000000u); }
@@ -198,6 +199,7 @@ static void f_memmove(void) { rom_memcpy(1); }
 
 static const rom_fn table[] = {
     { 0x40007d54, "ets_printf", f_printf },
+    { 0x4000689C, "ets_set_appcpu_boot_addr", f_set_appcpu_boot_addr },
     { 0x40008534, "ets_delay_us", f_delay },
     { 0x40008550, "ets_update_cpu_frequency_rom", f_set_freq },
     { 0x4000855c, "ets_get_cpu_frequency", f_get_freq },
