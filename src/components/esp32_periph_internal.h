@@ -66,6 +66,7 @@ void esp32_rtc_init(void);
 void esp32_uart_init(void);
 void esp32_gpio_init(void);
 void esp32_timg_init(void);
+void esp32_timg_group_reset(int idx, uint64_t cyc);
 void esp32_i2c_init(void);
 void esp32_ledc_init(void);
 void esp32_efuse_init(void);

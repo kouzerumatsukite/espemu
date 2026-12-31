@@ -47,6 +47,14 @@ static void periph_on(uint32_t bit)
     REG32(DPORT_RST_EN) |= bit;
     REG32(DPORT_RST_EN) &= ~bit;
 }
+// Resetting a timer group (DPORT_PERIP_RST_EN bit 13/15) also resets its watchdog to flash-boot mode, which resets the chip
+// about 0.3 s later (the first board run of hwtest_all hit rst:0x7 this way). So only the clock is enabled for TIMG0, and
+// the watchdog is disabled again anyway.
+static void wdt_off_again(void)
+{
+    REG32(0x3FF5F064u) = 0x50D83AA1u; REG32(0x3FF5F048u) = 0; REG32(0x3FF5F064u) = 0;
+    REG32(0x3FF60064u) = 0x50D83AA1u; REG32(0x3FF60048u) = 0; REG32(0x3FF60064u) = 0;
+}
 
 // ------------------------------------------------------------------ SPI3 (VSPI), master, no pins
 #define SPI3 0x3FF65000u
@@ -258,7 +266,8 @@ static uint32_t IRAM tg_irq_once(uint32_t ticks)
 
 static void run_timg(void)
 {
-    periph_on(1u << 13);                                              // DPORT_TIMERGROUP_CLK_EN
+    REG32(DPORT_CLK_EN) |= 1u << 13;                                  // DPORT_TIMERGROUP_CLK_EN (no reset pulse: it re-arms the watchdog)
+    wdt_off_again();
     // rate: ticks of timer 0 (APB / 2) per 10000 CPU cycles
     REG32(TG0 + 0x00) = 0; REG32(TG0 + 0x18) = 0; REG32(TG0 + 0x1C) = 0; REG32(TG0 + 0x20) = 1;
     REG32(TG0 + 0x00) = (1u << 31) | (1u << 30) | (2u << 13);

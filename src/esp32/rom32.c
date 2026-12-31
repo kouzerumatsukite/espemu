@@ -192,7 +192,7 @@ static void f_txflush(void) { charge(X32C.rom_call); rom_ret(0); }
 static void f_ccount(void) { rom_ret(x32_ccount()); }
 static void f_set_appcpu_boot_addr(void) { uint32_t v = arg(0); x32_peri_write(0x3FF00038u, v, X.pc); charge(X32C.rom_call); rom_ret(0); }   // DPORT_APPCPU_CTRL_D
 static void f_nop0(void) { charge(X32C.rom_call); rom_ret(0); }
-static void f_reset_reason(void) { charge(X32C.rom_call); rom_ret(1); }     // POWERON_RESET
+static void f_reset_reason(void) { charge(X32C.rom_call); rom_ret((uint32_t)x32_last_reset); }     // 1 POWERON_RESET, else the cause of the last reboot
 static void f_xtal(void) { charge(X32C.rom_call); rom_ret(XE.xtal_mhz * 1000000u); }
 static void f_memcpy(void) { rom_memcpy(0); }
 static void f_memmove(void) { rom_memcpy(1); }

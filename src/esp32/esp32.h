@@ -147,7 +147,8 @@ typedef struct {
     uint64_t brdy;            // ... any boolean register
     uint64_t accrdy;          // ... MAC16 accumulator (RSR ACCLO/ACCHI waits for it)
     uint64_t cat[X32_C_N];    // cycles per category (whole run)
-    int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit)
+    int stop;                 // nonzero: stop running (1 halt, 2 limit, 3 quit, 4 reset requested: main reboots the chip)
+    int reboot_cause;         // ROM reset reason (rst:0x..) for stop == 4
     const char *stop_why;
     bool trace;               // --trace: one line per instruction to stderr
     uint64_t trace_left;
@@ -180,6 +181,9 @@ uint32_t x32_ccount(void);
 static inline uint32_t *x32_areg(unsigned n) { return &X.ar[(X.wb * 4 + n) & 63]; }
 void x32_exception(uint32_t cause, uint32_t vaddr, uint32_t pc);
 void x32_halt(const char *why);
+extern int x32_wdt_resets;                         // --wdt: 1 (default) watchdog resets reboot the chip, 0 they are ignored
+extern int x32_last_reset;                         // reset reason of the current boot (ROM rtc_get_reset_reason), 1 = power on
+void x32_peri_reboot(void);                        // peripherals back to their reset state, RTC and power-on state kept
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
 

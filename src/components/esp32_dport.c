@@ -54,6 +54,10 @@ static void wr(void *ctx, uint32_t off, uint32_t v, uint64_t cyc)
     }
     if (off < sizeof regs) regs[off >> 2] = v;
     if (off == D_CPU_PER_CONF) { esp32_clk_cfg.cpuperiod_sel = v & 3; esp32_clk_update(cyc); }
+    if (off == D_PERIP_RST_EN) {
+        if (v & (1u << 13)) esp32_timg_group_reset(0, cyc);
+        if (v & (1u << 15)) esp32_timg_group_reset(1, cyc);
+    }
     if (wr_hook) wr_hook(off, v, cyc);
 }
 

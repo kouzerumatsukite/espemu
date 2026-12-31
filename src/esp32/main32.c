@@ -21,6 +21,7 @@ static void usage(int code)
         "  --ms N                stop after N ms of emulated time (default 10000)\n"
         "  --cycles N            stop after N CPU cycles\n"
         "  --serial-in TEXT      bytes for UART0 RX (\\n, \\r and \\xHH escapes)\n"
+        "  --wdt on|off          watchdog resets reboot the chip with the ROM banner (default on); off ignores them\n"
         "  --cpenable            start with CPENABLE = 1 (FPU on). Default 0: the bootloader is not known to enable it\n"
         "  --flash-mode M        qio | qout | dio | dout: override the image header for cache refill timing\n"
         "  --flash-mhz N         flash SPI clock for cache refills (default: from the image header)\n"
@@ -63,6 +64,59 @@ static size_t unescape(const char *s, uint8_t *out, size_t cap)
 
 static const char *cat_name[X32_C_N] = { "issue", "interlock", "branch", "ifetch", "dfetch", "periph", "div", "exc", "rom" };
 
+static int cpen_flag;
+static const char *image_path;
+static st7735_cfg_t *g_tft; static int g_tft_bus;
+
+// Reset the chip and enter the app the way the bootloader does (the ROM and the second-stage bootloader are not run).
+static int enter_app(int first, int cause)
+{
+    x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
+    x32_mem_reset();
+    if (first) x32_peri_reset(); else x32_peri_reboot();
+    if (first) x32_display_attach(g_tft, g_tft_bus);
+    x32_cpu_reset();
+    x32_smp_reset();
+    char err[256];
+    if (first) {
+        if (x32_load_image(image_path, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return -1; }
+    } else {
+        // The bootloader loads the app again: RAM segments are copied back, the flash MMU is programmed again.
+        if (x32_load_image(image_path, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return -1; }
+        X.ccount_adj = (uint32_t)0 - (uint32_t)XE.cycles;       // CCOUNT restarts at 0
+    }
+    x32_rom_install();
+    x32_last_reset = cause;
+    X.pc = XE.entry;
+    X.ps = X32_PS_WOE | X32_PS_UM | (2u << X32_PS_CALLINC_SH);
+    X.wb = 0; X.ws = 1;
+    X.ar[1] = 0x3FFE3F20u;                   // bootloader stack (inferred: ROM/bootloader stack top region)
+    // The bootloader's own frame may be spilled by a window overflow: its base save area (a1 - 12)
+    // has to point at a stack frame of its caller, as on the chip. Give it one just above.
+    { uint32_t up = X.ar[1] + 0x40; uint8_t *sp = x32_ram_ptr(X.ar[1] - 12, 4); if (sp) memcpy(sp, &up, 4); }
+    X.ar[8] = (2u << 30) | 0x00000000u;      // return address of the bootloader frame: returning there halts
+    X.cpenable = cpen_flag ? 1 : 0;
+    return 0;
+}
+
+// What the ROM prints on every reset (the user's board log, hwtest_all): reason, boot mode, flash configuration.
+static void reset_banner(int cause)
+{
+    static const struct { int n; const char *s; } names[] = {
+        { 1, "POWERON_RESET" }, { 3, "SW_RESET" }, { 4, "OWDT_RESET" }, { 5, "DEEPSLEEP_RESET" }, { 6, "SDIO_RESET" },
+        { 7, "TG0WDT_SYS_RESET" }, { 8, "TG1WDT_SYS_RESET" }, { 9, "RTCWDT_SYS_RESET" }, { 10, "INTRUSION_RESET" },
+        { 11, "TGWDT_CPU_RESET" }, { 12, "SW_CPU_RESET" }, { 13, "RTCWDT_CPU_RESET" }, { 14, "EXT_CPU_RESET" },
+        { 15, "RTCWDT_BROWN_OUT_RESET" }, { 16, "RTCWDT_RTC_RESET" } };
+    const char *nm = "UNKNOWN";
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) if (names[i].n == cause) nm = names[i].s;
+    char buf[400];
+    int n = snprintf(buf, sizeof buf, "ets Jun  8 2016 00:22:57\r\n\r\nrst:0x%x (%s),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n"
+                     "configsip: 0, SPIWP:0xee\r\nclk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00\r\n"
+                     "mode:%s, clock div:2\r\n", cause, nm,
+                     XE.flash_lines == 4 ? (XE.flash_addr_lines == 4 ? "QIO" : "QOUT") : (XE.flash_addr_lines == 2 ? "DIO" : "DOUT"));
+    for (int i = 0; i < n; i++) x32_uart_tx((uint8_t)buf[i]);
+}
+
 int main(int argc, char **argv)
 {
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
@@ -81,6 +135,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--cycles")) max_cycles = strtoull(NEXT(), NULL, 0);
         else if (!strcmp(a, "--serial-in")) serial = NEXT();
         else if (!strcmp(a, "--cpenable")) cpen = 1;
+        else if (!strcmp(a, "--wdt")) { const char *m = NEXT(); x32_wdt_resets = !strcmp(m, "on") ? 1 : !strcmp(m, "off") ? 0 : (usage(2), 1); }
         else if (!strcmp(a, "--flash-mode")) {
             const char *m = NEXT();
             x32_flash_mode_override = !strcmp(m, "qio") ? 0 : !strcmp(m, "qout") ? 1 : !strcmp(m, "dio") ? 2 : !strcmp(m, "dout") ? 3 : (usage(2), 0);
@@ -110,27 +165,9 @@ int main(int argc, char **argv)
     XE.trace_left = trace;
 
     if (psram_size && x32_psram_init(psram_size)) { fprintf(stderr, "esp32emu: out of memory for PSRAM\n"); return 1; }
-    x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
-    x32_mem_reset();
-    x32_peri_reset();
-    x32_display_attach(&tft, tft_bus);
-    x32_cpu_reset();
-    x32_smp_reset();
-    char err[256];
-    if (x32_load_image(image, err, sizeof err)) { fprintf(stderr, "esp32emu: %s\n", err); return 1; }
+    image_path = image; cpen_flag = cpen; g_tft = &tft; g_tft_bus = tft_bus;
+    if (enter_app(1, 1)) return 1;
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
-    x32_rom_install();
-
-    // Enter the app as the bootloader does: CALLX8 entry with interrupts off, windowed code, a ROM stack.
-    X.pc = XE.entry;
-    X.ps = X32_PS_WOE | X32_PS_UM | (2u << X32_PS_CALLINC_SH);
-    X.wb = 0; X.ws = 1;
-    X.ar[1] = 0x3FFE3F20u;                   // bootloader stack (inferred: ROM/bootloader stack top region)
-    // The bootloader's own frame may be spilled by a window overflow: its base save area (a1 - 12)
-    // has to point at a stack frame of its caller, as on the chip. Give it one just above.
-    { uint32_t up = X.ar[1] + 0x40; uint8_t *sp = x32_ram_ptr(X.ar[1] - 12, 4); if (sp) memcpy(sp, &up, 4); }
-    X.ar[8] = (2u << 30) | 0x00000000u;      // return address of the bootloader frame: returning there halts
-    X.cpenable = cpen ? 1 : 0;
     if (serial) { uint8_t buf[4096]; size_t n = unescape(serial, buf, sizeof buf); x32_uart_rx_push(buf, n); }
 
     uint32_t prof_pc = 0;
@@ -145,7 +182,14 @@ int main(int argc, char **argv)
 
     clock_t t0 = clock();
     uint64_t lim_tick = (uint64_t)(ms * 480000.0);
-    while (!XE.stop) {
+    while (XE.stop == 4 || !XE.stop) {
+        if (XE.stop == 4) {
+            // A reset was requested by a watchdog, RTC_CNTL or software: ROM banner, then the app starts again.
+            int cause = XE.reboot_cause; XE.stop = 0; XE.stop_why = NULL;
+            if (enter_app(0, cause)) { XE.stop = 1; XE.stop_why = "cannot reload the app"; break; }
+            reset_banner(cause);
+            continue;
+        }
         uint64_t chunk = XE.cycles + 100000;
         if (max_cycles && chunk > max_cycles) chunk = max_cycles;
         if (prof_pc && !x32_prof_on) {

@@ -11,6 +11,7 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- 2026-12-31 16:10 UTC — Claude: `esp32emu` models resets: watchdog (TIMG0/1, RTC) and software resets reboot the chip with the ROM banner and `rst:0x..` reason, `--wdt off` opts out; a timer-group reset via DPORT_PERIP_RST_EN brings back the flash-boot watchdog. Cause: the first real-board run of `hwtest_all` reset with `rst:0x7` because its TIMG0 test pulsed that reset. `hwtest_all` v2 (`HWT begin hwtest_all v2`) no longer does, and `hwtest_all_flash0x0.bin` is rebuilt.
 - 2026-12-31 15:40 UTC — Claude: `examples/esp32/hwtest_all/hwtest_all_flash0x0.bin`, a merged flash image for `write_flash 0x0` (IDF v5.3.2 bootloader at 0x1000, `partitions.csv` at 0x8000, `hwtest_all.bin` at 0x10000); boots in `esp32emu`.
 - 2026-12-31 08:20 UTC — Claude: ESP32 front ends: `esp8266emu --chip esp32` hands over to `esp32emu`; the web UI has an ESP32 cycle profile card backed by `POST /api/esp32/profile`; the ESP32 module and profile cards are now registered with the tiling layout (the modules card was never shown before).
 

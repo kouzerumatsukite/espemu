@@ -452,7 +452,7 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v1 (HWTEST23 + HWTEST24)\r\n");
+    puts_("\r\nHWT begin hwtest_all v2 (HWTEST23 + 24 + 25)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif

@@ -125,6 +125,19 @@ class Esp32Tests(unittest.TestCase):
             self.assertIn('_WindowOverflow8', prof.read_text())
             self.assertRegex(lines.read_text(), r'\n400d[0-9a-f]{4} \d+ \d+ [0-9.]+ .* fib\+0x')
 
+    def test_watchdog_reset_reboots_like_the_board(self):
+        # tests/fixtures/hwtest_all_v1_wdt_reset.bin is the first hwtest_all image: it pulsed DPORT_PERIP_RST_EN for the timer
+        # group, which brings the TIMG0 flash-boot watchdog back, and the real board answered with rst:0x7 about 0.3 s later,
+        # over and over. The emulator reboots with the same ROM banner; --wdt off ignores the watchdog.
+        fx = ROOT / 'tests' / 'fixtures' / 'hwtest_all_v1_wdt_reset.bin'
+        out = run('-q', '--ms', '6000', fx)[1]
+        self.assertGreaterEqual(out.count('HWT begin'), 2)
+        self.assertIn('rst:0x7 (TG0WDT_SYS_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)', out)
+        self.assertNotIn('HWT end', out)
+        out = run('-q', '--wdt', 'off', '--ms', '12000', fx)[1]
+        self.assertEqual(out.count('HWT begin'), 1)
+        self.assertIn('HWT end', out)
+
     def test_hwtest24_runs_and_reports_the_cache_model(self):
         # hwtest_all (HWTEST23 + 24 + 25 in one image: what the user flashes on a board) runs unchanged in the
         # emulator and the report script recovers the cache geometry of the cost table from its probes.
