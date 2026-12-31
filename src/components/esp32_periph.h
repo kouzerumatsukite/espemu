@@ -62,9 +62,9 @@ uint32_t esp32_irq_pending(int core);
 void     esp32_irq_set(int source, int level);                 // both cores
 void     esp32_irq_set_core(int core, int source, int level);
 int      esp32_irq_level(int core, int source);
-typedef void (*esp32_irq_set_fn)(int source, int level);           // PRO CPU (core 0) source level changed
-typedef void (*esp32_irq_route_fn)(int source, int line);          // PRO CPU map register write: line 0..31, -1 = disconnected
-void     esp32_irq_set_sinks(esp32_irq_set_fn set, esp32_irq_route_fn route);   // optional: forward core 0 to an external matrix
+typedef void (*esp32_irq_set_fn)(int core, int source, int level);  // a core's source level changed
+typedef void (*esp32_irq_route_fn)(int core, int source, int line); // map register write of that core: line 0..31, -1 = disconnected
+void     esp32_irq_set_sinks(esp32_irq_set_fn set, esp32_irq_route_fn route);   // optional: forward both cores to an external matrix
 uint32_t esp32_irq_generation(void);           // increments whenever esp32_irq_pending may have changed
 
 // ---- resets requested by watchdogs / RTC_CNTL (poll after esp32_periph_event or a write) ---------------------------------
@@ -83,6 +83,7 @@ uint64_t esp32_uart_tx_wait(int port, uint64_t cyc);               // CPU cycles
 
 typedef void (*esp32_gpio_out_fn)(int pin, int level, uint64_t cyc);
 void     esp32_gpio_set_out_hook(esp32_gpio_out_fn fn);          // called when a pin's driven level changes
+int      esp32_gpio_chip_level(int pin, uint64_t cyc);            // level the chip drives on the pad, 1 when it releases it
 void     esp32_gpio_set_input(int pin, int level, uint64_t cyc); // external drive; ignored while the pin drives itself
 int      esp32_gpio_pin_level(int pin, uint64_t cyc);
 uint32_t esp32_gpio_periph_in(int signal, uint64_t cyc);         // level of a peripheral input signal (matrix, IO_MUX)

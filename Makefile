@@ -13,7 +13,7 @@ SRC = src/cpu.c src/soc.c src/rom.c src/crypto.c src/main.c src/chip_profile.c $
 HEADERS = $(wildcard src/*.h src/components/*.h)
 # Classic ESP32 (LX6) runner with the cycle model: separate binary, shares no code with the ESP8266 emulator.
 # Wildcards: a thread adds files under src/esp32/ or src/components/esp32_*.c without touching this line.
-ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c) src/components/tft_spi.c src/components/png_writer.c
+ESP32_SRC = $(wildcard src/esp32/*.c src/components/esp32_*.c) src/components/tft_spi.c src/components/ssd1306.c src/components/png_writer.c
 ESP32_HEADERS = $(wildcard src/esp32/*.h src/components/esp32_*.h) src/esp32/rom/vectors.inc
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 WIN_GUI_LDFLAGS := $(if $(filter Windows_NT,$(OS)),-mconsole -lcomdlg32,)

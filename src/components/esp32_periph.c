@@ -129,14 +129,14 @@ extern uint8_t esp32_irq_map[2][ESP32_NUM_IRQ_SOURCES];    // esp32_dport.c: 5-b
 static esp32_irq_set_fn irq_set_sink;
 static esp32_irq_route_fn irq_route_sink;
 void esp32_irq_set_sinks(esp32_irq_set_fn set, esp32_irq_route_fn route) { irq_set_sink = set; irq_route_sink = route; }
-void esp32_irq_route_changed(int source, int line) { if (irq_route_sink) irq_route_sink(source, line); }
+void esp32_irq_route_changed(int core, int source, int line) { if (irq_route_sink) irq_route_sink(core, source, line); }
 
 void esp32_irq_set_core(int core, int s, int level)
 {
     if (s < 0 || s >= ESP32_NUM_IRQ_SOURCES) return;
     uint32_t *w = &src_level[core & 1][s >> 5], m = 1u << (s & 31);
     uint32_t n = level ? (*w | m) : (*w & ~m);
-    if (n != *w) { *w = n; esp32_irq_gen++; if (core == 0 && irq_set_sink) irq_set_sink(s, level != 0); }
+    if (n != *w) { *w = n; esp32_irq_gen++; if (irq_set_sink) irq_set_sink(core & 1, s, level != 0); }
 }
 void esp32_irq_set(int s, int level) { esp32_irq_set_core(0, s, level); esp32_irq_set_core(1, s, level); }
 int esp32_irq_level(int core, int s) { return s >= 0 && s < ESP32_NUM_IRQ_SOURCES && (src_level[core & 1][s >> 5] >> (s & 31) & 1); }
@@ -170,7 +170,7 @@ void esp32_periph_reset(int cold)
         esp32_clk.rtc_hz = esp32_clk.rtc_hz ? esp32_clk.rtc_hz : 150000u;
     }
     memset(src_level, 0, sizeof src_level); esp32_irq_gen++;
-    if (irq_route_sink) for (int s = 0; s < ESP32_NUM_IRQ_SOURCES; s++) irq_route_sink(s, -1);
+    if (irq_route_sink) for (int c = 0; c < 2; c++) for (int s = 0; s < ESP32_NUM_IRQ_SOURCES; s++) irq_route_sink(c, s, -1);
     rst_scope = 0;
     for (int i = 0; i < nwin; i++) if (wins[i].ops.reset) wins[i].ops.reset(wins[i].ctx, cold);
     esp32_clk_update(esp32_dom_apb.base);        // after every window has reset its clock selection

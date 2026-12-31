@@ -11,6 +11,9 @@ extern int x32_flash_mode_override;
 int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
 void x32_display_attach(st7735_cfg_t *cfg, int bus);
 void x32_display_finish(void);
+int x32_oled_option(const char *name, const char *val);
+void x32_oled_attach(void);
+void x32_oled_finish(void);
 
 static void usage(int code)
 {
@@ -28,7 +31,7 @@ static void usage(int code)
         "  --psram-mhz N         PSRAM SPI clock for cache refills and stores (40 or 80, default 40)\n"
         "  --xtal N              crystal MHz (default 40)\n"
         "  --cycle-model FILE    load cost table overrides ('name value' lines); --print-cycle-model shows the table\n"
-        "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause)\n"
+        "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause); the APP CPU, if it ran, goes to FILE.app\n"
         "  --prof-lines FILE     per-instruction-address cycles\n"
         "  --prof-folded FILE    call stacks with cycles (flamegraph.pl / speedscope 'folded' format)\n"
         "  --prof-from SYMBOL    start profiling when PC first reaches SYMBOL (e.g. loop); default: from the entry\n"
@@ -42,6 +45,10 @@ static void usage(int code)
         "  --tft-out FILE.png    write the screen at the end of the run\n"
         "  --uart1-in TEXT       bytes on UART1 RX (same escapes as --serial-in), one per frame time; --uart1-in-ms N: first byte N ms from start (default 0)\n"
         "  --uart1-out FILE      bytes UART1 transmits (also what UHCI0 DMA sends)\n"
+        "  --oled-i2c SDA,SCL[,ADDR]  SSD1306 on bit-banged I2C GPIO pins (addr default 0x3C, external pull-ups assumed)\n"
+        "  --oled-spi MOSI,SCK,DC[,CS]  SSD1306 on bit-banged SPI GPIO pins (CS optional)\n"
+        "  --oled-size WxH       panel size (default 128x64); --oled-controller ssd1306|sh1106|ssd1309\n"
+        "  --oled-out FILE.png   write the OLED picture at the end of the run\n"
         "  -q                    no emulator messages (UART output still goes to stdout)\n"
         "  -h, --help            this text\n"
         "Timing values are inferred until a board run confirms them: see docs/ESP32.md.\n");
@@ -103,6 +110,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--trace")) { XE.trace = true; trace = strtoull(NEXT(), NULL, 0); }
         else if (!strcmp(a, "--stats-json")) stats_json = NEXT();
         else if (!strcmp(a, "-q")) x32_quiet = 1;
+        else if (i + 1 < argc && x32_oled_option(a, argv[i + 1])) i++;
         else if (i + 1 < argc && x32_display_option(a, argv[i + 1], &tft, &tft_bus)) i++;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(2); }
         else image = a;
@@ -120,6 +128,7 @@ int main(int argc, char **argv)
     x32_mem_reset();
     x32_peri_reset();
     x32_display_attach(&tft, tft_bus);
+    x32_oled_attach();
     x32_cpu_reset();
     x32_smp_reset();
     char err[256];
@@ -158,7 +167,7 @@ int main(int argc, char **argv)
         if (max_cycles && chunk > max_cycles) chunk = max_cycles;
         if (prof_pc && !x32_prof_on) {
             uint64_t end = chunk;
-            while (!XE.stop && XE.cycles < end && X.pc != prof_pc) x32_step();
+            while (!XE.stop && XE.cycles < end && X.pc != prof_pc) x32_step_smp();    // either core may reach the symbol
             if (X.pc == prof_pc) { x32_prof_enable(true); x32_prof_call(prof_pc, 0); if (!x32_quiet) x32_log("profiling from %s at cycle %llu", prof_from, (unsigned long long)XE.cycles); }
         } else x32_run_smp(chunk);
         if (max_cycles && XE.cycles >= max_cycles) { XE.stop = 2; XE.stop_why = "cycle limit"; }
@@ -167,17 +176,26 @@ int main(int argc, char **argv)
     }
     if (x32_uart1_out) fclose(x32_uart1_out);
     x32_display_finish();
+    x32_oled_finish();
     double host = (double)(clock() - t0) / CLOCKS_PER_SEC;
     fflush(stdout);
 
-    uint64_t tot = XE.cycles;
+    // The summary is the PRO CPU's; the APP CPU, if it ran, follows on its own line. (XE.cycles/insns/cat are those of whichever
+    // core happens to be running when the run stops.)
+    uint64_t tot = x32_core_cycles(0), insns0 = x32_core_insns(0);
+    const uint64_t *cat0 = x32_core_cat(0);
+    int app = x32_app_running() || x32_core_insns(1) > 0;
     if (!x32_quiet) {
         fprintf(stderr, "[esp32] stopped: %s at pc %08x\n", XE.stop_why ? XE.stop_why : "?", X.pc);
         fprintf(stderr, "[esp32] %llu cycles, %llu instructions, CPI %.3f, %.3f ms emulated at %u MHz, host %.2f s (%.1f MIPS)\n",
-                (unsigned long long)tot, (unsigned long long)XE.insns, XE.insns ? (double)tot / (double)XE.insns : 0.0,
-                (double)XE.tick / 480000.0, XE.cpu_mhz, host, host > 0 ? (double)XE.insns / host / 1e6 : 0.0);
+                (unsigned long long)tot, (unsigned long long)insns0, insns0 ? (double)tot / (double)insns0 : 0.0,
+                (double)XE.tick / 480000.0, XE.cpu_mhz, host, host > 0 ? (double)(x32_core_insns(0) + x32_core_insns(1)) / host / 1e6 : 0.0);
         fprintf(stderr, "[esp32] cycles by cause:");
-        for (int i = 0; i < X32_C_N; i++) fprintf(stderr, " %s %.1f%%", cat_name[i], tot ? 100.0 * (double)XE.cat[i] / (double)tot : 0.0);
+        for (int i = 0; i < X32_C_N; i++) fprintf(stderr, " %s %.1f%%", cat_name[i], tot ? 100.0 * (double)cat0[i] / (double)tot : 0.0);
+        if (app) {
+            uint64_t ac = x32_core_cycles(1), ai = x32_core_insns(1);
+            fprintf(stderr, "\n[esp32] APP CPU: %llu cycles, %llu instructions, CPI %.3f", (unsigned long long)ac, (unsigned long long)ai, ai ? (double)ac / (double)ai : 0.0);
+        }
         fprintf(stderr, "\n[esp32] flash cache: %llu hits, %llu misses (refill %u cycles); VSPI %llu bytes\n",
                 (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses(), x32_flash_line_cycles(),
                 (unsigned long long)x32_spi_bytes(1));
@@ -194,17 +212,35 @@ int main(int argc, char **argv)
         FILE *f = fopen(stats_json, "w");
         if (f) {
             fprintf(f, "{\"stop\":\"%s\",\"pc\":%u,\"cycles\":%llu,\"insns\":%llu,\"ms\":%.6f,\"cpu_mhz\":%u,\"cache_hits\":%llu,\"cache_misses\":%llu,\"cache_i_hits\":%llu,\"cache_i_misses\":%llu,\"cache_d_hits\":%llu,\"cache_d_misses\":%llu,\"cache_evictions\":%llu,\"psram_misses\":%llu,\"psram_stores\":%llu,\"cat\":{",
-                    XE.stop_why ? XE.stop_why : "", X.pc, (unsigned long long)tot, (unsigned long long)XE.insns, (double)XE.tick / 480000.0, XE.cpu_mhz,
+                    XE.stop_why ? XE.stop_why : "", X.pc, (unsigned long long)tot, (unsigned long long)insns0, (double)XE.tick / 480000.0, XE.cpu_mhz,
                     (unsigned long long)x32_cache_hits(), (unsigned long long)x32_cache_misses(),
                     (unsigned long long)X32S.i_hits, (unsigned long long)X32S.i_misses, (unsigned long long)X32S.d_hits, (unsigned long long)X32S.d_misses,
                     (unsigned long long)X32S.evictions, (unsigned long long)X32S.psram_misses, (unsigned long long)X32S.psram_stores);
-            for (int i = 0; i < X32_C_N; i++) fprintf(f, "%s\"%s\":%llu", i ? "," : "", cat_name[i], (unsigned long long)XE.cat[i]);
-            fprintf(f, "}}\n");
+            for (int i = 0; i < X32_C_N; i++) fprintf(f, "%s\"%s\":%llu", i ? "," : "", cat_name[i], (unsigned long long)cat0[i]);
+            fprintf(f, "}");
+            if (app) {
+                const uint64_t *cat1 = x32_core_cat(1);
+                fprintf(f, ",\"app\":{\"cycles\":%llu,\"insns\":%llu,\"cat\":{", (unsigned long long)x32_core_cycles(1), (unsigned long long)x32_core_insns(1));
+                for (int i = 0; i < X32_C_N; i++) fprintf(f, "%s\"%s\":%llu", i ? "," : "", cat_name[i], (unsigned long long)cat1[i]);
+                fprintf(f, "}}");
+            }
+            fprintf(f, "}\n");
             fclose(f);
         }
     }
     if (prof && x32_prof_dump_functions(prof)) fprintf(stderr, "esp32emu: cannot write %s\n", prof);
     if (prof_lines && x32_prof_dump_lines(prof_lines)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_lines);
     if (prof_folded && x32_prof_dump_folded(prof_folded)) fprintf(stderr, "esp32emu: cannot write %s\n", prof_folded);
+    // The APP CPU's profile goes next to the PRO CPU's with ".app" added to the name, when it ran.
+    if (x32_prof_core_used(1)) {
+        const char *base[3] = { prof, prof_lines, prof_folded };
+        int (*dump[3])(const char *, int) = { x32_prof_dump_functions_core, x32_prof_dump_lines_core, x32_prof_dump_folded_core };
+        for (int k = 0; k < 3; k++) {
+            if (!base[k]) continue;
+            char app[1100];
+            snprintf(app, sizeof app, "%s.app", base[k]);
+            if (dump[k](app, 1)) fprintf(stderr, "esp32emu: cannot write %s\n", app);
+        }
+    }
     return XE.stop == 1 && XE.stop_why && strstr(XE.stop_why, "exception") ? 3 : 0;
 }
