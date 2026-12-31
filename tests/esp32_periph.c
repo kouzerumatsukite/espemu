@@ -1,4 +1,6 @@
-// ESP32 SPI / I2S / DMA models against a fake host (flat memory, manual clock, 480 MHz ticks, APB 80 MHz).
+// ESP32 SPI / I2S / DMA models with a manual clock (XE.tick, 480 ticks per us, APB 80 MHz) and guest SRAM as DMA memory.
+#include "esp32.h"
+#include "dev32.h"
 #include "components/esp32_dma.h"
 #include "components/esp32_spi.h"
 #include "components/esp32_i2s.h"
@@ -8,16 +10,14 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
-static uint8_t mem[0x10000];                    // addresses 0x3FFB0000..0x3FFBFFFF
 #define MB 0x3FFB0000u
-static uint64_t tick;
-static int irq_level[64];
+static uint8_t *mem;
+#define tick XE.tick
 static uint32_t rd(void *c, uint32_t a) { (void)c; uint32_t v; memcpy(&v, mem + (a - MB), 4); return v; }
 static void wr(void *c, uint32_t a, uint32_t v) { (void)c; memcpy(mem + (a - MB), &v, 4); }
-static uint64_t now(void *c) { (void)c; return tick; }
-static uint64_t apb(void *c, uint64_t n) { (void)c; return n * 6; }   // 480 MHz / 80 MHz
-static void irq(void *c, int src, int lvl) { (void)c; irq_level[src] = lvl; }
-static const struct esp32_host H = { .tick_hz = 480000000ull, .rd32 = rd, .wr32 = wr, .now = now, .apb_to_ticks = apb, .irq = irq };
+static int irq_level(int src_line) { return X.intpend >> src_line & 1; }
+#define ROUTE_SPI3 3
+#define ROUTE_I2S0 5
 
 static uint8_t got[256]; static int ngot;
 static uint64_t got_tick[256];
@@ -37,7 +37,7 @@ static void run_until_idle(struct esp32_spi *s)
 static void test_spi_cpu(void)
 {
     struct esp32_spi s;
-    esp32_spi_init(&s, 3, &H);
+    esp32_spi_init(&s, 3);
     esp32_spi_set_slave(&s, slave, NULL);
     ngot = 0; tick = 1000;
     // 40 MHz: CLKDIV_PRE=0, CLKCNT_N=1, H=0, L=1 -> 2 APB per bit
@@ -71,7 +71,7 @@ static void test_spi_cpu(void)
 static void test_spi_cmd_addr_read(void)
 {
     struct esp32_spi s;
-    esp32_spi_init(&s, 2, &H);
+    esp32_spi_init(&s, 2);
     esp32_spi_set_slave(&s, slave, NULL);
     esp32_spi_write(&s, 0x18, 1u << 31);
     esp32_spi_write(&s, 0x1C, (1u << 31) | (1u << 30) | (1u << 29) | (1u << 28));   // cmd, addr, dummy, miso
@@ -93,7 +93,7 @@ static void put_desc(uint32_t a, uint32_t size, uint32_t len, int eof, uint32_t 
 static void test_spi_dma(void)
 {
     struct esp32_spi s;
-    esp32_spi_init(&s, 3, &H);
+    esp32_spi_init(&s, 3);
     esp32_spi_set_slave(&s, slave, NULL);
     ngot = 0; tick = 5000;
     for (int i = 0; i < 100; i++) mem[0x1000 + i] = (uint8_t)i;
@@ -106,13 +106,13 @@ static void test_spi_dma(void)
     esp32_spi_write(&s, 0x104, (1u << 29) | ((MB + 0x100) & 0xFFFFF));                              // OUT_LINK start
     esp32_spi_write(&s, 0x00, 1u << 18);
     CHECK(ngot == 100 && got[0] == 0 && got[99] == 99);
-    CHECK(!irq_level[ESP32_SPI_VSPI_IRQ]);
+    CHECK(!irq_level(ROUTE_SPI3));
     run_until_idle(&s);
-    CHECK(irq_level[ESP32_SPI_VSPI_IRQ]);
+    CHECK(irq_level(ROUTE_SPI3));
     CHECK(esp32_spi_read(&s, 0x114) & (1u << 5));
     CHECK(!(rd(0, MB + 0x100) & LLDESC_OWNER));                                     // owner given back
     esp32_spi_write(&s, 0x11C, 0xFFFFFFFFu);
-    CHECK(!irq_level[ESP32_SPI_VSPI_IRQ]);
+    CHECK(!irq_level(ROUTE_SPI3));
 }
 
 static int ns; static uint32_t samp[1024]; static uint64_t samp_t[1024];
@@ -125,7 +125,7 @@ static void sink(void *c, int ch, uint32_t v, int bits, uint64_t t)
 static void test_i2s_tx(void)
 {
     struct esp32_i2s s;
-    esp32_i2s_init(&s, 0, &H);
+    esp32_i2s_init(&s, 0);
     esp32_i2s_set_sink(&s, sink, NULL);
     tick = 100000; ns = 0;
     for (int i = 0; i < 256; i++) wr(0, MB + 0x2000 + 4 * i, (uint32_t)((2 * i + 1) << 16 | (2 * i)));   // L=2i, R=2i+1
@@ -145,7 +145,7 @@ static void test_i2s_tx(void)
     tick += 300 * word;
     esp32_i2s_event(&s, tick);
     CHECK(ns == 512 && samp[511] == 511);
-    CHECK(irq_level[ESP32_I2S0_IRQ]);
+    CHECK(irq_level(ROUTE_I2S0));
     CHECK(esp32_i2s_read(&s, 0x10) & (1u << 16));
 }
 
@@ -154,7 +154,7 @@ static uint32_t src(void *c, int ch, int bits, uint64_t t) { (void)c; (void)bits
 static void test_i2s_rx(void)
 {
     struct esp32_i2s s;
-    esp32_i2s_init(&s, 1, &H);
+    esp32_i2s_init(&s, 1);
     esp32_i2s_set_source(&s, src, NULL);
     tick = 1000;
     put_desc(MB + 0x300, 64, 0, 0, MB + 0x3000, 0);
@@ -171,6 +171,12 @@ static void test_i2s_rx(void)
 
 int main(void)
 {
+    x32_set_clock(240, 80);
+    x32_mem_reset();
+    x32_peri_reset();
+    mem = x32_ram_ptr(MB, 0x4000);
+    x32_irq_route(ESP32_SPI_VSPI_IRQ, ROUTE_SPI3);
+    x32_irq_route(ESP32_I2S0_IRQ, ROUTE_I2S0);
     test_spi_cpu();
     test_spi_cmd_addr_read();
     test_spi_dma();

@@ -5,7 +5,7 @@
 // BCK = I2S_CLK / BCK_DIV_NUM; a sample slot is BITS_MOD BCK cycles; WS flips every slot.
 #pragma once
 #include <stdint.h>
-#include "esp32_host.h"
+#include "dev32.h"
 #include "esp32_dma.h"
 
 #define ESP32_I2S0_BASE 0x3FF4F000u
@@ -20,7 +20,6 @@ typedef uint32_t (*esp32_i2s_src_fn)(void *ctx, int chan, int bits, uint64_t tic
 
 struct esp32_i2s {
     int port; uint32_t base;
-    const struct esp32_host *host;
     uint32_t r[0x100 / 4];
     struct esp32_dma_ch out, in;
     uint32_t txf[ESP32_I2S_FIFO_WORDS]; int tx_n, tx_head;
@@ -36,7 +35,9 @@ struct esp32_i2s {
     uint64_t t_first;              // tick TX started (for BCK/WS waveform queries)
 };
 
-void     esp32_i2s_init(struct esp32_i2s *s, int port, const struct esp32_host *h);
+void     esp32_i2s_init(struct esp32_i2s *s, int port);
+void     esp32_i2s_register(void);                    // dev32.c: registers I2S0 and I2S1 as x32 devices
+struct esp32_i2s *x32_i2s_model(int port);
 void     esp32_i2s_reset(struct esp32_i2s *s);
 uint32_t esp32_i2s_read(struct esp32_i2s *s, uint32_t off);
 void     esp32_i2s_write(struct esp32_i2s *s, uint32_t off, uint32_t v);

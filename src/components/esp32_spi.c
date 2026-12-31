@@ -36,15 +36,14 @@ static void irq_update(struct esp32_spi *s)
     uint32_t st = s->r[R_DMA_INT_RAW] & s->r[R_DMA_INT_ENA];
     s->r[R_DMA_INT_ST] = st;
     int lvl = st != 0 || ((s->r[R_SLAVE] & SLAVE_TRANS_DONE) && (s->r[R_SLAVE] & SLAVE_TRANS_INTEN));
-    if (s->host->irq) s->host->irq(s->host->ctx, irq_source(s), lvl);
+    x32_irq_set(irq_source(s), lvl);
 }
 
-void esp32_spi_init(struct esp32_spi *s, int bus, const struct esp32_host *h)
+void esp32_spi_init(struct esp32_spi *s, int bus)
 {
     memset(s, 0, sizeof *s);
     s->bus = bus;
     s->base = bus == 2 ? ESP32_SPI_HSPI_BASE : ESP32_SPI_VSPI_BASE;
-    s->host = h;
     esp32_spi_reset(s);
 }
 
@@ -121,14 +120,13 @@ static uint32_t rev_bits8(uint32_t b) { uint32_t r = 0; for (int i = 0; i < 8; i
 
 static void start_transfer(struct esp32_spi *s)
 {
-    const struct esp32_host *h = s->host;
     uint32_t u = s->r[R_USER], ctrl = s->r[R_CTRL];
     uint32_t cmdb, addrb, dummy, outb, inb;
     phase_lens(s, &cmdb, &addrb, &dummy, &outb, &inb);
     int wo = width_out(u), wi = width_in(ctrl);
-    uint64_t now = h->now(h->ctx), bit = esp32_host_ticks(h, clk_apb(s));
+    uint64_t now = XE.tick, bit = x32_apb_ticks(clk_apb(s));
     int use_dma = s->out.running || s->in.running;
-    uint64_t lead = esp32_host_ticks(h, ESP32_SPI_START_APB + (use_dma ? ESP32_SPI_DMA_START_APB : 0));
+    uint64_t lead = x32_apb_ticks(ESP32_SPI_START_APB + (use_dma ? ESP32_SPI_DMA_START_APB : 0));
     s->t_start = now;
     s->bit_ticks = bit;
     s->cs_from = now + lead - ((u & USER_CS_SETUP) ? bit : 0);
@@ -153,7 +151,7 @@ static void start_transfer(struct esp32_spi *s)
     if (nbytes_in > sizeof buf) nbytes_in = sizeof buf;
     if (outb) {
         if (s->out.running) {
-            size_t got = esp32_dma_pull(&s->out, h, buf, nbytes_out, &ev);
+            size_t got = esp32_dma_pull(&s->out, buf, nbytes_out, &ev);
             for (size_t k = got; k < nbytes_out; k++) buf[k] = 0;
         } else {
             for (uint32_t k = 0; k < nbytes_out; k++) buf[k] = tx_byte_from_w(s, k);
@@ -178,16 +176,13 @@ static void start_transfer(struct esp32_spi *s)
         if (s->slave) {
             if (k < nbytes_out && bits_left_out) in = s->slave(s->slave_ctx, 2, o, wo, tb);
             else in = s->slave(s->slave_ctx, 3, 0xFF, wi, tb);
-        } else if (h->pin_in) {
-            int l = h->pin_in(h->ctx, s->bus == 2 ? ESP32_LINE_HSPI_MISO : ESP32_LINE_VSPI_MISO);
-            in = l > 0 ? 0xFF : 0;
-        }
+        }       // no slave: MISO reads high (pulled up, inferred)
         if (ctrl & CTRL_RD_BIT_ORDER) in = rev_bits8(in);
         rx[k] = (uint8_t)in;
     }
     if (inb) {
         uint32_t n = nbytes_in;
-        if (s->in.running) esp32_dma_push(&s->in, h, rx, n, 1, &ev);
+        if (s->in.running) esp32_dma_push(&s->in, rx, n, 1, &ev);
         else for (uint32_t k = 0; k < n; k++) rx_byte_to_w(s, k, rx[k]);
     }
     uint32_t dcyc = (u & USER_DOUTDIN) ? outb : (outb + wo - 1) / wo + (inb + wi - 1) / wi;
@@ -274,4 +269,28 @@ int esp32_spi_line_level(const struct esp32_spi *s, int line, uint64_t tick)
     uint64_t bit = (tick - s->data_from) / s->bit_ticks, byte = bit / 8;
     if (byte >= s->txlog_n) return byte >= sizeof s->txlog ? -1 : 0;
     return s->txlog[byte] >> (7 - bit % 8) & 1;
+}
+
+// ---- x32 device glue: SPI2 (HSPI) and SPI3 (VSPI) ----
+static struct esp32_spi spi_m[2];
+struct esp32_spi *x32_spi_model(int bus) { return &spi_m[bus == 3]; }
+uint64_t x32_spi_bytes(int n) { return spi_m[n & 1].tx_bytes_total; }
+
+#define SPI_DEV(N, IDX, BASE) \
+    static uint32_t spi##N##_read(uint32_t a, uint32_t pc, uint32_t *x) { (void)pc; (void)x; esp32_spi_event(&spi_m[IDX], XE.tick); return esp32_spi_read(&spi_m[IDX], a - (BASE)); } \
+    static void spi##N##_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *x) { (void)pc; (void)x; esp32_spi_event(&spi_m[IDX], XE.tick); esp32_spi_write(&spi_m[IDX], a - (BASE), v); } \
+    static uint64_t spi##N##_due(void) { return esp32_spi_due(&spi_m[IDX]); } \
+    static void spi##N##_event(uint64_t t) { esp32_spi_event(&spi_m[IDX], t); } \
+    static void spi##N##_reset(bool power_on) { (void)power_on; esp32_spi_reset(&spi_m[IDX]); spi_m[IDX].bus = N; spi_m[IDX].base = BASE; }
+SPI_DEV(2, 0, ESP32_SPI_HSPI_BASE)
+SPI_DEV(3, 1, ESP32_SPI_VSPI_BASE)
+
+void esp32_spi_register(void)
+{
+    esp32_spi_init(&spi_m[0], 2);
+    esp32_spi_init(&spi_m[1], 3);
+    x32_dev_t d2 = { .name = "spi2", .base = ESP32_SPI_HSPI_BASE, .size = 0x200, .reset = spi2_reset, .read = spi2_read, .write = spi2_write, .next_event = spi2_due, .event = spi2_event };
+    x32_dev_t d3 = { .name = "spi3", .base = ESP32_SPI_VSPI_BASE, .size = 0x200, .reset = spi3_reset, .read = spi3_read, .write = spi3_write, .next_event = spi3_due, .event = spi3_event };
+    x32_dev_register(&d2);
+    x32_dev_register(&d3);
 }

@@ -23,7 +23,7 @@ static int irq_source(const struct esp32_i2s *s) { return s->port ? ESP32_I2S1_I
 static void irq_update(struct esp32_i2s *s)
 {
     s->r[R_INT_ST] = s->r[R_INT_RAW] & s->r[R_INT_ENA];
-    if (s->host->irq) s->host->irq(s->host->ctx, irq_source(s), s->r[R_INT_ST] != 0);
+    x32_irq_set(irq_source(s), s->r[R_INT_ST] != 0);
 }
 static void raise(struct esp32_i2s *s, int bit) { s->r[R_INT_RAW] |= 1u << bit; irq_update(s); }
 
@@ -41,10 +41,10 @@ static void dma_events(struct esp32_i2s *s, int ev, int tx)
     }
 }
 
-void esp32_i2s_init(struct esp32_i2s *s, int port, const struct esp32_host *h)
+void esp32_i2s_init(struct esp32_i2s *s, int port)
 {
     memset(s, 0, sizeof *s);
-    s->port = port; s->base = port ? ESP32_I2S1_BASE : ESP32_I2S0_BASE; s->host = h;
+    s->port = port; s->base = port ? ESP32_I2S1_BASE : ESP32_I2S0_BASE;
     esp32_i2s_reset(s);
 }
 
@@ -76,7 +76,7 @@ uint64_t esp32_i2s_bck_ticks_fp(const struct esp32_i2s *s, int tx)
     uint32_t bck = s->r[R_SAMPLE_RATE] >> (tx ? 0 : 6) & 0x3F;
     if (bck == 0) bck = 1;
     uint64_t src_ticks_fp;                                              // ticks per source clock, 16.16
-    uint64_t hz = s->host->tick_hz ? s->host->tick_hz : 160000000ull;
+    uint64_t hz = 480000000ull;
     if ((cm & (1u << 21)) && s->apll_hz) src_ticks_fp = (hz << 16) / s->apll_hz;
     else src_ticks_fp = (hz << 16) / 160000000ull;                      // PLL_D2 = 160 MHz
     return (src_ticks_fp * div_fp >> 16) * bck;
@@ -101,7 +101,7 @@ static void tx_refill(struct esp32_i2s *s)
 {
     uint8_t b[4]; int ev = 0;
     while (s->tx_n < ESP32_I2S_FIFO_WORDS && s->out.running) {
-        if (esp32_dma_pull(&s->out, s->host, b, 4, &ev) < 4) break;
+        if (esp32_dma_pull(&s->out, b, 4, &ev) < 4) break;
         s->txf[(s->tx_head + s->tx_n++) % ESP32_I2S_FIFO_WORDS] = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
     }
     dma_events(s, ev, 1);
@@ -109,7 +109,7 @@ static void tx_refill(struct esp32_i2s *s)
 
 static void tx_start(struct esp32_i2s *s)
 {
-    uint64_t now = s->host->now(s->host->ctx);
+    uint64_t now = XE.tick;
     s->tx_on = 1;
     s->t_first = now;
     s->words_sent = 0;
@@ -121,7 +121,7 @@ void esp32_i2s_write(struct esp32_i2s *s, uint32_t off, uint32_t v)
 {
     uint32_t i = off / 4;
     if (i >= sizeof s->r / sizeof s->r[0]) return;
-    uint64_t now = s->host->now(s->host->ctx);
+    uint64_t now = XE.tick;
     switch (i) {
     case R_CONF: {
         uint32_t old = s->r[i];
@@ -212,7 +212,7 @@ void esp32_i2s_event(struct esp32_i2s *s, uint64_t now)
         s->rx_words_done++;
         uint32_t eofn = s->r[R_RXEOF_NUM];
         int ev = 0, last = eofn && s->rx_words_done >= eofn;
-        esp32_dma_push(&s->in, s->host, b, 4, last, &ev);
+        esp32_dma_push(&s->in, b, 4, last, &ev);
         dma_events(s, ev, 0);
         if (last) s->rx_words_done = 0;
         s->rx_next += wt;
@@ -227,4 +227,27 @@ int esp32_i2s_line_level(const struct esp32_i2s *s, int line, uint64_t tick)
     uint64_t t = tick - s->t_first, bm = bits_mod(s, 1);
     if (line == 0) return t % bck >= bck / 2;
     return (t / (bck * bm)) & 1 ? 1 : 0;   // WS: 0 = left slot, 1 = right
+}
+
+// ---- x32 device glue: I2S0 and I2S1 ----
+static struct esp32_i2s i2s_m[2];
+struct esp32_i2s *x32_i2s_model(int port) { return &i2s_m[port & 1]; }
+
+#define I2S_DEV(N, BASE) \
+    static uint32_t i2s##N##_read(uint32_t a, uint32_t pc, uint32_t *x) { (void)pc; (void)x; esp32_i2s_event(&i2s_m[N], XE.tick); return esp32_i2s_read(&i2s_m[N], a - (BASE)); } \
+    static void i2s##N##_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *x) { (void)pc; (void)x; esp32_i2s_event(&i2s_m[N], XE.tick); esp32_i2s_write(&i2s_m[N], a - (BASE), v); } \
+    static uint64_t i2s##N##_due(void) { return esp32_i2s_due(&i2s_m[N]); } \
+    static void i2s##N##_event(uint64_t t) { esp32_i2s_event(&i2s_m[N], t); } \
+    static void i2s##N##_reset(bool power_on) { (void)power_on; esp32_i2s_reset(&i2s_m[N]); }
+I2S_DEV(0, ESP32_I2S0_BASE)
+I2S_DEV(1, ESP32_I2S1_BASE)
+
+void esp32_i2s_register(void)
+{
+    esp32_i2s_init(&i2s_m[0], 0);
+    esp32_i2s_init(&i2s_m[1], 1);
+    x32_dev_t d0 = { .name = "i2s0", .base = ESP32_I2S0_BASE, .size = 0x100, .reset = i2s0_reset, .read = i2s0_read, .write = i2s0_write, .next_event = i2s0_due, .event = i2s0_event };
+    x32_dev_t d1 = { .name = "i2s1", .base = ESP32_I2S1_BASE, .size = 0x100, .reset = i2s1_reset, .read = i2s1_read, .write = i2s1_write, .next_event = i2s1_due, .event = i2s1_event };
+    x32_dev_register(&d0);
+    x32_dev_register(&d1);
 }

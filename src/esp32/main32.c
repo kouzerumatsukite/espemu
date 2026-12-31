@@ -7,7 +7,7 @@
 #include "emu.h"
 
 extern int x32_flash_mode_override;
-uint64_t x32_spi_bytes(int n);
+#include "components/esp32_spi.h"
 int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
 void x32_display_attach(st7735_cfg_t *cfg, int bus);
 void x32_display_finish(void);

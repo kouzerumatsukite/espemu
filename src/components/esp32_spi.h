@@ -4,13 +4,16 @@
 // CS setup + command + address + dummy + data phases + CS hold, plus ESP32_SPI_START_APB of fixed latency.
 #pragma once
 #include <stdint.h>
-#include "esp32_host.h"
 #include "esp32_dma.h"
+#include "dev32.h"
 
 #define ESP32_SPI_HSPI_BASE 0x3FF64000u
 #define ESP32_SPI_VSPI_BASE 0x3FF65000u
 #define ESP32_SPI_HSPI_IRQ  22   // ETS_SPI2_DMA_INTR_SOURCE (DMA enabled); plain SPI2 is 20
 #define ESP32_SPI_VSPI_IRQ  23
+void     esp32_spi_register(void);                    // dev32.c: registers SPI2 and SPI3 as x32 devices
+struct esp32_spi *x32_spi_model(int bus);
+uint64_t x32_spi_bytes(int n);                        // MOSI bytes of VSPI (n = 1) or HSPI (n = 0) since reset
 // Tunable, not yet verified on a chip: APB cycles from SPI_USR write to the first clock edge, and DMA start latency.
 #define ESP32_SPI_START_APB     6
 #define ESP32_SPI_DMA_START_APB 24
@@ -21,7 +24,6 @@ typedef uint32_t (*esp32_spi_slave_fn)(void *ctx, int phase, uint32_t out, int w
 struct esp32_spi {
     int bus;                      // 2 = HSPI, 3 = VSPI
     uint32_t base;
-    const struct esp32_host *host;
     uint32_t r[0x200 / 4];        // register file (word index = offset/4)
     uint64_t busy_until;          // 0: idle
     uint64_t t_start, bit_ticks, cs_from, cs_to, data_from;
@@ -33,7 +35,7 @@ struct esp32_spi {
     esp32_spi_slave_fn slave; void *slave_ctx;
 };
 
-void     esp32_spi_init(struct esp32_spi *s, int bus, const struct esp32_host *h);
+void     esp32_spi_init(struct esp32_spi *s, int bus);
 void     esp32_spi_reset(struct esp32_spi *s);
 uint32_t esp32_spi_read(struct esp32_spi *s, uint32_t off);
 void     esp32_spi_write(struct esp32_spi *s, uint32_t off, uint32_t v);

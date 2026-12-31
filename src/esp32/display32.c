@@ -11,7 +11,6 @@
 emu_t E;                                             // only E.tick is used by tft_spi.c
 int x32_gpio_level(int pin);
 int pin_level(int pin) { return x32_gpio_level(pin); }
-struct esp32_spi *x32_spi_model(int bus);
 
 static int dc_pin = 2, cs_pin = -1;
 static const char *out_path;

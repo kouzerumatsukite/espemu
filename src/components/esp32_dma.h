@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
-#include "esp32_host.h"
+#include "dev32.h"
 
 #define LLDESC_SIZE(w)   ((w) & 0xFFFu)
 #define LLDESC_LEN(w)    (((w) >> 12) & 0xFFFu)
@@ -24,7 +24,7 @@ struct esp32_dma_ch {
 void esp32_dma_start(struct esp32_dma_ch *c, uint32_t first_desc);
 void esp32_dma_stop(struct esp32_dma_ch *c);
 // Transmit side: copy up to n bytes out of memory. *ev collects DMA_EV_* flags. Returns bytes produced.
-size_t esp32_dma_pull(struct esp32_dma_ch *c, const struct esp32_host *h, uint8_t *dst, size_t n, int *ev);
+size_t esp32_dma_pull(struct esp32_dma_ch *c, uint8_t *dst, size_t n, int *ev);
 // Receive side: store n bytes into the list (descriptor length is written back, owner cleared, eof set when eof_after is true
 // on the last byte). Returns bytes stored.
-size_t esp32_dma_push(struct esp32_dma_ch *c, const struct esp32_host *h, const uint8_t *src, size_t n, int eof_after, int *ev);
+size_t esp32_dma_push(struct esp32_dma_ch *c, const uint8_t *src, size_t n, int eof_after, int *ev);

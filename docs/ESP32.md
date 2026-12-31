@@ -80,11 +80,10 @@ board yet. HWTEST23 below measures each of them.
 ## SPI, I2S and DMA
 
 `src/components/esp32_{spi,i2s,dma}.c` model SPI2 (HSPI, `0x3FF64000`), SPI3 (VSPI, `0x3FF65000`), I2S0/I2S1
-(`0x3FF4F000`/`0x3FF6D000`) and the linked-list DMA (`lldesc_t`) they share. They only know the small host
-interface in `esp32_host.h` (word access to SRAM, `now`, APB-to-tick conversion, interrupt level, optional pins), so
-they do not depend on the CPU core; `periph32.c` supplies the host and catches the models up to `XE.tick` on every
-register access. `x32_periph_due()` is the next event tick for a scheduler and `x32_irq_level[source]` the level of each
-ETS interrupt source (SPI2/3 = 20..23, I2S0/1 = 25/26) for the interrupt matrix. SPI0/SPI1 (flash) stay with the cache model.
+(`0x3FF4F000`/`0x3FF6D000`) and the linked-list DMA (`lldesc_t`) they share. They are `x32_dev_t` devices registered
+in `x32_dev_init_all()`: time is `XE.tick`, APB cycles convert with `x32_apb_ticks()`, descriptors and buffers are
+read and written with `x32_dma_read/write`, and interrupts use `x32_irq_set()` with the ETS sources SPI2/3 DMA = 22/23
+and I2S0/1 = 25/26 (the DPORT map registers route them). SPI0/SPI1 (flash) stay with the cache model.
 
 - **SPI master:** command, address, dummy, MOSI and MISO phases; `CLK_EQU_SYSCLK` and the `CLKDIV_PRE`/`CLKCNT_N` divider
   ((pre+1)(n+1) APB cycles per bit); 1/2/4-bit data widths; full duplex (`DOUTDIN`); CS setup/hold clocks; byte and
@@ -155,3 +154,12 @@ LEDC, Wi-Fi/BT, PSRAM, the display and OLED models of the ESP8266 emulator (VSPI
 but not drawn), the SDL2/web GUI, flash writes persisting to the image file, light/deep sleep.
 Speed: about 30 to 40 million instructions per second on one host core (6 to 8 times slower than a
 240 MHz chip), 20 with the profiler on.
+
+## Extension points for peripheral, DMA and cache code (`src/esp32/dev32.{h,c}`)
+
+- **Layout.** New code goes in `src/esp32/<name>32.c` or `src/components/esp32_<name>.{c,h}`. The Makefile picks up both by wildcard; compile with `-Isrc/esp32`, so `#include "dev32.h"` works.
+- **Devices.** Fill an `x32_dev_t` (register window, `reset`, `read`, `write`, `next_event`, `event`) and register it with one line in `x32_dev_init_all()`. Windows are checked before the generic register file in `periph32.c`, so a device replaces only the range it claims. `*extra` is the CPU cycles beyond the cost-table APB/DPORT cost.
+- **Time.** Use `XE.tick` (480 ticks per us), `XE.tpc` and `x32_apb_ticks()`. A device reports its next action through `next_event()`. `x32_run` calls `event()` when the tick is reached, and WAITI wakes for it.
+- **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
+- **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
+- **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
