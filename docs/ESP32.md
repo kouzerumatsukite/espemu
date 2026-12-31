@@ -363,3 +363,13 @@ Speed: about 30 to 40 million instructions per second on one host core (6 to 8 t
 - **Interrupts.** Sources use the ETS_*_INTR_SOURCE numbers (0..68). The DPORT `*_INTR_MAP` write handler calls `x32_irq_route(source, line)`. Devices call `x32_irq_set()` (level) or `x32_irq_pulse()` (edge); the result goes to `X.intpend`.
 - **DMA.** `x32_dma_read/write` access SRAM and RTC memory without CPU cost. Arbitration stalls are the DMA thread's to model, through `x32_add_cycles` or the `extra` of the CPU access that collides with it.
 - **Dual core.** Not yet: state is one `X`/`XE` (PRO CPU). The CPU thread decides how the APP core is added; the device API above takes no core argument because DPORT routes interrupts per core and the matrix will gain one.
+
+## ROM direct boot (app at flash 0x1000)
+
+A whole-flash image with an app (0xE9) at 0x1000 and no partition table at 0x8000 is what `esptool write_flash 0x0` of an
+ESP32fun image looks like: the ROM loads it itself, with no second-stage bootloader. esp32emu then prints the ROM boot text
+(copied from a real board's log; `ho 0 tail 12 room 4` after a segment whose length is 12 mod 16 is inferred from two logs),
+leaves CPU and APB on the 40 MHz crystal with the clock registers at reset values, and programs UART0 for 115200 baud from the
+crystal like the ROM does. Against the board log of `examples/esp32/esp32fun/hello_flash0x0.bin`: first `hello` at CCOUNT 680347
+(board 684962), 40117792 / 40031778 cycles between hellos (board 40122941 / 40038299): about 6.5 k cycles (0.016 %) short per
+one-second loop, not yet explained.

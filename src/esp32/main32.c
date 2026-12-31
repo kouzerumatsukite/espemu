@@ -86,6 +86,7 @@ static int enter_app(int first, int cause)
         X.ccount_adj = (uint32_t)0 - (uint32_t)XE.cycles;       // CCOUNT restarts at 0
     }
     x32_rom_install();
+    if (XE.rom_boot) { x32_peri_rom_boot(); if (first) { if (!x32_quiet) x32_log("ROM boot from flash 0x1000: CPU on the 40 MHz crystal"); x32_rom_boot_log(); } }
     x32_last_reset = cause;
     X.pc = XE.entry;
     X.ps = X32_PS_WOE | X32_PS_UM | (2u << X32_PS_CALLINC_SH);
