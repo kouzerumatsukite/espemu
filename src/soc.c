@@ -367,7 +367,7 @@ bool emu_peek_u32(uint32_t a, uint32_t *out)
     return true;
 }
 
-dbg_prof_t g_prof;
+dbg_prof_t g_prof_c[PROF_CORES];
 
 bool emu_poke_byte(uint32_t a, uint8_t v)
 {

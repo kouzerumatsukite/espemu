@@ -4,6 +4,7 @@
 
 #include "components/icache_prof.h"
 #include "emu.h"
+#include "components/prof_core.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,22 +43,44 @@ bool g_ic_prof_active = false;
 bool g_ic_prof_stack_active = false;
 static bool g_ic_cpu_active = false;
 
-static ic_frame_t g_stack[IC_PROF_STACK_MAX];
-static int        g_sp = 0;
+// All per-core profiler state. ESP8266 only ever uses core 0. The ESP32 keeps one set per core (the hit/miss events
+// follow g_prof_core, which whoever runs a core sets with prof_set_core()), so the two call stacks never mix.
+typedef struct {
+    ic_frame_t      stack[IC_PROF_STACK_MAX];
+    int             sp;
+    ic_tree_slot_t  tree[IC_PROF_TREE_MAX];
+    int             tree_cnt;                   // node 0 is <root>
+    uint16_t        cur_node;
+    uint16_t        tree_hash[IC_PROF_TREE_HASH]; // 0 = empty slot
+    ic_slot_t       slots[IC_PROF_SLOTS];
+    uint64_t        total_hits, total_misses, total_data_misses, hist_events;
+    int             hist_head;
+    uint32_t        global_hist_hits[IC_PROF_HIST];
+    uint32_t        global_hist_misses[IC_PROF_HIST];
+} ic_core_t;
 
-static ic_tree_slot_t g_tree[IC_PROF_TREE_MAX];
-static int            g_tree_cnt = 1; // node 0 is <root>
-static uint16_t       g_cur_node = 0;
-static uint16_t       g_tree_hash[IC_PROF_TREE_HASH]; // 0 = empty slot
+static ic_core_t g_ic[PROF_CORES] = { [0 ... PROF_CORES - 1] = { .tree_cnt = 1 } };
+#define IC (g_ic[g_prof_core])
+#define g_stack (IC.stack)
+#define g_sp (IC.sp)
+#define g_tree (IC.tree)
+#define g_tree_cnt (IC.tree_cnt)
+#define g_cur_node (IC.cur_node)
+#define g_tree_hash (IC.tree_hash)
+#define g_slots (IC.slots)
+#define g_total_hits (IC.total_hits)
+#define g_total_misses (IC.total_misses)
+#define g_total_data_misses (IC.total_data_misses)
+#define g_hist_events (IC.hist_events)
+#define g_hist_head (IC.hist_head)
+#define g_global_hist_hits (IC.global_hist_hits)
+#define g_global_hist_misses (IC.global_hist_misses)
 
-static ic_slot_t  g_slots[IC_PROF_SLOTS];
-static uint64_t   g_total_hits = 0;
-static uint64_t   g_total_misses = 0;
-static uint64_t   g_total_data_misses = 0;
-static uint64_t   g_hist_events = 0;
-static int        g_hist_head = 0;
-static uint32_t   g_global_hist_hits[IC_PROF_HIST];
-static uint32_t   g_global_hist_misses[IC_PROF_HIST];
+// ESP8266 boot ROM trampoline area that is not a real function. The ESP32 has ordinary ROM code there.
+static inline bool is_rom_stub(uint32_t a)
+{
+    return g_prof_family == PROF_FAMILY_ESP8266 && a >= 0x4000FC00u && a < 0x40010000u;
+}
 
 static void refresh_stack_active(void)
 {
@@ -111,7 +134,7 @@ static void ic_flat_clear(void)
 
 static void seed_root_if_empty(uint32_t pc)
 {
-    if (g_sp != 0 || pc < 0x40000000u || (pc >= 0x4000FC00u && pc < 0x40010000u)) return;
+    if (g_sp != 0 || pc < 0x40000000u || is_rom_stub(pc)) return;
     uint32_t base = 0;
     const char *sn = emu_sym_lookup(pc, &base);
     if (sn && sn[0] && base >= 0x40000000u) {
@@ -192,7 +215,15 @@ void ic_prof_unwind_stack(void)
     g_cur_node = 0;
 }
 
-void ic_prof_reset(void)
+// Run fn(arg) once for every core, with g_prof_core pointing at it, then restore the running core.
+static void for_each_core(void (*fn)(void))
+{
+    int saved = g_prof_core;
+    for (int k = 0; k < PROF_CORES; k++) { g_prof_core = k; fn(); }
+    g_prof_core = saved;
+}
+
+static void reset_one(void)
 {
     memset(g_stack, 0, sizeof g_stack);
     g_sp = 0;
@@ -200,7 +231,7 @@ void ic_prof_reset(void)
     ic_flat_clear();
 }
 
-void ic_prof_reset_cpu(void)
+static void reset_cpu_one(void)
 {
     for (int i = 0; i < g_tree_cnt; i++) g_tree[i].cpu_self = 0;
     if (!g_ic_prof_active && g_total_hits == 0 && g_total_misses == 0) {
@@ -210,7 +241,7 @@ void ic_prof_reset_cpu(void)
     }
 }
 
-void ic_prof_reset_icache(void)
+static void reset_icache_one(void)
 {
     ic_flat_clear();
     for (int i = 0; i < g_tree_cnt; i++) {
@@ -219,9 +250,13 @@ void ic_prof_reset_icache(void)
     }
 }
 
+void ic_prof_reset(void)        { for_each_core(reset_one); }
+void ic_prof_reset_cpu(void)    { for_each_core(reset_cpu_one); }
+void ic_prof_reset_icache(void) { for_each_core(reset_icache_one); }
+
 void ic_prof_call_slow(uint32_t target, uint32_t ret_addr)
 {
-    if (target >= 0x4000FC00u && target < 0x40010000u) return;
+    if (is_rom_stub(target)) return;
     if (g_sp == 0 && ret_addr >= 0x40000003u) seed_root_if_empty(ret_addr - 3u);
     if (g_sp < IC_PROF_STACK_MAX) {
         uint16_t nid = tree_get_child(g_cur_node, target);
@@ -344,7 +379,7 @@ static int cmp_slot(const void *a, const void *b)
     return 0;
 }
 
-int ic_prof_top(ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out)
+static int ic_prof_top_cur(ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out)
 {
     if (sum_out) {
         sum_out->total_hits = g_total_hits;
@@ -393,7 +428,7 @@ int ic_prof_top(ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out)
     return n;
 }
 
-int ic_prof_tree_snapshot(ic_prof_tree_node_t *out, int max_out)
+static int ic_prof_tree_snapshot_cur(ic_prof_tree_node_t *out, int max_out)
 {
     if (!out || max_out <= 0) return 0;
 
@@ -466,4 +501,35 @@ int ic_prof_tree_snapshot(ic_prof_tree_node_t *out, int max_out)
         w++;
     }
     return w;
+}
+
+int ic_prof_top_core(int core, ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out)
+{
+    if (core < 0 || core >= PROF_CORES) core = 0;
+    int saved = g_prof_core, n;
+    g_prof_core = core;
+    n = ic_prof_top_cur(out, max_out, sum_out);
+    g_prof_core = saved;
+    return n;
+}
+
+int ic_prof_tree_snapshot_core(int core, ic_prof_tree_node_t *out, int max_out)
+{
+    if (core < 0 || core >= PROF_CORES) core = 0;
+    int saved = g_prof_core, n;
+    g_prof_core = core;
+    n = ic_prof_tree_snapshot_cur(out, max_out);
+    g_prof_core = saved;
+    return n;
+}
+
+// The historic single-core entry points show core 0, which is the only core an ESP8266 has.
+int ic_prof_top(ic_prof_entry_t *out, int max_out, ic_prof_summary_t *sum_out)
+{
+    return ic_prof_top_core(0, out, max_out, sum_out);
+}
+
+int ic_prof_tree_snapshot(ic_prof_tree_node_t *out, int max_out)
+{
+    return ic_prof_tree_snapshot_core(0, out, max_out);
 }
