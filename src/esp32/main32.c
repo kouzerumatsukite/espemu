@@ -83,7 +83,7 @@ static int enter_app(int first, int cause)
     x32_set_clock(80, 80);                   // the second-stage bootloader hands over at 80 MHz
     x32_mem_reset();
     if (first) x32_peri_reset(); else x32_peri_reboot();
-    if (first) x32_display_attach(g_tft, g_tft_bus);
+    if (first) { x32_display_attach(g_tft, g_tft_bus); x32_oled_attach(); }
     x32_cpu_reset();
     x32_smp_reset();
     char err[256];
