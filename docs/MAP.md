@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 16:33 UTC by `tools/gen_code_map.py` (fingerprint `030ea8000fbb`). Read this first, then open only the target file or line range.
+Generated 2026-12-31 16:51 UTC by `tools/gen_code_map.py` (fingerprint `0ce603a93753`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -49,10 +49,10 @@ Generated 2026-12-31 16:33 UTC by `tools/gen_code_map.py` (fingerprint `030ea800
 | `gui/analyzer.html` | 1724 | 87.1 | Test / example / support file. |
 | `gui/esp32_worker.js` | 996 | 34.1 | ESM worker bridging Espressif esp-emu WASM co-sim (SSD1306/TFT/modules). |
 | `gui/flasher.html` | 2190 | 102.9 | Web Serial ROM-SLIP flasher (synced from Minespclone). |
-| `gui/index.html` | 6209 | 312.0 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
+| `gui/index.html` | 6216 | 312.7 | Zero-build SPA web UI (ESP8266/ESP32 switch, TFT/OLED, Signals/LA, console). |
 | `gui/lzma_enc.js` | 222 | 9.8 | LZMA1 encoder for the web flasher's xz mode (hash chains + rep matches, window 32 KiB). |
 | `gui/relocate.js` | 393 | 24.6 | Moves bad-sector data to free sectors and re-points 0x402xxxxx pointers (flasher option, tools/relocate.mjs). |
-| `gui/server.py` | 1621 | 73.8 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
+| `gui/server.py` | 1630 | 74.3 | Zero-dep Python stdlib HTTP/SSE server for native CLI. |
 | `gui/shift_trace.js` | 34 | 1.9 | Test / example / support file. |
 | `gui/vkz_api.js` | 61 | 3.7 | Test / example / support file. |
 | `gui/wasm_jit.js` | 1373 | 61.6 | Test / example / support file. |
@@ -153,13 +153,13 @@ Generated 2026-12-31 16:33 UTC by `tools/gen_code_map.py` (fingerprint `030ea800
 | `src/esp32/dev32.h` | 49 | 3.6 | Test / example / support file. |
 | `src/esp32/devlib32.c` | 129 | 5.2 | Test / example / support file. |
 | `src/esp32/display32.c` | 58 | 2.6 | Test / example / support file. |
-| `src/esp32/esp32.h` | 269 | 16.4 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
-| `src/esp32/main32.c` | 202 | 12.7 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
+| `src/esp32/esp32.h` | 276 | 17.0 | Classic ESP32 (LX6) runner: memory map, CPU state, cycle cost table (x32_costs), API of the esp32 files. |
+| `src/esp32/main32.c` | 228 | 14.4 | esp32emu CLI: run limits, --cycle-model, --prof*, run summary. |
 | `src/esp32/mem32.c` | 187 | 8.6 | ESP32 memory map, flash MMU, PRO CPU flash cache model and refill timing, peripheral bus waits. |
 | `src/esp32/periph32.c` | 36 | 1.2 | ESP32 UART0 (FIFO timing), clock registers, MMU table, GPIO out, SPI2/SPI3 busy time. |
-| `src/esp32/prof32.c` | 226 | 8.9 | ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks. |
+| `src/esp32/prof32.c` | 280 | 10.8 | ESP32 cycle profiler: per address by cost category, call tree (self/inclusive), folded stacks. |
 | `src/esp32/rom32.c` | 282 | 12.7 | ESP32 mask ROM: window vectors (rom/vectors.S) and C versions of ets_printf, SPIRead, ets_delay_us, ... |
-| `src/esp32/smp32.c` | 145 | 5.4 | Test / example / support file. |
+| `src/esp32/smp32.c` | 161 | 6.0 | Test / example / support file. |
 | `src/esp32/x32_internal.h` | 12 | 0.7 | Glue between the ESP32 runner files (issue cycle, fault longjmp, log). |
 | `src/gui_sdl.c` | 4021 | 194.7 | Native SDL2 GUI, audio mixer, 9-tab debugger, serial KB/mouse capture. |
 | `src/host_dns.c` | 313 | 10.7 | Local DNS responder for virtual network. |
@@ -201,7 +201,7 @@ Generated 2026-12-31 16:33 UTC by `tools/gen_code_map.py` (fingerprint `030ea800
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
 | `tests/test_esp32.py` | 195 | 10.8 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
 | `tests/test_esp32_cache.c` | 99 | 5.5 | Test / example / support file. |
-| `tests/test_esp32_ui.py` | 75 | 3.4 | Test / example / support file. |
+| `tests/test_esp32_ui.py` | 105 | 5.3 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |
 | `tests/test_gui.py` | 1059 | 55.1 | Test / example / support file. |
 | `tests/test_hwtest19.py` | 51 | 2.1 | Test / example / support file. |
