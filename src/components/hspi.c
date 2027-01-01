@@ -23,6 +23,10 @@ void soc_hspi_stats(uint64_t *tx_bytes, uint64_t *pixels)
 // changes with the falling clock edge, the clock (GPIO14) idles low. After the last bit IO0 and IO1 go low at once, IO2 follows
 // SPI_WP_REG (CTRL bit 21) and IO3 goes high. IO1 is then let go and floats up slowly: the analyzer saw 1 after 4.0 us at 3.4 MHz and
 // after 8.0 to 8.3 us (one run: 10.3) at 156 kHz, but the chip itself still read 0 when SPI_USR cleared, about 10 us at 156 kHz.
+static bool hspi_pending;                       // CMD written, registers not latched yet
+static uint64_t hspi_pending_t0, hspi_latch_at;
+static void hspi_run(uint64_t t0);
+static void hspi_flush(void);                  // run a pending transfer whose latch time has passed
 #define QUAD_RISE_TICKS (quad.clk * 3 / 4 + 38 * 16)     // through both analyzer values
 #define PIN_HOLD_TICKS     (2u * 160u)         // read right after the switch on the board; how long it lasts is a guess
 static struct { uint64_t from, clk; int n; uint8_t nib[160]; } quad;
@@ -32,6 +36,7 @@ static int quad_line(int pin) { return pin == 13 ? 0 : pin == 12 ? 1 : pin == 10
 
 static int quad_line_level(int line)
 {
+    hspi_flush();
     if (!quad.n || E.tick < quad.from) return -1;
     uint64_t k = (E.tick - quad.from) / quad.clk;
     if (k < (uint64_t)quad.n) return quad.nib[k] >> line & 1;
@@ -45,6 +50,7 @@ static int quad_line_level(int line)
 
 int hspi_pin_level(int pin)
 {
+    hspi_flush();
     int func = pin_func(pin), line = quad_line(pin);
     if (pin == 14 && func == 2 && quad.n && E.tick >= quad.from) {
         uint64_t t = E.tick - quad.from;
@@ -56,6 +62,7 @@ int hspi_pin_level(int pin)
 
 void hspi_pin_released(int pin)
 {
+    hspi_flush();
     int line = quad_line(pin), level = line < 0 ? -1 : quad_line_level(line);
     held[pin].until = 0;
     if (line == 1 && level < 0 && quad.n && E.tick < quad.from + quad.n * quad.clk + QUAD_RISE_TICKS + 4 * 160) level = 0;   // still rising
@@ -180,9 +187,30 @@ static uint64_t hspi_phase(int phase, const uint8_t *tx, uint8_t *rx, int nb, in
     return beats;
 }
 
+// SPI_USR (CMD bit 18) starts a transfer, but the engine loads SPI_USER1 (the bit counts) a few APB clocks later, so a store to SPI_USER1 that
+// follows the CMD store right away still applies to that transfer. LovyanGFX depends on it: its fill loop writes CMD first and the 512-bit length
+// after (`SPI1CMD = SPIBUSY; SPI1U1 = u1;`) and works on real ESP8266 boards. The registers are therefore read HSPI_LATCH_APB clocks after the
+// CMD store (the length of this delay is a guess: only "longer than the next store, shorter than a transfer" is known); the timing of the
+// transfer still counts from the CMD store.
+#define HSPI_LATCH_APB 4
 void soc_hspi_command(uint32_t cmd)
 {
     if (!(cmd & (1u << 18))) return; // SPIUSR / SPIBUSY
+    if (hspi_pending) { hspi_pending = false; hspi_run(hspi_pending_t0); }
+    hspi_pending = true;
+    hspi_pending_t0 = E.tick;
+    hspi_latch_at = E.tick + half_apb_ticks(2 * HSPI_LATCH_APB);
+    peri[SPI1 + H_CMD] |= (1u << 18);
+    soc_schedule();
+}
+
+static void hspi_flush(void)
+{
+    if (hspi_pending && E.tick >= hspi_latch_at) { hspi_pending = false; hspi_run(hspi_pending_t0); }
+}
+
+static void hspi_run(uint64_t t0)
+{
     uint32_t ctrl  = peri[SPI1 + H_CTRL];
     uint32_t user  = peri[SPI1 + H_USER];
     uint32_t user1 = peri[SPI1 + H_USER1];
@@ -239,7 +267,7 @@ void soc_hspi_command(uint32_t cmd)
         }
     } else {
         if (nm && ww == 4) {
-            uint64_t start = E.tick > hspi_busy_until ? E.tick : hspi_busy_until;
+            uint64_t start = t0 > hspi_busy_until ? t0 : hspi_busy_until;
             quad.clk = half_apb_ticks(2 * hspi_clk_apb());
             quad.from = start + beats * quad.clk;
             quad.n = (nm + 3) / 4;
@@ -260,7 +288,7 @@ void soc_hspi_command(uint32_t cmd)
     // Measured on silicon (24 MS/s capture of CS/CLK/MOSI at 100 kHz and 1 MHz): CS falls at the start of the transfer, the first
     // rising CLK edge follows 1.5 clocks later with CS_SETUP set (0.5 without), and CS rises with the last falling CLK edge, but
     // SPI_USR stays set for about 6.5 more clocks (independent of CS_HOLD and SPI_CS_HOLD_TIME, which are not modelled).
-    uint64_t start = E.tick > hspi_busy_until ? E.tick : hspi_busy_until;
+    uint64_t start = t0 > hspi_busy_until ? t0 : hspi_busy_until;
     // After a four-line write it is 1.5 clocks and about 24 APB clocks: 512 bits at 80 MHz / 23, 24 and 25 kept SPI_USR set for 3014, 3146
     // and 3267 APB clocks (polling included), and at 80 MHz / 512 back-to-back transfers were 786 +- 13 APB clocks apart (NodeMCU v3, #89).
     int quad_tail = nm && !nr && !duplex && ww == 4;
@@ -288,6 +316,7 @@ static const struct { uint32_t off, v; } hspi_rom_regs[] = {
 void hspi_reset(void)
 {
     hspi_busy_until = 0;
+    hspi_pending = false;
     memset(&quad, 0, sizeof quad);
     memset(held, 0, sizeof held);
     if (E.lax_hspi) return;
@@ -312,17 +341,20 @@ static bool hspi_sck_too_fast(void) { return !E.lax_hspi && hspi_clk_apb() == 1;
 // SPI1 CMD as read: SPI_USR while the transfer is clocking.
 uint32_t hspi_read_cmd(uint32_t backing)
 {
-    return (backing & ~(1u << 18)) | ((hspi_busy_until && E.tick < hspi_busy_until) ? (1u << 18) : 0);
+    hspi_flush();
+    return (backing & ~(1u << 18)) | ((hspi_pending || (hspi_busy_until && E.tick < hspi_busy_until)) ? (1u << 18) : 0);
 }
 
 uint64_t hspi_due(void)
 {
     uint64_t edge = quad_next_edge(), done = hspi_busy_until ? hspi_busy_until : UINT64_MAX;
+    if (hspi_pending && hspi_latch_at < done) done = hspi_latch_at;
     return edge < done ? edge : done;
 }
 
 void hspi_event(uint64_t now)
 {
+    if (hspi_pending && now >= hspi_latch_at) { hspi_pending = false; hspi_run(hspi_pending_t0); }
     if (now >= quad_next_edge()) gpio_eval();
     if (hspi_busy_until && now >= hspi_busy_until) hspi_done();
 }

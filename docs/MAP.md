@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2027-01-01 00:12 UTC by `tools/gen_code_map.py` (fingerprint `0b4769715939`). Read this first, then open only the target file or line range.
+Generated 2027-01-01 16:16 UTC by `tools/gen_code_map.py` (fingerprint `8960c32ede34`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -105,7 +105,7 @@ Generated 2027-01-01 00:12 UTC by `tools/gen_code_map.py` (fingerprint `0b476971
 | `src/components/gpio_expander.h` | 49 | 1.9 | Test / example / support file. |
 | `src/components/gpio_export.c` | 595 | 21.9 | Test / example / support file. |
 | `src/components/gpio_export.h` | 53 | 2.8 | Test / example / support file. |
-| `src/components/hspi.c` | 328 | 16.0 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
+| `src/components/hspi.c` | 360 | 17.5 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
 | `src/components/hspi.h` | 17 | 1.0 | HSPI component hooks. |
 | `src/components/i2s_slc.c` | 494 | 17.6 | I2S + SLC DMA (128-word FIFOs, descriptor chains, INUM_SLC). |
 | `src/components/i2s_slc.h` | 35 | 1.8 | I2S/SLC hooks. |
@@ -192,7 +192,7 @@ Generated 2027-01-01 00:12 UTC by `tools/gen_code_map.py` (fingerprint `0b476971
 | `tests/lzma_enc.mjs` | 23 | 1.8 | Checks stock xz decodes the JS LZMA encoder's output. |
 | `tests/mac.c` | 62 | 3.2 | Test / example / support file. |
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
-| `tests/peripherals.c` | 563 | 25.3 | Test / example / support file. |
+| `tests/peripherals.c` | 590 | 26.5 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.4 | Test / example / support file. |
 | `tests/relocate_boot.mjs` | 55 | 4.3 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
