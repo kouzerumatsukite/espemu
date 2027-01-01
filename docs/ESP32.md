@@ -350,7 +350,7 @@ PRO CPU interrupt matrix to `x32_irq_route/x32_irq_set`. Tests: `tests/esp32_per
 
 | Block | Modelled | Not modelled |
 | --- | --- | --- |
-| Clocks (RTC_CNTL CLK_CONF, DPORT CPU_PER_CONF, SYSCON pre-divider) | XTAL / PLL 80, 160, 240 / 8 MHz RC; APB 80 MHz on PLL; APB and RTC clock domains keep exact counts across changes | APLL, CPU 2x XTAL, RC_FAST calibration |
+| Clocks (RTC_CNTL CLK_CONF, DPORT CPU_PER_CONF, SYSCON pre-divider) | XTAL / PLL 80, 160, 240 / RC fast clock (8.5 MHz, `--rc8m-khz`); APB 80 MHz on PLL, APB = CPU below 80 MHz; clocks are exact in kHz and time keeps the fraction (see "Low CPU clocks"); APB and RTC clock domains keep exact counts across changes | APLL, CPU 2x XTAL, RC_FAST calibration, RC divider (CK8M_DIV_SEL) |
 | Interrupt matrix (DPORT 0x104/0x218 maps, status words, FROM_CPU 0..3) | 69 sources x 2 cores to 32 lines, level | NMI special handling |
 | UART 0..2 | 128-byte FIFOs, CLKDIV with fraction, frame length (data/parity/stop), TX drain time, TX empty/TX done/RX full/RX timeout/overflow interrupts | flow control, RS485, autobaud, break, pins (bytes only) |
 | GPIO + IO_MUX | OUT/ENABLE/IN regs and W1TS/W1TC, per-pin interrupts (edge and level, PRO/APP enables), output and input matrix, inversion, constant 0/1 inputs, MCU_SEL must be GPIO to use the matrix | direct IO_MUX peripheral paths, pad pull/drive, sleep hold |
@@ -417,3 +417,34 @@ leaves CPU and APB on the 40 MHz crystal with the clock registers at reset value
 crystal like the ROM does. Against the board log of `examples/esp32/esp32fun/hello_flash0x0.bin`: first `hello` at CCOUNT 680347
 (board 684962), 40117792 / 40031778 cycles between hellos (board 40122941 / 40038299): about 6.5 k cycles (0.016 %) short per
 one-second loop, not yet explained.
+
+## Low CPU clocks (HWTEST26)
+
+What a classic ESP32 offers below 80 MHz, from ESP-IDF v4.4 `rtc_clk.c` (Arduino's `setCpuFrequencyMhz()` ends in the same registers):
+
+- **Crystal divided** (`SOC_CLK_SEL` 0, `SYSCON_SYSCLK_CONF.PRE_DIV_CNT + 1`): 40, 20, 10 MHz on a 40 MHz crystal (Arduino offers XTAL, XTAL/2, XTAL/4), and any other `40 / n`
+  (8, 5, 4, 2, 1 MHz) by writing the register. APB equals the CPU clock. `rtc_clk_cpu_freq_to_xtal()` also calls `ets_update_cpu_frequency()`, writes
+  `SYSCON_XTAL_TICK_CONF = MHz - 1` and the APB value into `RTC_CNTL_STORE5`.
+- **RC fast clock** (`SOC_CLK_SEL` 2, `rtc_clk_cpu_freq_to_8m()`): IDF assumes 8.5 MHz (`RTC_FAST_CLK_FREQ_8M`, +-5% between chips) and passes 8 to
+  `ets_update_cpu_frequency()`. CPU and APB both run from it. Arduino has no menu entry for it.
+
+esp32emu: the library reports exact clocks, `XE.cpu_khz/apb_khz`; the tick (1/480 us) is no longer a whole number per CPU cycle at 8.5 MHz (56.47), so
+`x32_ticks_of()` carries the fraction. The RC clock defaults to 8.5 MHz, `--rc8m-khz N` sets another. The flash SPI clock is APB divided by the divider
+the bootloader or ROM programmed, so esp32emu lets it follow APB (`x32_flash_khz()`: the header clock times APB / the APB at boot); a refill therefore costs the
+same number of CPU cycles at 80, 40 or 10 MHz. `--flash-fixed` keeps the header clock instead. **Both are inferred until the board runs HWTEST26.** The cost tables
+(80 MHz set below 160 MHz) are also only measured at 80 and 240 MHz.
+
+HWTEST26 is the last phase of `hwtest_all` (`examples/esp32/hwtest_system/hwtest_clocks.c`, `hwt26_clocks()`). For the crystal (40) and /2, /4, /5, then the RC clock
+(label 9 in the `HWT` lines so it does not collide with XTAL/5 = 8) it switches the clock, moves the console divider (APB / 115200), then prints:
+
+| Line | What |
+| --- | --- |
+| `HWL 40 slow_clk_hz` | the RTC slow clock (150 kHz RC), calibrated against the crystal with TIMG0 (`TIMG_RTCCALICFG`); it is the stopwatch for the rest |
+| `HWL <c> clk_cpu_apb_khz_x10` | CPU and APB clock in 0.1 kHz, measured with CCOUNT and TIMG0 timer 0 over 4000 RTC ticks. For label 9 this is the real RC frequency of the chip: give it to `--rc8m-khz` (divide by 10) |
+| `HWL <c> delay_1000us_cycles` | cycles of ROM `ets_delay_us(1000)` with the ROM's ticks-per-us still at 40, then after `ets_update_cpu_frequency_rom()` |
+| `HWL <c> switch_cycles` | cycles of the register sequence itself |
+| `HWL <c> uart0_clkdiv` | divider register written for 115200 baud (RC clock: from the measured frequency, so the log stays readable) |
+| `HWT <c> ...` | every hwtest_cycles row again at that clock: taken branch, loads, GPIO/DPORT reads, flash refill (`drom_stride`, `flash_add`) |
+
+Read the board log with `tools/esp32_cycle_compare.py` (rows `HWT 20`, `HWT 10`, `HWT 8`, `HWT 9` next to esp32emu). After the last clock it returns to the crystal and
+240 MHz. The whole image takes a little longer than the 15 s of the earlier versions.

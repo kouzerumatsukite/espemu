@@ -63,19 +63,26 @@ static void ccomp_resched(int i)
     ccomp_at[i] = XE.cycles + (d ? d : 0x100000000ull);
 }
 
-void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz)
+void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz) { x32_set_clock_khz(cpu_mhz * 1000u, apb_mhz * 1000u); }
+
+// Clocks below 40 MHz are not whole numbers of ticks per cycle (the tick is 1/480 us): 8.5 MHz RC is 56.47 ticks, XTAL / 3 is 36. The
+// fractional part is carried in XE.tfrac (x32_ticks_of), so time stays exact.
+void x32_set_clock_khz(uint32_t cpu_khz, uint32_t apb_khz)
 {
-    if (!cpu_mhz) cpu_mhz = 80;
-    XE.cpu_mhz = cpu_mhz;
-    XE.apb_mhz = apb_mhz ? apb_mhz : 80;
-    XE.tpc = 480 / cpu_mhz ? 480 / cpu_mhz : 1;
-    X32C = cpu_mhz >= 160 ? X32C_hi : X32C_lo;
+    if (!cpu_khz) cpu_khz = 80000;
+    if (!apb_khz) apb_khz = 80000;
+    XE.cpu_khz = cpu_khz; XE.apb_khz = apb_khz;
+    XE.cpu_mhz = (cpu_khz + 500) / 1000; if (!XE.cpu_mhz) XE.cpu_mhz = 1;
+    XE.apb_mhz = (apb_khz + 500) / 1000; if (!XE.apb_mhz) XE.apb_mhz = 1;
+    XE.tpc_fp = (uint32_t)(((uint64_t)480000u << 16) / cpu_khz);
+    XE.tpc = XE.tpc_fp >> 16; if (!XE.tpc) XE.tpc = 1;
+    X32C = cpu_khz >= 160000 ? X32C_hi : X32C_lo;
 }
 
 void x32_add_cycles(uint64_t n, int cat)
 {
     XE.cycles += n;
-    XE.tick += n * XE.tpc;
+    XE.tick += x32_ticks_of(n);
     XE.cat[cat] += n;
 }
 
@@ -152,7 +159,7 @@ int x32_costs_load(x32_costs *c, const char *path)
     x32_costs *t[2] = { &X32C_lo, &X32C_hi };
     for (int i = 0; i < 2; i++)
         if (t[i]->cache_line < 4 || (t[i]->cache_line & (t[i]->cache_line - 1))) { fprintf(stderr, "%s: cache_line must be a power of two\n", path); bad = 1; }
-    X32C = XE.cpu_mhz >= 160 ? X32C_hi : X32C_lo;
+    X32C = XE.cpu_khz >= 160000 ? X32C_hi : X32C_lo;
     return bad ? -1 : 0;
 }
 
@@ -386,7 +393,7 @@ void x32_step(void)
             XE.insns++;
             uint32_t tot = 0;
             for (int i = 0; i < X32_C_N; i++) { XE.cat[i] += cc[i]; tot += cc[i]; }
-            XE.cycles += tot; XE.tick += (uint64_t)tot * XE.tpc;
+            XE.cycles += tot; XE.tick += x32_ticks_of(tot);
             return;
         }
     }
@@ -398,7 +405,7 @@ void x32_step(void)
         x32_now = XE.cycles;
         x32_exception(X32_EXC_IFETCH_PROHIB, pc, pc);
         uint32_t tot = 1 + cc[X32_C_EXC];
-        XE.cycles += tot; XE.tick += (uint64_t)tot * XE.tpc; XE.cat[X32_C_EXC] += tot;
+        XE.cycles += tot; XE.tick += x32_ticks_of(tot); XE.cat[X32_C_EXC] += tot;
         return;
     }
     cc[X32_C_IFETCH] = fc;
@@ -410,7 +417,7 @@ void x32_step(void)
     uint64_t end = x32_now + cc[X32_C_ISSUE] + cc[X32_C_BRANCH] + cc[X32_C_DFETCH] + cc[X32_C_PERIPH] + cc[X32_C_DIV] + cc[X32_C_EXC] + cc[X32_C_ROM];
     uint32_t tot = (uint32_t)(end - start);
     XE.cycles = end;
-    XE.tick += (uint64_t)tot * XE.tpc;
+    XE.tick += x32_ticks_of(tot);
     XE.insns++;
     for (int i = 0; i < X32_C_N; i++) XE.cat[i] += cc[i];
     if (x32_prof_on) x32_prof_insn(pc, cc, tot);
@@ -997,7 +1004,7 @@ void x32_run(uint64_t max_cycles)
                 break;
             }
             if (wake == UINT64_MAX) { x32_halt("WAITI with no interrupt that can wake the CPU"); break; }
-            if (x32_dev_due != UINT64_MAX) { uint64_t dc = XE.cycles + (x32_dev_due > XE.tick ? (x32_dev_due - XE.tick + XE.tpc - 1) / XE.tpc : 0); if (dc < wake) wake = dc; }
+            if (x32_dev_due != UINT64_MAX) { uint64_t dc = XE.cycles + (x32_dev_due > XE.tick ? (((x32_dev_due - XE.tick) << 16) + XE.tpc_fp - 1) / XE.tpc_fp : 0); if (dc < wake) wake = dc; }
             if (wake > max_cycles) wake = max_cycles;
             x32_add_cycles(wake - XE.cycles, X32_C_ISSUE);
             for (int i = 0; i < 3; i++) if (XE.cycles >= ccomp_at[i]) { X.intpend |= 1u << (i == 0 ? 6 : i == 1 ? 15 : 16); ccomp_at[i] += 0x100000000ull; }
