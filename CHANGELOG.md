@@ -16,6 +16,13 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
   (`--flash-fixed` turns that off, inferred until a board run). New board phase HWTEST26 (`hwtest_clocks.c`, last phase of `hwtest_all`): XTAL/1, /2, /4, /5
   and the RC clock, measured against a crystal-calibrated RTC stopwatch, with every hwtest_cycles row repeated at each clock (`HWL` lines, RC labelled 9).
   Prebuilt hwtest_all, hwtest_cycles and the 0x0 flash image rebuilt.
+- **2027-01-01 HSPI reads SPI_USER1 a few clocks after the CMD store.** LovyanGFX's fill loop writes `SPI_CMD` (SPI_USR) first and the
+  bit count in `SPI_USER1` right after (`SPI1CMD = SPIBUSY; SPI1U1 = u1;`), which works on real boards because the engine loads its registers
+  a few APB clocks after the start. espemu read them at the store, so each window sent 96 bits (12 bytes) too few and the picture had
+  missing pixels. The registers are now read 4 APB clocks later (a guess; only "after the next store, before the transfer is long gone" is
+  known); the transfer still counts its time from the CMD store. An unmodified Arduino + LovyanGFX build and the Minespclone nosdk8266
+  LovyanGFX shim now draw pixel-identical pictures for the same drawing code (rotations 0 to 3 and a rotation change). New test in
+  `tests/peripherals.c`.
 - **2026-12-31 ESP32 cost table from the real board.** `esp32emu` now has two cost tables, one for 80 MHz and one for 240 MHz,
   filled from the v4 `hwtest_all` board log and selected by the CPU clock (`name@240` lines in `--cycle-model` files; a plain name
   sets both). Not just scaled: taken branches cost 4 at 80 MHz and 7 at 240, an IRAM data load 7 vs 12, a flash refill ~322 vs
