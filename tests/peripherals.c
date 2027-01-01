@@ -484,6 +484,33 @@ static void hspi_duplex_quad(void)
     soc_hspi_set_slave(NULL, NULL);
 }
 
+// LovyanGFX writes SPI_CMD (SPI_USR) first and the bit count in SPI_USER1 right after (`SPI1CMD = SPIBUSY; SPI1U1 = u1;`) and works on real
+// boards, so the length written just after the start applies to that transfer; one written after the latch window belongs to the next one.
+static void hspi_length_after_start(void)
+{
+    reset();
+    soc_hspi_set_slave(hspi_slave, NULL);
+    mem_st32(H(0x18), 1u << 31);
+    mem_st32(H(0x1C), 1u << 27);                                            // MOSI only
+    mem_st32(H(0x20), 7u << 17);                                            // 8 bits ...
+    mem_st32(H(0x40), 0xA5A5A5A5u);
+    slave_n = 0;
+    mem_st32(H(0x00), 1u << 18);
+    mem_st32(H(0x20), 31u << 17);                                           // ... changed to 32 right after the start
+    CHECK(mem_ld32(H(0x00)) & (1u << 18));
+    E.tick += 1000; soc_events();
+    CHECK(slave_n == 32);
+    CHECK(slave_log[0] == 1 && slave_log[1] == 0 && slave_log[7] == 1);     // 0xA5 first
+    // written well after the start: too late for this transfer
+    mem_st32(H(0x20), 7u << 17);
+    slave_n = 0;
+    mem_st32(H(0x00), 1u << 18);
+    E.tick += 1000; soc_events();
+    mem_st32(H(0x20), 31u << 17);
+    CHECK(slave_n == 8);
+    soc_hspi_set_slave(NULL, NULL);
+}
+
 // Four-line write on the pins, as captured on a NodeMCU v3 (issue #89).
 #define MUX(o) (0x60000800u + (o))
 #define GPIO_IN_REG 0x60000318u
@@ -557,7 +584,7 @@ static void gpio_in_other_functions(void)
 int main(void)
 {
     uart_rx(); uart_rx_needs_u0rxd(); uart_tx(); uart_loopback(); uart_errors(); uart_break_flow_autobaud(); timers(); timer_int_enables(); clock_model(); gpio(); sigma_delta(); flash_bounds(); chip_identity();
-    hspi_read_and_timing(); hspi_duplex_quad(); hspi_quad_pins(); gpio_in_other_functions();
+    hspi_read_and_timing(); hspi_length_after_start(); hspi_duplex_quad(); hspi_quad_pins(); gpio_in_other_functions();
     printf("peripherals: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;
 }
