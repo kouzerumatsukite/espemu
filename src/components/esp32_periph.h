@@ -86,6 +86,7 @@ void     esp32_gpio_set_out_hook(esp32_gpio_out_fn fn);          // called when 
 int      esp32_gpio_chip_level(int pin, uint64_t cyc);            // level the chip drives on the pad, 1 when it releases it
 void     esp32_gpio_set_input(int pin, int level, uint64_t cyc); // external drive; ignored while the pin drives itself
 int      esp32_gpio_pin_level(int pin, uint64_t cyc);
+int      esp32_gpio_routes(int out_signal, int in_signal);       // pad loopback: the input signal reads a pad that drives the output signal
 uint32_t esp32_gpio_periph_in(int signal, uint64_t cyc);         // level of a peripheral input signal (matrix, IO_MUX)
 void     esp32_gpio_periph_out(int signal, int level, int oen, uint64_t cyc);
 

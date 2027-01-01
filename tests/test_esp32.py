@@ -160,6 +160,11 @@ class Esp32Tests(unittest.TestCase):
             self.assertIn('HWG 80 tg0_alarm_irq_ticks2000_20000_cycles', out)
             self.assertIn('HWG 240 tg0_alarm_irq_ticks2000_20000_cycles', out)
             self.assertTrue(any(x[:2] == ['240', 'appcpu'] for x in r['HWK']))
+            # HWTEST27 (UART1 DMA through the pad loopback, pin patterns): runs at both clocks and the loopback delivers the bytes
+            for mhz in ('80', '240'):
+                self.assertRegex(out, r'HWD %s uart1_dma_loop_16b_115200 .* rx_len 16 rx_ok 1 ' % mhz)
+                self.assertIn('HWD %s uart1_dma_tx_300b_1000000 ' % mhz, out)
+                self.assertIn('HWW %s spi3_pins_mode3_4MHz ' % mhz, out)
             model = Path(d) / 'm.txt'
             subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
                            check=True, capture_output=True)

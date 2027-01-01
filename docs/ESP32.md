@@ -328,6 +328,16 @@ land; the board values are the point.
 initialised with ESP-IDF's driver (WROVER or similar), a separate ESP-IDF-built test that skips cleanly without PSRAM; GPIO output
 to input latency, GPIO matrix delays, SPI/I2S pin waveforms, UART/SPI loopback and external-device timing need a wire or a logic analyzer.
 
+## HWTEST27: UART1 DMA, pin patterns and register dumps (`hwtest_wired.c`, hwtest_all v5)
+
+Runs at the end of each clock pass; it needs no wiring for the UART1 DMA rows (UART1 TX goes out on GPIO25 and back into UART1 RX
+inside the chip through the GPIO matrix) and uses pins only for a logic analyzer. Rows: `HWD` UART1 + UHCI0 DMA cycles from the
+OUT_LINK start write to the first byte, OUT_EOF, TX done and (loopback) IN_SUC_EOF, next to the cycles the wire needs; `HWW` pin
+patterns and what the firmware itself measured; `HWX` register dumps (UHCI0, UART1, SPI3) for the SPI/I2S DMA interrupt questions.
+Pins: GPIO25 UART1 TX, GPIO26 marker (N pulses of 10 us before test number N, then 100 us quiet; `HWW test_start ... test=N`),
+GPIO27 pattern pin, GPIO18 SCK, GPIO23 MOSI, GPIO19 MISO (input, optional jumper to GPIO23), GPIO4 CS. `esp32emu` models the UART1
+pad loopback (`esp32_gpio_routes`), the rest of the pins are not routed to anything in the emulator.
+
 ## Findings
 
 - **nosdk32 never sets CPENABLE.** CPENABLE is 0 after reset on Xtensa cores (inferred for the ESP32),

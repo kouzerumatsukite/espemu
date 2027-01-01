@@ -11,6 +11,12 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- **2026-12-31 hwtest_all v5 (HWTEST27).** New `hwtest_wired.c`: UART1 + UHCI0 DMA timing with a chip-internal pad loopback (no wire),
+  pin patterns for a logic analyzer (GPIO edge spacing, SPI3 modes 0-3 at 1 and 4 MHz, marker pulses on GPIO26) and register dumps
+  of UHCI0, UART1 and SPI3 for the open DMA interrupt questions. `esp32emu` now loops UART1 TX back to UART1 RX when the matrix routes
+  both to the same pad. `HWT begin` says v5.
+
+
 - **2026-12-31 ESP32 cost table from the real board.** `esp32emu` now has two cost tables, one for 80 MHz and one for 240 MHz,
   filled from the v4 `hwtest_all` board log and selected by the CPU clock (`name@240` lines in `--cycle-model` files; a plain name
   sets both). Not just scaled: taken branches cost 4 at 80 MHz and 7 at 240, an IRAM data load 7 vs 12, a flash refill ~322 vs

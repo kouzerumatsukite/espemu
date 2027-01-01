@@ -12,6 +12,7 @@ CF="-DHWT_COMBINED -O2 -mlongcalls -mtext-section-literals -Wall -Wextra -Wno-un
 "$CC" $CF ${BOARD_ONLY:+-DBOARD_ONLY_REGIONS} -c $S/hwtest_system.c -o "$OBJ/s.o"
 "$CC" $CF -c $C/bench.S -o "$OBJ/b.o"
 "$CC" $CF -c $S/hwtest_periph.c -o "$OBJ/p.o"
+"$CC" $CF -c $S/hwtest_wired.c -o "$OBJ/w.o"
 "$CC" $CF -c $S/vectors.S -o "$OBJ/v.o"
 "$CC" -nostdlib -Wl,--no-warn-rwx-segments -T $S/link.ld "$OBJ"/*.o -o hwtest_all.elf -lgcc
 python3 -I ../../../tools/esp32_elf2image.py hwtest_all.elf hwtest_all.bin
