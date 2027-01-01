@@ -115,6 +115,14 @@ int x32_cache_reg_write(uint32_t a, uint32_t v)
     return 0;
 }
 
+// The flash SPI clock is the APB clock divided by the SPI0 divider the bootloader (or the ROM) programmed, so it falls with APB.
+uint32_t x32_flash_khz(void)
+{
+    uint32_t f = (XE.flash_mhz ? (uint32_t)XE.flash_mhz : 40) * 1000u;
+    if (XE.flash_ref_apb_khz && XE.apb_khz) f = (uint32_t)((uint64_t)f * XE.apb_khz / XE.flash_ref_apb_khz);
+    return f ? f : 1;
+}
+
 // ---- timing of one line transfer ----
 uint32_t x32_flash_line_cycles(void)
 {
@@ -123,8 +131,8 @@ uint32_t x32_flash_line_cycles(void)
     uint32_t dl = XE.flash_lines ? (uint32_t)XE.flash_lines : 1;
     uint32_t mode_bits = al > 1 ? 8 : 0;
     uint32_t clocks = 8 + (24 + mode_bits) / al + (uint32_t)XE.flash_dummy + (X32C.cache_line * 8) / dl;
-    uint32_t fmhz = XE.flash_mhz ? (uint32_t)XE.flash_mhz : 40;
-    return (clocks * XE.cpu_mhz + fmhz - 1) / fmhz + X32C.cache_miss;
+    uint32_t fkhz = x32_flash_khz();
+    return (uint32_t)(((uint64_t)clocks * XE.cpu_khz + fkhz - 1) / fkhz) + X32C.cache_miss;
 }
 
 // PSRAM transfer on four lines: command (QPI: 2 clocks), 24 address bits (6), dummy clocks for reads
@@ -133,7 +141,7 @@ static uint32_t psram_cycles(uint32_t bytes, int write)
 {
     uint32_t clocks = 2 + 6 + (write ? 0 : 5) + bytes * 2 + 2;
     uint32_t mhz = X32C.psram_mhz ? X32C.psram_mhz : 40;
-    return (clocks * XE.cpu_mhz + mhz - 1) / mhz + X32C.psram_miss;
+    return (uint32_t)(((uint64_t)clocks * XE.cpu_khz + mhz * 1000u - 1) / (mhz * 1000u)) + X32C.psram_miss;
 }
 uint32_t x32_psram_line_cycles(void) { return psram_cycles(X32C.cache_line ? X32C.cache_line : 32, 0); }
 

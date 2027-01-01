@@ -46,4 +46,4 @@ void x32_irq_core_started(int core);                       // a core left reset 
 bool x32_dma_read(uint32_t a, void *dst, uint32_t n);
 bool x32_dma_write(uint32_t a, const void *src, uint32_t n);
 
-static inline uint64_t x32_apb_ticks(uint64_t apb_cycles) { return apb_cycles * 480u / (XE.apb_mhz ? XE.apb_mhz : 80); }
+static inline uint64_t x32_apb_ticks(uint64_t apb_cycles) { return apb_cycles * 480000u / (XE.apb_khz ? XE.apb_khz : 80000); }

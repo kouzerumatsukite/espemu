@@ -18,12 +18,13 @@ struct esp32_cost esp32_cost = { .apb_rd = 7, .apb_wr = 4, .dport_rd = 3, .dport
 
 struct esp32_clk esp32_clk = { .cpu_hz = 80000000u, .apb_hz = 80000000u, .xtal_hz = 40000000u, .rtc_hz = 150000u };
 struct esp32_dom esp32_dom_apb, esp32_dom_rtc;
-struct esp32_clk_cfg esp32_clk_cfg = { .soc_clk_sel = 1, .cpuperiod_sel = 0, .pre_div = 0, .rc8m_hz = 8000000u };
+struct esp32_clk_cfg esp32_clk_cfg = { .soc_clk_sel = 1, .cpuperiod_sel = 0, .pre_div = 0, .rc8m_hz = 8500000u };
 
 const struct esp32_clk *esp32_clk_get(void) { return &esp32_clk; }
 uint64_t esp32_apb_now(uint64_t cyc) { return esp32_dom_now(&esp32_dom_apb, esp32_clk.apb_hz, cyc); }
 uint64_t esp32_rtc_now(uint64_t cyc) { return esp32_dom_now(&esp32_dom_rtc, esp32_clk.rtc_hz, cyc); }
 
+void esp32_clk_set_rc8m(uint32_t hz) { esp32_clk_cfg.rc8m_hz = hz ? hz : 8500000u; esp32_clk_update(esp32_dom_apb.base); }
 void esp32_clk_set_xtal(uint32_t hz) { esp32_clk.xtal_hz = hz; esp32_clk_update(esp32_dom_apb.base); }
 void esp32_clk_set_rtc_slow(uint32_t hz)
 {

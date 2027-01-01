@@ -46,8 +46,8 @@ static inline void wr(uint8_t *p, uint32_t v, int size)
 
 static uint32_t apb_cycles(uint32_t n)
 {
-    uint32_t apb = XE.apb_mhz ? XE.apb_mhz : 80;
-    return (n * XE.cpu_mhz + apb - 1) / apb;
+    uint32_t apb = XE.apb_khz ? XE.apb_khz : 80000;
+    return (n * XE.cpu_khz + apb - 1) / apb;
 }
 
 // Wait for earlier peripheral stores to leave the store buffer; returns the stall in cycles.
@@ -146,7 +146,7 @@ void x32_store(uint32_t a, uint32_t v, int size, uint32_t pc, uint32_t *cost)
         return;
     }
     if (a - X32_RTCF_DBASE < X32_RTCF_SIZE) { wr(x32_rtcf + (a - X32_RTCF_DBASE), v, size); return; }
-    if (a - X32_RTCS_BASE < X32_RTCS_SIZE) { uint32_t t = (X32C.rtc_store_ns * XE.cpu_mhz + 999) / 1000; *cost += t > 1 ? t - 1 : 0; wr(x32_rtcs + (a - X32_RTCS_BASE), v, size); return; }
+    if (a - X32_RTCS_BASE < X32_RTCS_SIZE) { uint32_t t = (uint32_t)(((uint64_t)X32C.rtc_store_ns * XE.cpu_khz + 999999) / 1000000); *cost += t > 1 ? t - 1 : 0; wr(x32_rtcs + (a - X32_RTCS_BASE), v, size); return; }
     uint32_t off;
     if (a - 0x3F800000u < 0x400000u) {
         int r = x32_cache_psram(a, (uint32_t)size, 1, &off, cost);

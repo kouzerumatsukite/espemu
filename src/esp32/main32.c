@@ -8,6 +8,7 @@
 
 extern int x32_flash_mode_override;
 #include "components/esp32_spi.h"
+#include "components/esp32_periph.h"
 int x32_display_option(const char *name, const char *val, st7735_cfg_t *cfg, int *bus);
 void x32_display_attach(st7735_cfg_t *cfg, int bus);
 void x32_display_finish(void);
@@ -31,6 +32,8 @@ static void usage(int code)
         "  --psram SIZE          add PSRAM at 0x3F800000 through the cache: bytes, or N with K/M suffix (max 4M)\n"
         "  --psram-mhz N         PSRAM SPI clock for cache refills and stores (40 or 80, default 40)\n"
         "  --xtal N              crystal MHz (default 40)\n"
+        "  --flash-fixed         flash SPI clock stays at the header value when APB changes (default: it follows APB, as a fixed SPI divider does)\n"
+        "  --rc8m-khz N          RC fast clock in kHz (default 8500, +-5%% per chip): CPU/APB when SOC_CLK_SEL = 2\n"
         "  --cycle-model FILE    load cost table overrides ('name value' lines); --print-cycle-model shows the table\n"
         "  --prof FILE           per-function cycles (self, inclusive, calls, CPI, stalls by cause); the APP CPU, if it ran, goes to FILE.app\n"
         "  --prof-lines FILE     per-instruction-address cycles\n"
@@ -73,7 +76,7 @@ static size_t unescape(const char *s, uint8_t *out, size_t cap)
 
 static const char *cat_name[X32_C_N] = { "issue", "interlock", "branch", "ifetch", "dfetch", "periph", "div", "exc", "rom" };
 
-static int cpen_flag;
+static int cpen_flag, x32_flash_fixed;
 static const char *image_path;
 static st7735_cfg_t *g_tft; static int g_tft_bus;
 
@@ -96,6 +99,7 @@ static int enter_app(int first, int cause)
     }
     x32_rom_install();
     if (XE.rom_boot) { x32_peri_rom_boot(); if (first) { if (!x32_quiet) x32_log("ROM boot from flash 0x1000: CPU on the 40 MHz crystal"); x32_rom_boot_log(); } }
+    XE.flash_ref_apb_khz = x32_flash_fixed ? 0 : XE.apb_khz;      // the flash divider was programmed at this APB clock (80 MHz after the bootloader, 40 MHz from the ROM)
     x32_last_reset = cause;
     X.pc = XE.entry;
     X.ps = X32_PS_WOE | X32_PS_UM | (2u << X32_PS_CALLINC_SH);
@@ -132,7 +136,7 @@ int main(int argc, char **argv)
     const char *image = NULL, *elf = NULL, *prof = NULL, *prof_lines = NULL, *prof_folded = NULL, *prof_from = NULL;
     const char *cm = NULL, *serial = NULL, *u1in = NULL, *u1out = NULL; double u1ms = 0; const char *stats_json = NULL;
     st7735_cfg_t tft; int tft_bus = 3; memset(&tft, 0, sizeof tft); tft.w = tft.h = 128; tft.dc_pin = 2; tft.cs_pin = -1; tft.bl_pin = -1;
-    uint32_t psram_size = 0, psram_mhz = 0;
+    uint32_t psram_size = 0, psram_mhz = 0, rc8m_khz = 0, flash_fixed = 0;
     double ms = 10000; uint64_t max_cycles = 0; int print_cm = 0, cpen = 0; uint64_t trace = 0;
     XE.xtal_mhz = 40;
     x32_costs_default(&X32C_lo); x32_costs_default_hi(&X32C_hi); X32C = X32C_lo;
@@ -157,6 +161,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--psram")) { char *e; unsigned long v = strtoul(NEXT(), &e, 0); if (*e == 'K' || *e == 'k') v <<= 10; else if (*e == 'M' || *e == 'm') v <<= 20; psram_size = (uint32_t)v; }
         else if (!strcmp(a, "--psram-mhz")) psram_mhz = (uint32_t)atoi(NEXT());
         else if (!strcmp(a, "--xtal")) XE.xtal_mhz = (uint32_t)atoi(NEXT());
+        else if (!strcmp(a, "--flash-fixed")) flash_fixed = 1;
+        else if (!strcmp(a, "--rc8m-khz")) rc8m_khz = (uint32_t)atoi(NEXT());
         else if (!strcmp(a, "--cycle-model")) cm = NEXT();
         else if (!strcmp(a, "--print-cycle-model")) print_cm = 1;
         else if (!strcmp(a, "--prof")) prof = NEXT();
@@ -181,6 +187,8 @@ int main(int argc, char **argv)
 
     if (psram_size && x32_psram_init(psram_size)) { fprintf(stderr, "esp32emu: out of memory for PSRAM\n"); return 1; }
     image_path = image; cpen_flag = cpen; g_tft = &tft; g_tft_bus = tft_bus;
+    x32_flash_fixed = (int)flash_fixed;
+    if (rc8m_khz) esp32_clk_set_rc8m(rc8m_khz * 1000u);
     if (enter_app(1, 1)) return 1;
     if (elf && x32_load_symbols(elf) < 0) fprintf(stderr, "esp32emu: no symbols in %s\n", elf);
     if (u1in) { uint8_t buf[4096]; size_t n = unescape(u1in, buf, sizeof buf); x32_uart1_inject(buf, n, u1ms); }
