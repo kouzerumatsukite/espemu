@@ -80,8 +80,7 @@ static uint64_t flash_xfer_cycles(uint32_t bytes)
 {
     uint32_t al = XE.flash_addr_lines ? (uint32_t)XE.flash_addr_lines : 1, dl = XE.flash_lines ? (uint32_t)XE.flash_lines : 1;
     uint64_t clocks = 8 + 24 / al + (uint32_t)XE.flash_dummy + (uint64_t)bytes * 8 / dl;
-    uint32_t fmhz = XE.flash_mhz ? (uint32_t)XE.flash_mhz : 40;
-    return clocks * XE.cpu_mhz / fmhz;
+    return clocks * XE.cpu_khz / x32_flash_khz();
 }
 static void rom_spi_read(void)
 {
@@ -106,14 +105,14 @@ static void rom_spi_write(void)
         XE.flash[addr + i] &= p ? *p : 0xFF;          // NOR: programming only clears bits
         if (((addr + i) >> 8) != last) { last = (addr + i) >> 8; pages++; }
     }
-    charge(X32C.rom_call + (uint64_t)pages * 600 * XE.cpu_mhz + flash_xfer_cycles(len));   // ~0.6 ms per page (inferred)
+    charge(X32C.rom_call + (uint64_t)pages * 600 * XE.cpu_khz / 1000 + flash_xfer_cycles(len));   // ~0.6 ms per page (inferred)
     rom_ret(addr + len > XE.flash_size ? 1 : 0);
 }
 static void rom_spi_erase(void)
 {
     uint32_t sec = arg(0);
     if ((uint64_t)sec * 4096 + 4096 <= XE.flash_size) memset(XE.flash + sec * 4096u, 0xFF, 4096);
-    charge(X32C.rom_call + 22000ull * XE.cpu_mhz);                                              // ~22 ms per sector (inferred)
+    charge(X32C.rom_call + 22000ull * XE.cpu_khz / 1000);                                              // ~22 ms per sector (inferred)
     rom_ret((uint64_t)sec * 4096 + 4096 <= XE.flash_size ? 0 : 1);
 }
 

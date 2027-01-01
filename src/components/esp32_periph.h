@@ -51,6 +51,7 @@ extern struct esp32_cost esp32_cost;
 // ---- clocks ------------------------------------------------------------------------------------------------------------
 struct esp32_clk { uint32_t cpu_hz, apb_hz, xtal_hz, rtc_hz; };
 const struct esp32_clk *esp32_clk_get(void);
+void     esp32_clk_set_rc8m(uint32_t hz);      // RC fast clock (default 8.5 MHz, +-5% between chips); CPU and APB run from it when SOC_CLK_SEL = 2
 void     esp32_clk_set_xtal(uint32_t hz);      // 40 MHz (default) or 26 MHz
 void     esp32_clk_set_rtc_slow(uint32_t hz);  // RC slow clock, default 150000
 uint64_t esp32_apb_now(uint64_t cyc);          // APB clocks elapsed since reset

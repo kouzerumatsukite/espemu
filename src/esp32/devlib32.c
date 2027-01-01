@@ -19,12 +19,12 @@ static void uart_to_stdout(int port, uint8_t c, uint64_t cyc)
 static void sync_clock(void)
 {
     const struct esp32_clk *k = esp32_clk_get();
-    uint32_t cpu = k->cpu_hz / 1000000u, apb = k->apb_hz / 1000000u;
+    uint32_t cpu = (k->cpu_hz + 500u) / 1000u, apb = (k->apb_hz + 500u) / 1000u;   // kHz
     if (!cpu) cpu = 1;
     if (!apb) apb = 1;
-    if (cpu != XE.cpu_mhz || apb != XE.apb_mhz) {
-        if (!x32_quiet) x32_log("CPU clock %u MHz, APB %u MHz (cycle %llu)", cpu, apb, (unsigned long long)XE.cycles);
-        x32_set_clock(cpu, apb);
+    if (cpu != XE.cpu_khz || apb != XE.apb_khz) {
+        if (!x32_quiet) x32_log("CPU clock %u.%03u MHz, APB %u.%03u MHz (cycle %llu)", cpu / 1000, cpu % 1000, apb / 1000, apb % 1000, (unsigned long long)XE.cycles);
+        x32_set_clock_khz(cpu, apb);
     }
 }
 
@@ -41,8 +41,8 @@ static uint32_t lib_read(uint32_t a, uint32_t pc, uint32_t *extra)
     // APB access: today the RTC_CNTL / RTCIO / SENS bridge (a - 0x3FF48000 < 0x1000).
     if (a - 0x3FF48000u < 0x1000u) {
         // Board: an RTC register read takes the same time at 80 and 240 MHz (about 600 ns), so it is a time, not CPU or APB cycles.
-        uint32_t total = (X32C.rtc_load_ns * XE.cpu_mhz + 999) / 1000;
-        uint32_t plain = 2 + (X32C.periph_load_apb * XE.cpu_mhz + (XE.apb_mhz ? XE.apb_mhz : 80) - 1) / (XE.apb_mhz ? XE.apb_mhz : 80);
+        uint32_t total = (uint32_t)(((uint64_t)X32C.rtc_load_ns * XE.cpu_khz + 999999) / 1000000);
+        uint32_t plain = 2 + (X32C.periph_load_apb * XE.cpu_khz + XE.apb_khz - 1) / XE.apb_khz;
         *extra = total > plain ? total - plain : 0;
     }
     return esp32_periph_read(a, x32_now, NULL);
@@ -62,7 +62,7 @@ static void reset_check(void)
 
 static void lib_write(uint32_t a, uint32_t v, uint32_t pc, uint32_t *extra)
 {
-    if (a - 0x3FF48000u < 0x1000u) { uint32_t t = (X32C.rtc_store_ns * XE.cpu_mhz + 999) / 1000; *extra = t > 1 ? t - 1 : 0; }   // about 500 ns at any clock
+    if (a - 0x3FF48000u < 0x1000u) { uint32_t t = (uint32_t)(((uint64_t)X32C.rtc_store_ns * XE.cpu_khz + 999999) / 1000000); *extra = t > 1 ? t - 1 : 0; }   // about 500 ns at any clock
     esp32_periph_write(a, v, x32_now, NULL);
     sync_clock();
     reset_check();
@@ -73,7 +73,7 @@ static uint64_t lib_next_event(void)
 {
     uint64_t d = esp32_periph_due();
     if (d == UINT64_MAX) return UINT64_MAX;
-    return d <= XE.cycles ? XE.tick : XE.tick + (d - XE.cycles) * XE.tpc;
+    return d <= XE.cycles ? XE.tick : XE.tick + (((d - XE.cycles) * XE.tpc_fp) >> 16);
 }
 
 static void lib_event(uint64_t tick)

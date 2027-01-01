@@ -17,6 +17,11 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
   both to the same pad. `HWT begin` says v5.
 
 
+- **2026-12-31 ESP32 low CPU clocks.** `esp32emu` keeps exact kHz clocks (`XE.cpu_khz`, `apb_khz`) and carries the tick fraction, so the crystal
+  divided by any `PRE_DIV_CNT` and the RC fast clock (8.5 MHz default, `--rc8m-khz`, it was 8.0) run at the right speed; the flash SPI clock follows APB
+  (`--flash-fixed` turns that off, inferred until a board run). New board phase HWTEST26 (`hwtest_clocks.c`, last phase of `hwtest_all`): XTAL/1, /2, /4, /5
+  and the RC clock, measured against a crystal-calibrated RTC stopwatch, with every hwtest_cycles row repeated at each clock (`HWL` lines, RC labelled 9).
+  Prebuilt hwtest_all, hwtest_cycles and the 0x0 flash image rebuilt.
 - **2026-12-31 ESP32 cost table from the real board.** `esp32emu` now has two cost tables, one for 80 MHz and one for 240 MHz,
   filled from the v4 `hwtest_all` board log and selected by the CPU clock (`name@240` lines in `--cycle-model` files; a plain name
   sets both). Not just scaled: taken branches cost 4 at 80 MHz and 7 at 240, an IRAM data load 7 vs 12, a flash refill ~322 vs

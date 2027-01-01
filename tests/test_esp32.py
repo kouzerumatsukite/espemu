@@ -3,6 +3,7 @@
 Runs build/esp32emu-asan (built with sanitizers by `make test`) on the prebuilt images in examples/esp32.
 """
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -170,8 +171,25 @@ class Esp32Tests(unittest.TestCase):
                            check=True, capture_output=True)
             rc, out, err = run('-q', '--ms', '10', '--cycle-model', model, SELFTEST / 'selftest.elf')
             self.assertNotIn('unknown cycle-model field', err)
+            # HWTEST26: low CPU clocks. The stopwatch (RTC time, calibrated on the crystal) sees the divided crystal and the RC clock.
+            khz = lambda c: int(re.search(r'HWL %d clk_cpu_apb_khz_x10 (\d+) (\d+)' % c, log.read_text()).group(1)) / 10.0
+            for c, want in ((40, 40000), (20, 20000), (10, 10000), (8, 8000), (9, 8500)):
+                self.assertAlmostEqual(khz(c) / want, 1.0, delta=0.005, msg=(c, khz(c)))
+            stride = lambda c: int(re.search(r'HWT %d drom_stride (\d+)' % c, log.read_text()).group(1))
+            self.assertEqual(stride(10), stride(80))                    # the flash clock follows APB, so a refill costs the same number of cycles
             # the HWTEST23 compare script reads the same combined log
             self.assertTrue(esp32_cycle_compare.derive(esp32_cycle_compare.parse(str(log)), 240))
+
+    def test_low_clocks_rc_and_fixed_flash_options(self):
+        # --rc8m-khz sets the RC fast clock (8.5 MHz +-5% on real chips); --flash-fixed keeps the flash SPI clock at the header value
+        # when APB falls, X
+        rc, out, err = run('-q', '--ms', '12000', '--rc8m-khz', '8200', '--flash-fixed', HWTEST_ALL / 'hwtest_all.elf')
+        self.assertEqual(rc, 0, err)
+        m = re.search(r'HWL 9 clk_cpu_apb_khz_x10 (\d+) (\d+)', out)
+        self.assertIsNotNone(m, out[-2000:])
+        self.assertAlmostEqual(int(m.group(1)) / 82000.0, 1.0, delta=0.005)
+        stride = lambda c: int(re.search(r'HWT %d drom_stride (\d+)' % c, out).group(1))
+        self.assertLess(stride(10), stride(80) * 0.4)
 
     def test_esp32fun_uartdemo_echoes_through_rom_rx(self):
         # ESP32fun (MIT, ot0tot/ESP32fun) polls the ROM uart_rx_one_char and echoes what it reads

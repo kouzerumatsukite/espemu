@@ -416,6 +416,7 @@ static void info(void)
 #ifdef HWT_COMBINED
 extern void hwt23_pass(void);                   // examples/esp32/hwtest_cycles (renamed by build.sh)
 extern void hwt23_set_240mhz(void);
+extern void hwt26_clocks(void);                 // examples/esp32/hwtest_system/hwtest_clocks.c
 #endif
 
 // helpers for hwtest_periph.c
@@ -494,13 +495,16 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v5 (HWTEST23 + 24 + 25 + 27)\r\n");
+    puts_("\r\nHWT begin hwtest_all v5 (HWTEST23 + 24 + 25 + 26 + 27)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif
     info();
     pass();
     if (cpu_mhz() != 240) { set_240mhz(); pass(); }
+#ifdef HWT_COMBINED
+    hwt26_clocks();                 // HWTEST26: low CPU clocks (XTAL/2, /4, /5, RC fast clock); last, it changes the clock and the console divider
+#endif
     puts_("HWT end\r\n");
     for (;;) {}
 }
