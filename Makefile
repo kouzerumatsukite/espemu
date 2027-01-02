@@ -192,6 +192,10 @@ build/test-usb-ls: tests/test_usb_ls.c src/components/usb_ls.c src/components/us
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_usb_ls.c src/components/usb_ls.c
 
+build/test-ssd1306-scan: tests/test_ssd1306_scan.c src/components/ssd1306.c src/components/ssd1306.h src/emu.h
+	@mkdir -p build
+	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/test_ssd1306_scan.c src/components/ssd1306.c -lm
+
 build/test-net: tests/net.c src/net.c src/net_profile.c $(HEADERS)
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/net.c src/net.c src/net_profile.c
@@ -208,7 +212,7 @@ build/test-host-dns: tests/host_dns.c src/host_dns.c src/host_dns.h
 	@mkdir -p build
 	$(CC) $(TEST_CFLAGS) -Isrc -o $@ tests/host_dns.c src/host_dns.c
 
-test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan build/test-esp32-periph build/test-esp32-glue build/test-esp32-cache build/test-esp32-spi-i2s build/test-esp32-spi-display
+test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/test-scheduler build/test-mac build/test-predecode build/test-watchdog build/test-i2s-slc build/test-icache build/test-profiler build/test-icache-spi build/test-vkz-csv build/test-gpio-expander build/test-usb-ls build/test-ssd1306-scan build/test-rtc build/test-spiflash build/test-chip-profile build/test-net build/test-host-dns $(ESP32_OUT) build/esp32emu-asan build/test-esp32-periph build/test-esp32-glue build/test-esp32-cache build/test-esp32-spi-i2s build/test-esp32-spi-display
 	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-periph
 	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-glue
 	ASAN_OPTIONS=detect_leaks=0 build/test-esp32-cache
@@ -231,6 +235,7 @@ test: $(OUT) build/test-peripherals build/test-tft-spi build/test-core build/tes
 	ASAN_OPTIONS=detect_leaks=0 build/test-vkz-csv
 	ASAN_OPTIONS=detect_leaks=0 build/test-gpio-expander
 	ASAN_OPTIONS=detect_leaks=0 build/test-usb-ls
+	ASAN_OPTIONS=detect_leaks=0 build/test-ssd1306-scan
 	ASAN_OPTIONS=detect_leaks=0 build/test-spiflash
 	ASAN_OPTIONS=detect_leaks=0 build/test-rtc
 	ASAN_OPTIONS=detect_leaks=0 build/test-chip-profile

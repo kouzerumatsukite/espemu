@@ -2441,6 +2441,9 @@ static void usage_exit(int code)
         "  --tft-bl PIN           backlight GPIO: screen dark unless driven active in the last 20 ms (PWM = lit)\n"
         "  --tft-bl-active LEVEL  backlight active level: high (default) or low\n"
         "  --ssd1306-controller N OLED controller: ssd1306 (default), sh1106, ssd1309\n"
+        "  --ssd1306-scan MODE    OLED row scan (on by default): on, off (old snapshot picture) or the time of one\n"
+        "                         64-row frame in us (default 9600 = about 104 Hz; the real row time is inferred)\n"
+        "  --ssd1306-scan-out F   write the light of each 1/240 s slice of the scan to F (uint16 [h][w] per slice)\n"
         "  --ssd1306-out FILE     enable virtual I2C SSD1306 and save framebuffer as PPM\n"
         "  --ssd1306-bus MODE     SSD1306 bus: i2c (default), hspi, spi\n"
         "  --ssd1306-color NAME   SSD1306 color: yb|yellow+blue, white, blue, yellow\n"
@@ -2764,6 +2767,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--st7735-dc") && v) { st7735_dc = atoi(v); i++; }
         else if (!strcmp(a, "--st7735-cs") && v) { st7735_cs = atoi(v); i++; }
         else if (!strcmp(a, "--st7735-size") && v) { sscanf(v, "%dx%d", &st7735_w, &st7735_h); i++; }
+        else if (!strcmp(a, "--ssd1306-scan") && v) { soc_ssd1306_set_scan(!strcmp(v, "off") ? 0.0 : !strcmp(v, "on") ? 9600.0 : atof(v)); i++; }
+        else if (!strcmp(a, "--ssd1306-scan-out") && v) { soc_ssd1306_set_scan_out(v); ssd1306_enable = true; i++; }
         else if (!strcmp(a, "--ssd1306-out") && v) { ssd1306_out_path = v; ssd1306_enable = true; i++; }
         else if (!strcmp(a, "--ssd1306-sda") && v) { ssd1306_sda = atoi(v); ssd1306_enable = true; i++; }
         else if (!strcmp(a, "--ssd1306-scl") && v) { ssd1306_scl = atoi(v); ssd1306_enable = true; i++; }

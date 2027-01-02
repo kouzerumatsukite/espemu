@@ -321,6 +321,9 @@ bool soc_ssd1306_save_png(const char *path);
 bool soc_save_argb_as_png(const char *path, const uint32_t *argb, int w, int h);   // components/png_writer.c
 void soc_ssd1306_stats(uint64_t *i2c_bytes, uint64_t *data_bytes);
 bool soc_ssd1306_is_enabled(void);
+void soc_ssd1306_set_scan(double frame_us);      // OLED row scan: time of one 64-row frame in us, 0 = off (snapshot model)
+void soc_ssd1306_set_scan_out(const char *path); // write the light of every 1/240 s slice (uint16 [h][w]) to FILE
+bool soc_ssd1306_scan_active(void);
 void soc_st7735_render_argb(uint32_t *dst, int *out_w, int *out_h);
 void soc_ssd1306_render_argb(uint32_t *dst, int *out_w, int *out_h);
 

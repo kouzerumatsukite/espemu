@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd0909`). Read this first, then open only the target file or line range.
+Generated 2027-01-02 13:13 UTC by `tools/gen_code_map.py` (fingerprint `5f4f429b8713`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -36,7 +36,7 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | File | Lines | KB | Purpose |
 | --- | ---: | ---: | --- |
 | `.github/workflows/wasm-pages.yml` | 79 | 2.2 | CI builds, smoke-tests, and deploys build/site (including pinned esp-emu). |
-| `Makefile` | 258 | 15.5 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
+| `Makefile` | 264 | 15.8 | Native (make, make gui, make network), check, and WASM (make wasm) build. |
 | `examples/esp32/hwtest_cycles/bench.S` | 97 | 4.1 | HWTEST23 benchmark loops (one instruction class per function). |
 | `examples/esp32/hwtest_cycles/build.sh` | 7 | 0.4 | Test / example / support file. |
 | `examples/esp32/hwtest_cycles/hwtest_cycles.c` | 118 | 5.6 | HWTEST23: CCOUNT cycles per instruction class on a real ESP32 and in esp32emu. |
@@ -105,11 +105,11 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `src/components/gpio_expander.h` | 49 | 1.9 | Test / example / support file. |
 | `src/components/gpio_export.c` | 595 | 21.9 | Test / example / support file. |
 | `src/components/gpio_export.h` | 53 | 2.8 | Test / example / support file. |
-| `src/components/hspi.c` | 328 | 16.0 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
+| `src/components/hspi.c` | 360 | 17.5 | SPI1 master (MOSI/MISO, DOUTDIN, dual/quad, SPI_FWRITE_DUAL, clock timing). |
 | `src/components/hspi.h` | 17 | 1.0 | HSPI component hooks. |
 | `src/components/i2s_slc.c` | 494 | 17.6 | I2S + SLC DMA (128-word FIFOs, descriptor chains, INUM_SLC). |
 | `src/components/i2s_slc.h` | 35 | 1.8 | I2S/SLC hooks. |
-| `src/components/icache.c` | 128 | 5.6 | Flash instruction cache (DPORT 0x0C/0x24, miss ticks). |
+| `src/components/icache.c` | 130 | 5.6 | Flash instruction cache (DPORT 0x0C/0x24, miss ticks). |
 | `src/components/icache.h` | 6 | 0.2 | icache hooks. |
 | `src/components/icache_prof.c` | 469 | 13.7 | Test / example / support file. |
 | `src/components/icache_prof.h` | 98 | 2.8 | Test / example / support file. |
@@ -124,7 +124,7 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `src/components/spi0_flash.h` | 19 | 1.2 | SPI0 flash controller API. |
 | `src/components/spi_flash_chip.c` | 251 | 10.6 | SPI flash chip model (commands, status/QE/WEL, USR path). |
 | `src/components/spi_flash_chip.h` | 33 | 1.8 | SPI flash chip API. |
-| `src/components/ssd1306.c` | 537 | 19.5 | I2C/SPI/bit-bang SSD1306 OLED with 1/2/3/4-bit mixing. |
+| `src/components/ssd1306.c` | 637 | 24.1 | I2C/SPI/bit-bang SSD1306 OLED with 1/2/3/4-bit mixing. |
 | `src/components/ssd1306.h` | 10 | 0.4 | SSD1306 component hooks. |
 | `src/components/tft_spi.c` | 591 | 22.2 | MIPI DBI SPI TFT (ST7735/ST7789/ILI9341/ILI9488/GC9A01/ST7796): full GRAM, MADCTL MV/MX/MY, glass window, scroll/partial/idle/sleep, 12/16/18-bit, flip, backlight. |
 | `src/components/tft_spi.h` | 45 | 1.6 | SPI TFT constants (TFT_MAX_W/H, TFT_CTRL_*, TFT_FLIP_*), bus hooks & GRAM helpers. |
@@ -142,10 +142,10 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `src/components/wasm_jit_bridge.h` | 53 | 1.6 | Test / example / support file. |
 | `src/components/watchdog.c` | 89 | 2.4 | Hardware WDT. |
 | `src/components/watchdog.h` | 13 | 0.4 | Watchdog hooks. |
-| `src/cpu.c` | 1015 | 43.1 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
+| `src/cpu.c` | 1104 | 47.9 | Xtensa LX106 interpreter, disassembler, breakpoints, PC profiler. |
 | `src/crypto.c` | 195 | 8.6 | Minimal crypto stubs for SDK Wi-Fi/TLS. |
 | `src/crypto.h` | 15 | 1.0 | Test / example / support file. |
-| `src/emu.h` | 509 | 25.9 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
+| `src/emu.h` | 512 | 26.2 | Public structs & C API (CPU, SoC, displays, buzzers, LA, console, debugger). |
 | `src/esp32/boot32.c` | 251 | 11.3 | ESP32 image loading (flash image + partition table, app image, ELF) and ELF symbols. |
 | `src/esp32/cache32.c` | 247 | 9.8 | Test / example / support file. |
 | `src/esp32/cpu32.c` | 1008 | 53.7 | Xtensa LX6 interpreter (windows, loops, FPU, booleans) with the scoreboard cycle model; exceptions, interrupts, CCOMPARE. |
@@ -167,14 +167,15 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `src/host_dns.h` | 19 | 0.9 | Local DNS API. |
 | `src/host_net.c` | 245 | 8.1 | libslirp host networking backend. |
 | `src/host_net.h` | 10 | 0.4 | Host networking API. |
-| `src/main.c` | 3252 | 142.5 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
+| `src/main.c` | 3259 | 143.2 | CLI runner, stdin cmd loop, JSON events (disp/buzz/la/pins), SDL2 host loop. |
 | `src/net.c` | 355 | 15.3 | Virtual Wi-Fi/net stack glue. |
 | `src/net.h` | 48 | 1.9 | Virtual net stack API. |
 | `src/net_profile.c` | 296 | 13.4 | Network profile loader. |
 | `src/net_profile.h` | 18 | 0.6 | Network profile API. |
-| `src/rom.c` | 1067 | 45.1 | ROM HLE routines (Cache_Read_*, _UserExceptionVector, Flash/UART helpers). |
-| `src/soc.c` | 402 | 15.1 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
+| `src/rom.c` | 1069 | 45.2 | ROM HLE routines (Cache_Read_*, _UserExceptionVector, Flash/UART helpers). |
+| `src/soc.c` | 492 | 19.5 | Memory map, MMIO dispatch, event scheduler, reset/power-on only. |
 | `src/soc_internal.h` | 15 | 0.8 | Internal SoC backing arrays/helpers shared with components. |
+| `src/storage_trace.h` | 13 | 0.6 | Test / example / support file. |
 | `src/vkz_wasm.c` | 58 | 2.1 | Test / example / support file. |
 | `tests/chip_profile.c` | 84 | 3.2 | Test / example / support file. |
 | `tests/core.c` | 268 | 13.8 | Test / example / support file. |
@@ -191,7 +192,7 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `tests/lzma_enc.mjs` | 23 | 1.8 | Checks stock xz decodes the JS LZMA encoder's output. |
 | `tests/mac.c` | 62 | 3.2 | Test / example / support file. |
 | `tests/net.c` | 295 | 20.9 | Test / example / support file. |
-| `tests/peripherals.c` | 563 | 25.3 | Test / example / support file. |
+| `tests/peripherals.c` | 590 | 26.5 | Test / example / support file. |
 | `tests/predecode.c` | 109 | 5.4 | Test / example / support file. |
 | `tests/relocate_boot.mjs` | 55 | 4.3 | Boots the tft scroller with a destroyed rodata sector, original vs relocated frame. |
 | `tests/relocate_unit.mjs` | 19 | 1.2 | Test / example / support file. |
@@ -209,14 +210,16 @@ Generated 2026-12-31 18:22 UTC by `tools/gen_code_map.py` (fingerprint `20d880bd
 | `tests/test_hwtest20.py` | 47 | 1.8 | Test / example / support file. |
 | `tests/test_hwtest21.py` | 44 | 1.7 | Test / example / support file. |
 | `tests/test_hwtest22.py` | 39 | 1.4 | Test / example / support file. |
-| `tests/test_icache_spi.c` | 234 | 9.4 | Test / example / support file. |
+| `tests/test_icache_spi.c` | 248 | 9.9 | Test / example / support file. |
 | `tests/test_network_profile.py` | 189 | 8.6 | Test / example / support file. |
 | `tests/test_network_services.py` | 172 | 9.6 | Test / example / support file. |
 | `tests/test_profile_esp32.py` | 59 | 2.4 | Test / example / support file. |
 | `tests/test_profiler.c` | 289 | 9.5 | Test / example / support file. |
 | `tests/test_reference_build.py` | 40 | 1.8 | Test / example / support file. |
 | `tests/test_runner.py` | 218 | 9.7 | Test / example / support file. |
+| `tests/test_ssd1306_scan.c` | 83 | 3.9 | Test / example / support file. |
 | `tests/test_tools.py` | 412 | 24.1 | Test / example / support file. |
+| `tests/test_trace_profiles.py` | 163 | 6.8 | Test / example / support file. |
 | `tests/test_usb_ls.c` | 189 | 8.0 | Test / example / support file. |
 | `tests/test_vkz_csv.c` | 43 | 2.1 | Test / example / support file. |
 | `tests/tft_spi.c` | 350 | 14.0 | SPI TFT full-GRAM tests: rotations/offsets, follow vs fixed window, RAMWRC, 12-bit, scroll, modes, flip, backlight. |
