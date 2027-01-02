@@ -57,6 +57,8 @@ static SsdPlaneSnap ssd_hist[SSD1306_PLANE_HIST];
 static int ssd_hist_head = 0;
 static bool ssd_dirty_since_cap = false;
 
+static void scan_restart(void);
+
 int soc_fdual_ssd_map(void)
 {
     if (!ssd_enabled || ssd_bus_mode != SSD_BUS_I2C) return 0;
@@ -80,6 +82,7 @@ void soc_ssd1306_clear(void)
     ssd_hist_head = 0;
     ssd_dirty_since_cap = false;
     ssd_bb_bits = 0; ssd_bb_shift = 0;
+    scan_restart();
 }
 
 void soc_ssd1306_config_ex(const ssd1306_cfg_t *cfg)
@@ -105,6 +108,7 @@ void soc_ssd1306_config_ex(const ssd1306_cfg_t *cfg)
     ssd_hist_head = 0;
     ssd_dirty_since_cap = false;
     ssd_bb_bits = 0; ssd_bb_shift = 0;
+    scan_restart();
 }
 
 void soc_ssd1306_get_config(ssd1306_cfg_t *out)
@@ -150,13 +154,9 @@ void soc_ssd1306_stats(uint64_t *i2c_bytes, uint64_t *data_bytes)
 // SSD1306 Rev 1.5 Table 10-1 (C0h) & Table 10-2 (C8h) COM/Offset/StartLine/Mux mapping.
 // On a standard rotated-180 128x64 OLED module (matching LovyanGFX setRotation(2)),
 // COM63 is at top (y=0), COM0 is at bottom (y=63), SEG127 is at left (x=0), SEG0 at right (x=127).
-static inline bool ssd1306_eval_pixel(int x, int y)
+// One lit pixel of COM row j (0..mux-1) at column x: the part of the evaluation that does not depend on where j is on the glass.
+static inline bool ssd1306_eval_row_pixel(int x, int j)
 {
-    if (!ssd_display_on) return false;
-    int c = (ssd_h - 1) - y;
-    int j = ssd_com_flip ? ((c - (int)ssd_disp_offset) & 63)
-                         : ((c + (int)ssd_disp_offset) & 63);
-    if (j >= (int)ssd_mux_ratio) return false;
     int row = ssd_com_flip ? (((int)ssd_mux_ratio - 1) - j) : j;
     if (ssd_zoom) row >>= 1;
     int gy = (row + (int)ssd_start_line) & 63;
@@ -166,6 +166,100 @@ static inline bool ssd1306_eval_pixel(int x, int y)
                             : (((ssd_gddram[(gy >> 3) * SSD1306_MAX_W + gx] >> (gy & 7)) & 1u) != 0);
     if (ssd_invert) on = !on;
     return on;
+}
+
+static inline bool ssd1306_eval_pixel(int x, int y)
+{
+    if (!ssd_display_on) return false;
+    int c = (ssd_h - 1) - y;
+    int j = ssd_com_flip ? ((c - (int)ssd_disp_offset) & 63)
+                         : ((c + (int)ssd_disp_offset) & 63);
+    if (j >= (int)ssd_mux_ratio) return false;
+    return ssd1306_eval_row_pixel(x, j);
+}
+
+// ---- The scan (SSD1306 rev 1.5 section 8.x: the driver walks over the COM rows all the time) ----
+// One COM row is lit at a time, from whatever is in GDDRAM at that moment, at the contrast set at that moment. A write that lands
+// while the pointer is in the middle of the glass therefore shows old rows above the pointer and new rows below it (tearing), and a
+// picture written while MUX is parked on other rows never shows old rows. The light of every row goes into 1/240 s slices; the
+// rendered picture is the average of the last SSD1306_SCAN_WINDOW_US of them.
+// The row time is INFERRED, not measured: the datasheet gives the frame rate as a function of the D5h setting, the real value of a
+// panel is its own secret. Default 64 rows in 9600 us (about 104 Hz, the datasheet's typical value at D5h = 0x80).
+#define SCAN_SLICE_US (1000000.0 / 240.0)
+#define SCAN_SLICES 24                      // 100 ms
+#define SCAN_WINDOW_US (SCAN_SLICES * SCAN_SLICE_US)
+static double scan_frame_us = 9600.0;       // 64 rows; 0 = scan off (snapshot model)
+static double scan_row_us, scan_next, scan_start;
+static int scan_j;
+static uint64_t scan_slice;                 // index of the slice being filled
+static uint16_t scan_ring[SCAN_SLICES][SSD1306_MAX_H][SSD1306_MAX_W];
+static FILE *scan_file;
+static const char *scan_path;
+
+void soc_ssd1306_set_scan(double frame_us) { scan_frame_us = frame_us > 0 ? frame_us : 0; }
+void soc_ssd1306_set_scan_out(const char *path)
+{
+    if (scan_file) { fclose(scan_file); scan_file = NULL; }
+    scan_path = path;
+}
+bool soc_ssd1306_scan_active(void) { return scan_frame_us > 0; }
+
+static void scan_restart(void)
+{
+    memset(scan_ring, 0, sizeof(scan_ring));
+    scan_row_us = scan_frame_us / 64.0;
+    scan_start = scan_next = (double)now_us();
+    scan_slice = (uint64_t)(scan_next / SCAN_SLICE_US);
+    scan_j = 0;
+}
+
+static void scan_close_slice(void)
+{
+    if (scan_path && !scan_file) scan_file = fopen(scan_path, "wb");
+    if (scan_file) for (int y = 0; y < ssd_h; y++) fwrite(scan_ring[scan_slice % SCAN_SLICES][y], 2, (size_t)ssd_w, scan_file);
+    scan_slice++;
+    memset(scan_ring[scan_slice % SCAN_SLICES], 0, sizeof(scan_ring[0]));
+}
+
+static void scan_to_now(void)
+{
+    if (scan_frame_us <= 0 || !ssd_enabled) return;
+    if (scan_row_us != scan_frame_us / 64.0 || (double)now_us() < scan_next) scan_restart();
+    const double now = (double)now_us();
+    // A long gap changes nothing on the glass: only the last window can matter.
+    if (now - scan_next > 2 * SCAN_WINDOW_US && !scan_file) {
+        const double skip = now - scan_next - SCAN_WINDOW_US;
+        scan_next += skip - fmod(skip, scan_row_us);
+        scan_j = (int)(fmod(scan_j + skip / scan_row_us, 64.0));
+        memset(scan_ring, 0, sizeof(scan_ring));
+        scan_slice = (uint64_t)(scan_next / SCAN_SLICE_US);
+    }
+    while (scan_next + scan_row_us <= now) {
+        scan_next += scan_row_us;
+        while ((double)(scan_slice + 1) * SCAN_SLICE_US <= scan_next) scan_close_slice();
+        if (scan_j >= (int)ssd_mux_ratio) scan_j = 0;
+        if (ssd_display_on) {
+            const int j = scan_j, c = ssd_com_flip ? (j + (int)ssd_disp_offset) & 63 : (j - (int)ssd_disp_offset) & 63, y = (ssd_h - 1) - c;
+            if (y >= 0 && y < ssd_h) {
+                uint16_t *px = scan_ring[scan_slice % SCAN_SLICES][y];
+                for (int x = 0; x < ssd_w; x++)
+                    if (ssd1306_eval_row_pixel(x, j)) px[x] = (uint16_t)(px[x] + ssd_contrast);
+            }
+        }
+        scan_j++;
+    }
+}
+
+// Brightness 0..1 of pixel (x,y): contrast * time lit, over the window, against a pixel that is lit in every row time of a 64-row frame.
+static float scan_level(int x, int y)
+{
+    const double elapsed = (double)now_us() - scan_start;
+    double win = (double)(SCAN_SLICES - 1) * SCAN_SLICE_US + (scan_next - (double)scan_slice * SCAN_SLICE_US);
+    if (elapsed < win) win = elapsed > scan_row_us ? elapsed : scan_row_us;
+    double sum = 0;
+    for (int k = 0; k < SCAN_SLICES; k++) sum += scan_ring[k][y][x];
+    double lvl = sum * scan_row_us * 64.0 / (win * 255.0);
+    return lvl > 1.0 ? 1.0f : (float)lvl;
 }
 
 static void ssd1306_capture_plane(void)
@@ -187,6 +281,7 @@ static void ssd1306_capture_plane(void)
 
 static void ssd1306_exec_cmd(uint8_t b)
 {
+    scan_to_now();
     if (ssd_cmd_args_left > 0) {
         if (ssd_cmd_arg_idx < sizeof(ssd_cmd_args)) ssd_cmd_args[ssd_cmd_arg_idx++] = b;
         ssd_cmd_args_left--;
@@ -264,6 +359,7 @@ static void ssd1306_write_data(uint8_t b)
     int col_off = (ssd_ctrl == SSD_CTRL_SH1106) ? 2 : 0;
     int dc = (int)ssd_col - col_off;
     if (ssd_page < SSD1306_PAGES && dc >= 0 && dc < SSD1306_MAX_W) {
+        scan_to_now();
         ssd_gddram[ssd_page * SSD1306_MAX_W + dc] = b;
         ssd_dirty_since_cap = true;
     }
@@ -460,7 +556,9 @@ void soc_ssd1306_render_argb(uint32_t *dst, int *out_w, int *out_h)
     if (out_w) *out_w = ow;
     if (out_h) *out_h = oh;
     if (!dst) return;
-    if (ssd_display_on && ssd_mux_ratio >= 32 && ssd_dirty_since_cap) {
+    const bool scanned = scan_frame_us > 0;
+    if (scanned) scan_to_now();
+    if (!scanned && ssd_display_on && ssd_mux_ratio >= 32 && ssd_dirty_since_cap) {
         ssd1306_capture_plane();
     }
     // Collect most recent snapshot per distinct contrast within the recent window (matches desktop/device_host.h)
@@ -486,7 +584,9 @@ void soc_ssd1306_render_argb(uint32_t *dst, int *out_w, int *out_h)
         else                                         base_rgb = 0xFFD23Cu;
         for (int x = 0; x < ssd_w; x++) {
             float level = 0.0f;
-            if (n_planes >= 2) {
+            if (scanned) {
+                level = scan_level(x, y);
+            } else if (n_planes >= 2) {
                 float sum = 0.0f;
                 for (int k = 0; k < n_planes; k++) {
                     if (planes[k]->bits[y * SSD1306_MAX_W + x]) {

@@ -11,6 +11,17 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- **2027-01-02 The OLED has a real scan.** The SSD1306/SH1106/SSD1309 model used to draw the picture from GDDRAM at the moment you looked (plus
+  snapshots of recent planes for greys). Now a row pointer walks over the COM rows all the time: each row is lit from what GDDRAM holds at
+  that moment, at the contrast set at that moment, and the light goes into 1/240 s slices; the picture is the average of the last 100 ms.
+  A write that lands mid-frame tears (old rows above the pointer, new rows below it), MUX parked on other rows hides a write, and greys made
+  by alternating planes or contrast come out of the same integration. On by default; `--ssd1306-scan off` restores the old picture,
+  `--ssd1306-scan US` sets the 64-row frame time (default 9600 us, about 104 Hz, the datasheet's typical frame rate at D5h = 0x80; the D5h/D9h
+  timing and the real row time of a panel are not modelled, so this is inferred). `--ssd1306-scan-out FILE` writes the light of each slice
+  (uint16 per pixel) for checking. Brightness is contrast x time lit against a pixel lit in every row time of a 64-row frame. Ported from
+  `espemu-scan.patch` of esp-overture-little-fox-project (without its environment variables and CI-only video capture). New test
+  `tests/test_ssd1306_scan.c`.
+
 - **2027-01-01 HSPI reads SPI_USER1 a few clocks after the CMD store.** LovyanGFX's fill loop writes `SPI_CMD` (SPI_USR) first and the
   bit count in `SPI_USER1` right after (`SPI1CMD = SPIBUSY; SPI1U1 = u1;`), which works on real boards because the engine loads its registers
   a few APB clocks after the start. espemu read them at the store, so each window sent 96 bits (12 bytes) too few and the picture had
