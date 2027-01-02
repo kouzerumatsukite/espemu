@@ -166,6 +166,11 @@ class Esp32Tests(unittest.TestCase):
                 self.assertRegex(out, r'HWD %s uart1_dma_loop_16b_115200 .* rx_len 16 rx_ok 1 ' % mhz)
                 self.assertIn('HWD %s uart1_dma_tx_300b_1000000 ' % mhz, out)
                 self.assertIn('HWW %s spi3_pins_mode3_4MHz ' % mhz, out)
+                # HWTEST28 (ESP32fun's classic-chip paths): LEDC read back on the pad, GPIO interrupt, I2C probe, ROM SPIRead
+                self.assertRegex(out, r'HWP %s ledc_1000hz_duty50 period_cycles \d{4,} ' % mhz)
+                self.assertRegex(out, r'HWP %s gpio_irq_rising_to_handler_cycles [1-9]' % mhz)
+                self.assertIn('HWP %s spiread_4096 ' % mhz, out)
+                self.assertIn('HWP %s i2c_probe_nack_100000 ' % mhz, out)
             model = Path(d) / 'm.txt'
             subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'esp32_hwtest24_report.py'), str(log), '--model', str(model)],
                            check=True, capture_output=True)

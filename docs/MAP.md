@@ -1,6 +1,6 @@
 # Code Map (`docs/MAP.md`)
 
-Generated 2027-01-01 16:16 UTC by `tools/gen_code_map.py` (fingerprint `8960c32ede34`). Read this first, then open only the target file or line range.
+Generated 2027-01-02 07:59 UTC by `tools/gen_code_map.py` (fingerprint `4ad415242242`). Read this first, then open only the target file or line range.
 
 ## Architecture (1 paragraph)
 
@@ -201,7 +201,7 @@ Generated 2027-01-01 16:16 UTC by `tools/gen_code_map.py` (fingerprint `8960c32e
 | `tests/shift_page.mjs` | 42 | 3.3 | Test / example / support file. |
 | `tests/spiflash.c` | 434 | 21.5 | Test / example / support file. |
 | `tests/test_chip_cli.py` | 61 | 3.0 | Test / example / support file. |
-| `tests/test_esp32.py` | 268 | 16.1 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
+| `tests/test_esp32.py` | 273 | 16.6 | esp32emu tests: selftest, image formats, cycle model round trip, profiler, CPENABLE. |
 | `tests/test_esp32_cache.c` | 99 | 5.5 | Test / example / support file. |
 | `tests/test_esp32_ui.py` | 105 | 5.3 | Test / example / support file. |
 | `tests/test_gpio_expander.c` | 301 | 8.8 | Test / example / support file. |

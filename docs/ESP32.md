@@ -338,6 +338,15 @@ Pins: GPIO25 UART1 TX, GPIO26 marker (N pulses of 10 us before test number N, th
 GPIO27 pattern pin, GPIO18 SCK, GPIO23 MOSI, GPIO19 MISO (input, optional jumper to GPIO23), GPIO4 CS. `esp32emu` models the UART1
 pad loopback (`esp32_gpio_routes`), the rest of the pins are not routed to anything in the emulator.
 
+## HWTEST28: LEDC, GPIO interrupt, I2C probe, RNG, ROM SPIRead (`hwtest_extra.c`, hwtest_all v6)
+
+Register sequences taken from ESP32fun's classic-ESP32 code (`fun_pwm.h`, `fun_i2c_hw.h`). Needs no wiring: pin levels are read back through the pad
+itself (`GPIO_IN` with the input buffer on). Rows `HWP`: `ledc_<hz>hz_dutyNN` (LEDC low-speed channel 0 on GPIO32: period and high time in CPU
+cycles against the expected period), `gpio_irq_rising_to_handler_cycles` (GPIO27 rising edge to the level-3 handler through matrix source 22),
+`i2c_probe_nack_<hz>` (I2C0 on GPIO21/22 with internal pull-ups, nothing attached: START, address, STOP, NACK time and the command-done time),
+`rng_*` (RNG register read cost and how often it changes; esp32emu returns 0, the register is not modelled) and `spiread_<n>` (ROM SPIRead from flash
+offset 0x1000, read only). Left out because ESP32fun only supports them on C3/S3: AES, ADC DMA, GDMA, RMT DMA, LCD DMA.
+
 ## Findings
 
 - **nosdk32 never sets CPENABLE.** CPENABLE is 0 after reset on Xtensa cores (inferred for the ESP32),

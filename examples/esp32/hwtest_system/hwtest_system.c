@@ -435,6 +435,7 @@ void hwt_vec_begin(void)      // own vector table + PS (UM, WOE, INTLEVEL 0) whi
 void hwt_vec_end(void) { int_set(0); set_ps(vb_ps); set_vecbase(vb_vec); }
 extern void hwt25_run(void);
 extern void hwt27_wired(void);
+extern void hwt28_extra(void);
 
 static void pass(void)
 {
@@ -450,6 +451,7 @@ static void pass(void)
     run_contention();
     hwt25_run();            // HWTEST25: SPI, I2S, ROM calls, UART, TIMG; touches the most peripherals
     hwt27_wired();          // HWTEST27: UART1 DMA timing, pin patterns for a logic analyzer, register dumps
+    hwt28_extra();          // HWTEST28: LEDC, GPIO interrupt, I2C probe, RNG and ROM SPIRead timing (ESP32fun's classic-chip code paths)
 }
 
 #ifndef HWT_COMBINED
@@ -495,7 +497,7 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v5 (HWTEST23 + 24 + 25 + 26 + 27)\r\n");
+    puts_("\r\nHWT begin hwtest_all v6 (HWTEST23 + 24 + 25 + 26 + 27 + 28)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif

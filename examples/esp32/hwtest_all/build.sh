@@ -13,6 +13,7 @@ CF="-DHWT_COMBINED -O2 -mlongcalls -mtext-section-literals -Wall -Wextra -Wno-un
 "$CC" $CF -c $C/bench.S -o "$OBJ/b.o"
 "$CC" $CF -c $S/hwtest_periph.c -o "$OBJ/p.o"
 "$CC" $CF -c $S/hwtest_wired.c -o "$OBJ/w.o"
+"$CC" $CF -c $S/hwtest_extra.c -o "$OBJ/x.o"
 "$CC" $CF -c $S/hwtest_clocks.c -o "$OBJ/k.o"
 "$CC" $CF -c $S/vectors.S -o "$OBJ/v.o"
 "$CC" -nostdlib -Wl,--no-warn-rwx-segments -T $S/link.ld "$OBJ"/*.o -o hwtest_all.elf -lgcc

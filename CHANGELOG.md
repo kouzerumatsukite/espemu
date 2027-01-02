@@ -11,6 +11,11 @@ original project, [`digitake/esp8266-emulator`](https://github.com/digitake/esp8
 
 ## Unreleased
 
+- **2027-01-02 hwtest_all v6 (HWTEST28).** New `hwtest_extra.c` with the classic-ESP32 code paths of ESP32fun that no hwtest measured: LEDC period and duty
+  seen on the pad, GPIO edge to interrupt handler, I2C0 probe of an absent address at 100 and 400 kHz, RNG register, ROM SPIRead speed. No wiring needed.
+  `HWT begin` says v6.
+
+
 - **2026-12-31 hwtest_all v5 (HWTEST27).** New `hwtest_wired.c`: UART1 + UHCI0 DMA timing with a chip-internal pad loopback (no wire),
   pin patterns for a logic analyzer (GPIO edge spacing, SPI3 modes 0-3 at 1 and 4 MHz, marker pulses on GPIO26) and register dumps
   of UHCI0, UART1 and SPI3 for the open DMA interrupt questions. `esp32emu` now loops UART1 TX back to UART1 RX when the matrix routes
