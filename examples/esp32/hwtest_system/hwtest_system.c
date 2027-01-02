@@ -416,6 +416,7 @@ static void info(void)
 #ifdef HWT_COMBINED
 extern void hwt23_pass(void);                   // examples/esp32/hwtest_cycles (renamed by build.sh)
 extern void hwt23_set_240mhz(void);
+extern void hwt26_clocks(void);                 // examples/esp32/hwtest_system/hwtest_clocks.c
 #endif
 
 // helpers for hwtest_periph.c
@@ -433,6 +434,8 @@ void hwt_vec_begin(void)      // own vector table + PS (UM, WOE, INTLEVEL 0) whi
 }
 void hwt_vec_end(void) { int_set(0); set_ps(vb_ps); set_vecbase(vb_vec); }
 extern void hwt25_run(void);
+extern void hwt27_wired(void);
+extern void hwt28_extra(void);
 
 static void pass(void)
 {
@@ -446,7 +449,9 @@ static void pass(void)
     run_exec();
     run_irq();
     run_contention();
-    hwt25_run();            // HWTEST25: SPI, I2S, ROM calls, UART, TIMG; last because it touches the most peripherals
+    hwt25_run();            // HWTEST25: SPI, I2S, ROM calls, UART, TIMG; touches the most peripherals
+    hwt27_wired();          // HWTEST27: UART1 DMA timing, pin patterns for a logic analyzer, register dumps
+    hwt28_extra();          // HWTEST28: LEDC, GPIO interrupt, I2C probe, RNG and ROM SPIRead timing (ESP32fun's classic-chip code paths)
 }
 
 #ifndef HWT_COMBINED
@@ -492,13 +497,16 @@ void call_start_cpu0(void)
     uint32_t one = 1;
     __asm__ volatile("wsr.cpenable %0; rsync" :: "a"(one));
     #ifdef HWT_COMBINED
-    puts_("\r\nHWT begin hwtest_all v4 (HWTEST23 + 24 + 25)\r\n");
+    puts_("\r\nHWT begin hwtest_all v6 (HWTEST23 + 24 + 25 + 26 + 27 + 28)\r\n");
 #else
     puts_("\r\nHWT begin hwtest_system v1\r\n");
 #endif
     info();
     pass();
     if (cpu_mhz() != 240) { set_240mhz(); pass(); }
+#ifdef HWT_COMBINED
+    hwt26_clocks();                 // HWTEST26: low CPU clocks (XTAL/2, /4, /5, RC fast clock); last, it changes the clock and the console divider
+#endif
     puts_("HWT end\r\n");
     for (;;) {}
 }

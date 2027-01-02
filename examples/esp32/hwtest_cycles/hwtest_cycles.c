@@ -43,6 +43,7 @@ HWT_API uint32_t cpu_mhz(void)
 {
     uint32_t sel = (REG32(0x3FF48070u) >> 27) & 3;
     if (sel == 1) { uint32_t p = REG32(0x3FF0003Cu) & 3; return p == 2 ? 240 : p == 1 ? 160 : 80; }
+    if (sel == 2) return 9;      // RC fast clock (about 8.5 MHz): label 9, so it does not collide with XTAL/5 = 8 MHz
     return 40 / ((REG32(0x3FF66000u) & 0x3FF) + 1);
 }
 

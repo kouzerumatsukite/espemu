@@ -123,6 +123,16 @@ void esp32_gpio_periph_out(int sig, int level, int oen, uint64_t cyc)
     esp32_gpio_reevaluate(cyc);
 }
 
+// 1 when peripheral input `in_sig` is routed through the matrix to a pad that drives output signal `out_sig` (a pad loopback
+// such as UART1 TX to UART1 RX on one pin, as IDF's internal loopback and ESP32fun's uart_dma tests set it up).
+int esp32_gpio_routes(int out_sig, int in_sig)
+{
+    if (in_sig < 0 || in_sig > 255) return 0;
+    uint32_t s = in_sel[in_sig];
+    int g = s & 0x3F;
+    return (s & 0x80) && g < NPIN && (out_sel[g] & 0x1FF) == (uint32_t)out_sig;
+}
+
 uint32_t esp32_gpio_periph_in(int sig, uint64_t cyc)
 {
     if (sig < 0 || sig > 255) return 0;

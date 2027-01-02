@@ -51,6 +51,7 @@ extern struct esp32_cost esp32_cost;
 // ---- clocks ------------------------------------------------------------------------------------------------------------
 struct esp32_clk { uint32_t cpu_hz, apb_hz, xtal_hz, rtc_hz; };
 const struct esp32_clk *esp32_clk_get(void);
+void     esp32_clk_set_rc8m(uint32_t hz);      // RC fast clock (default 8.5 MHz, +-5% between chips); CPU and APB run from it when SOC_CLK_SEL = 2
 void     esp32_clk_set_xtal(uint32_t hz);      // 40 MHz (default) or 26 MHz
 void     esp32_clk_set_rtc_slow(uint32_t hz);  // RC slow clock, default 150000
 uint64_t esp32_apb_now(uint64_t cyc);          // APB clocks elapsed since reset
@@ -86,6 +87,7 @@ void     esp32_gpio_set_out_hook(esp32_gpio_out_fn fn);          // called when 
 int      esp32_gpio_chip_level(int pin, uint64_t cyc);            // level the chip drives on the pad, 1 when it releases it
 void     esp32_gpio_set_input(int pin, int level, uint64_t cyc); // external drive; ignored while the pin drives itself
 int      esp32_gpio_pin_level(int pin, uint64_t cyc);
+int      esp32_gpio_routes(int out_signal, int in_signal);       // pad loopback: the input signal reads a pad that drives the output signal
 uint32_t esp32_gpio_periph_in(int signal, uint64_t cyc);         // level of a peripheral input signal (matrix, IO_MUX)
 void     esp32_gpio_periph_out(int signal, int level, int oen, uint64_t cyc);
 

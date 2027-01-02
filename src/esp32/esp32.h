@@ -144,8 +144,12 @@ typedef struct {
     uint64_t cycles;          // CPU cycles since power-on (CCOUNT low 32 bits)
     uint64_t insns;
     uint64_t tick;            // time in 1/480 us (480 MHz) ticks
-    uint32_t tpc;             // ticks per CPU cycle (2 at 240 MHz, 3 at 160, 6 at 80, 12 at 40)
+    uint32_t tpc;             // ticks per CPU cycle, whole part (2 at 240 MHz, 3 at 160, 6 at 80, 12 at 40)
+    uint32_t tpc_fp;          // ticks per CPU cycle in 16.16 fixed point: not a whole number below 40 MHz (8.5 MHz RC: 56.47)
+    uint32_t tfrac;           // fraction of a tick carried between instructions (16 bits)
+    uint32_t cpu_khz, apb_khz;// exact clocks in kHz (XTAL / n, the RC fast clock); cpu_mhz / apb_mhz below are these rounded to MHz
     uint32_t cpu_mhz, apb_mhz, xtal_mhz;
+    uint32_t flash_ref_apb_khz; // APB clock at which flash_mhz holds: the flash SPI clock is APB / divider, so it follows APB (0 = fixed)
     uint64_t apb_busy_until;  // CPU cycle at which the peripheral bus is free (store buffer drained)
     uint64_t rdy[64];         // scoreboard: cycle at which physical AR[i] is ready
     uint64_t frdy[16];        // ... FR[i]
@@ -191,6 +195,14 @@ extern int x32_wdt_resets;                         // --wdt: 1 (default) watchdo
 extern int x32_last_reset;                         // reset reason of the current boot (ROM rtc_get_reset_reason), 1 = power on
 void x32_peri_reboot(void);                        // peripherals back to their reset state, RTC and power-on state kept
 void x32_set_clock(uint32_t cpu_mhz, uint32_t apb_mhz);
+void x32_set_clock_khz(uint32_t cpu_khz, uint32_t apb_khz);   // exact clocks (the library reports Hz; low clocks are not whole MHz)
+uint32_t x32_flash_khz(void);                                  // SPI flash clock now: flash_mhz scaled by APB / flash_ref_apb_khz
+static inline uint64_t x32_ticks_of(uint64_t cycles)            // ticks for `cycles` CPU cycles, carrying the fraction
+{
+    uint64_t t = cycles * XE.tpc_fp + XE.tfrac;
+    XE.tfrac = (uint32_t)(t & 0xFFFF);
+    return t >> 16;
+}
 void x32_rom_boot_log(void);                         // the ROM bootloader messages of a direct boot from flash 0x1000
 void x32_add_cycles(uint64_t n, int cat);        // advance time for work done outside the interpreter
 

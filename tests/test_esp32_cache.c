@@ -19,7 +19,7 @@ static int fails;
 int main(void)
 {
     x32_costs_default(&X32C);
-    XE.cpu_mhz = 240; XE.apb_mhz = 80; XE.flash_mhz = 40; XE.flash_addr_lines = 2; XE.flash_lines = 2; XE.flash_dummy = 0;
+    XE.cpu_mhz = 240; XE.apb_mhz = 80; XE.cpu_khz = 240000; XE.apb_khz = 80000; XE.flash_mhz = 40; XE.flash_addr_lines = 2; XE.flash_lines = 2; XE.flash_dummy = 0;
     x32_cache_reset();
     uint32_t off, cost;
 

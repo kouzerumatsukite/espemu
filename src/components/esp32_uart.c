@@ -99,6 +99,7 @@ static uint32_t rd(void *ctx, uint32_t off, uint64_t cyc)
 }
 
 // Queue one byte into the TX FIFO (CPU write or UHCI DMA); a full FIFO loses the byte.
+static void uh_loop_byte(uint8_t b, uint64_t done_apb);
 static void tx_push(struct uart *u, uint8_t b, uint64_t cyc)
 {
     uint64_t apb = esp32_apb_now(cyc);
@@ -108,6 +109,7 @@ static void tx_push(struct uart *u, uint8_t b, uint64_t cyc)
     u->tx_cnt++;
     u->tx_empty_seen = 0; u->tx_done_seen = 0;
     u->r[U_INT_RAW >> 2] &= ~I_TXEMPTY;
+    if (u->port == 1 && esp32_gpio_routes(17, 17)) uh_loop_byte(b, u->tx_done[(u->tx_head + u->tx_cnt - 1) % FIFO_SZ]);   // U1TXD (17) -> pad -> U1RXD (17)
     if (tx_hook) tx_hook(u->port, b, cyc);
 }
 
@@ -231,6 +233,13 @@ static int uhci_rx(int port, uint8_t b, uint64_t cyc)
     if (uh.rxn < RXBUF) uh.rxbuf[uh.rxn++] = b;
     uh.rx_last = esp32_apb_now(cyc);
     return 1;
+}
+
+// Pad loopback: a byte sent on UART1 comes back on UART1 RX when its frame ends (inferred: no pad delay).
+static void uh_loop_byte(uint8_t b, uint64_t done_apb)
+{
+    if (uh.inj_i >= uh.inj_n) { uh.inj_i = uh.inj_n = 0; uh.inj_at = done_apb; }
+    if (uh.inj_n < (int)sizeof uh.inj) uh.inj[uh.inj_n++] = b;
 }
 
 static uint64_t idle_apb(void)            // RX idle threshold in APB clocks
